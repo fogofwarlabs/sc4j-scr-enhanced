@@ -43,5 +43,10 @@
       "systemDefault": true,
       "label": {"en": "Text language", "ko": "텍스트 언어"}
     }
+  ],
+  "folders": [
+    {"id": "maps", "path": "maps", "label": {"en": "Open maps folder", "ko": "맵 폴더 열기"}},
+    {"id": "replays", "path": "replays", "label": {"en": "Open replays folder", "ko": "리플레이 폴더 열기"}},
+    {"id": "save", "path": "save", "label": {"en": "Open saved games folder", "ko": "저장 게임 폴더 열기"}}
   ]
 }

@@ -1,9 +1,8 @@
 package org.fogofwarlabs.sc4j.screnhanced.translation;
 
-import org.fogofwarlabs.sc4j.scr.client.extension.ScrMessageAreaPresenter;
+import org.fogofwarlabs.sc4j.scr.client.extension.ScrChatText;
 import org.fogofwarlabs.sc4j.scr.client.extension.ScrShownText;
 import org.fogofwarlabs.sc4j.scr.client.extension.ScrTextPresenter;
-import org.fogofwarlabs.sc4j.scr.game.presentation.MessageLines;
 import org.fogofwarlabs.sc4j.translate.Translation;
 import org.fogofwarlabs.sc4j.translate.TranslationPriority;
 import org.fogofwarlabs.sc4j.translate.TranslationRequest;
@@ -13,7 +12,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.IntPredicate;
 
 /**
  * Asks for the translations of the texts the client shows: other players' chat texts while the mod setting {@code translateChat} turns chat
@@ -21,7 +19,8 @@ import java.util.function.IntPredicate;
  * control characters of a text (below {@code U+0020}) are protected spans, so they stay as they are and in their places between the
  * translated runs. Every request carries the {@link TranslationContexts translation context} of its kind of text ({@link TextKind#CHAT} or
  * {@link TextKind#MAP_TEXT}) and target language, and is sent once that context is built. A translation is for display only: the callers
- * draw it in place of the text and keep the text itself.
+ * draw it in place of the text and keep the text itself, and draw the text itself again while the key that shows the original texts is held
+ * ({@link OriginalTextKey}).
  * <p>
  * A map text is asked for once: the answers of the most recent map texts are kept by their exact text, so a text shown on every frame costs
  * a map lookup. Before a map text is asked for, each run of digits becomes a placeholder number, so texts that differ only in their numbers,
@@ -356,6 +355,7 @@ public final class TextTranslation implements ScrTextPresenter {
 
     private final @NotNull Translator translator;
     private final @NotNull TranslationContexts contexts;
+    private final @NotNull OriginalTextKey originalTextKey;
     private final boolean chatEnabled;
     private final boolean mapTextEnabled;
 
@@ -375,16 +375,19 @@ public final class TextTranslation implements ScrTextPresenter {
     /**
      * Creates a {@link TextTranslation} instance.
      *
-     * @param translator     the translator of the run
-     * @param contexts       the translation contexts of the requests
-     * @param chatEnabled    whether chat translation is on
-     * @param mapTextEnabled whether map-text translation is on
+     * @param translator      the translator of the run
+     * @param contexts        the translation contexts of the requests
+     * @param originalTextKey the key that shows the original texts while it is held
+     * @param chatEnabled     whether chat translation is on
+     * @param mapTextEnabled  whether map-text translation is on
      */
-    public TextTranslation(@NotNull Translator translator, @NotNull TranslationContexts contexts, boolean chatEnabled, boolean mapTextEnabled) {
-        this.translator     = translator;
-        this.contexts       = contexts;
-        this.chatEnabled    = chatEnabled;
-        this.mapTextEnabled = mapTextEnabled;
+    public TextTranslation(@NotNull Translator translator, @NotNull TranslationContexts contexts, @NotNull OriginalTextKey originalTextKey,
+                           boolean chatEnabled, boolean mapTextEnabled) {
+        this.translator      = translator;
+        this.contexts        = contexts;
+        this.originalTextKey = originalTextKey;
+        this.chatEnabled     = chatEnabled;
+        this.mapTextEnabled  = mapTextEnabled;
 
         this.answers      = createRecentMap();
         this.requests     = createRecentMap();
@@ -406,6 +409,15 @@ public final class TextTranslation implements ScrTextPresenter {
     }
 
     /**
+     * @return {@code true} while the key that shows the original texts is held and the chat line is closed ({@link OriginalTextKey}),
+     *         {@code false} otherwise
+     */
+    @Override
+    public boolean showsOriginalTexts() {
+        return this.originalTextKey.isShowingOriginals();
+    }
+
+    /**
      * @return {@code true} if map-text translation is on, {@code false} otherwise
      */
     @Override
@@ -414,31 +426,39 @@ public final class TextTranslation implements ScrTextPresenter {
     }
 
     /**
-     * Returns how a chat text of another player in a chat log is shown: its translation once it came ({@link #translateChat}).
+     * Returns how a chat text of another player is shown on every chat surface: its translation once it came ({@link #translateChat}), with
+     * the context of {@link TextKind#CHAT} for every surface and kind of text.
      *
-     * @param text            the text
-     * @param protectedLength the length of the start of the text that stays as it is, such as the name an emote starts with, or {@code 0}
-     * @param target          the language to translate into
+     * @param chat the chat text
      * @return the answer, or {@code null} while chat translation is off
      */
     @Override
-    public @Nullable ScrShownText presentChat(@NotNull String text, int protectedLength, @NotNull Locale target) {
-        return this.translateChat(text, protectedLength, target);
+    public @Nullable ScrShownText presentChat(@NotNull ScrChatText chat) {
+        return this.translateChat(chat.getText(), chat.getProtectedLength(), chat.getTarget());
     }
 
     /**
-     * Creates the translations of a game's message area ({@link MessageLineTranslations}).
+     * Returns how a map text that a line of a game's message area shows is shown: its translation once it came ({@link #translateMapText}).
      *
-     * @param lines           the message lines
-     * @param layout          the message area's layout
-     * @param target          the language to translate into
-     * @param otherHumanTexts tells whether the chat texts of a sender slot are those of another human player, which are translated
-     * @return the created translations, or {@code null} while chat and map-text translation are off
+     * @param text   the map text
+     * @param target the language to translate into
+     * @return the answer, or {@code null} while map-text translation is off
      */
     @Override
-    public @Nullable ScrMessageAreaPresenter createMessageArea(@NotNull MessageLines lines, MessageLines.@NotNull TextLayout layout,
-                                                               @NotNull Locale target, @NotNull IntPredicate otherHumanTexts) {
-        return this.chatEnabled || this.mapTextEnabled ? new MessageLineTranslations(lines, layout, this, target, otherHumanTexts) : null;
+    public @Nullable ScrShownText presentLineMapText(@NotNull String text, @NotNull Locale target) {
+        return this.translateMapText(text, target);
+    }
+
+    /**
+     * Returns the translation of a map text that a line of a game's message area shows when it is already known ({@link #findKnownMapText}).
+     *
+     * @param text   the map text
+     * @param target the language to translate into
+     * @return the translated text, or {@code null} when it is not known yet, the text is not translated or map-text translation is off
+     */
+    @Override
+    public @Nullable String findPresentedMapText(@NotNull String text, @NotNull Locale target) {
+        return this.findKnownMapText(text, target);
     }
 
     /**

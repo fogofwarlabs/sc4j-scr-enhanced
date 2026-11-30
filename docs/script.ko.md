@@ -716,6 +716,24 @@ game.map.terrain.replaceTileImage(game.map.tileset.getTile(12, 0), game.map.reso
 - 그림은 32, 64, 128픽셀 정사각형(32의 배수)입니다. HD와 HD2는 원래 타일 위에 그림을 알파와 함께 타일 크기로 늘려 그리고, SD는 불투명한 픽셀을 타일셋 팔레트로 그립니다.
 - 그림은 보이는 것만 바꿉니다. 걸을 수 있는지, 지을 수 있는지, 시야는 타일의 것 그대로입니다.
 
+### 5.10 시야와 어둠
+
+빛만 시야를 주는 맵은 탐색한 타일을 검게 하고 유닛의 시야를 없앨 수 있습니다.
+
+```js
+game.vision.setExploredBrightness(0);
+UnitType.TerranMarine.setSightless(true);
+
+function onFrame() {
+    game.vision.reveal(game.players.getHumans(), game.map.locations.findByName('Campfire').getCenter(), 4);
+}
+```
+
+- `game.vision.setExploredBrightness(level)`은 탐색했지만 지금 보이지 않는 타일의 밝기를 0(아직 탐색하지 않은 타일처럼 검게)부터 255까지로 정합니다. `null`은 원래 밝기, 곧 `getFogBrightness()`의 절반으로 되돌립니다. 다른 값은 `RangeError`를 던집니다.
+- 공유 코드는 모든 플레이어에게, 로컬 코드는 이 컴퓨터에만 정합니다. `setFogBrightness`와 같습니다. 월드 화면만 바뀌고 미니맵, 타일, 게임은 그대로입니다.
+- `unitType.setSightless(true)`는 공유 코드에서 그 타입의 유닛이 아무것도 밝히지 않게 합니다. 핵미사일과 같습니다. 그러면 주인도 빛이나 다른 시야 밖에서는 그 유닛을 보지 못합니다.
+- 시야 범위 0도 유닛 주변 타일을 밝힙니다. 시야를 아예 없애려면 `setSightless`를 쓰세요.
+
 ## 6. 맵 보호
 
 ```powershell

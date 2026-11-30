@@ -716,6 +716,24 @@ game.map.terrain.replaceTileImage(game.map.tileset.getTile(12, 0), game.map.reso
 - The picture is 32, 64 or 128 pixels square (any multiple of 32). HD and HD2 draw it stretched over the tile with its alpha, over the installed tile; SD draws its opaque pixels in the tileset palette.
 - The picture changes only what is drawn: walkability, buildability and sight stay those of the tile.
 
+### 5.10 Sight and darkness
+
+A map where only light gives sight can make explored tiles black and take the sight of units away:
+
+```js
+game.vision.setExploredBrightness(0);
+UnitType.TerranMarine.setSightless(true);
+
+function onFrame() {
+    game.vision.reveal(game.players.getHumans(), game.map.locations.findByName('Campfire').getCenter(), 4);
+}
+```
+
+- `game.vision.setExploredBrightness(level)` sets how bright explored tiles that are not seen now are drawn, from 0 (black, as tiles not explored yet) to 255. `null` gives the normal brightness again, half of `getFogBrightness()`. Other values throw a `RangeError`.
+- Shared code sets it for every player, local code only on this machine, like `setFogBrightness`. It changes only the world view: the minimap, the tiles and the game stay the same.
+- `unitType.setSightless(true)` makes units of the type reveal nothing, as the Nuclear Missile, in shared code. Its owner then does not see such a unit outside light or other sight either.
+- A sight range of 0 still reveals the tiles around a unit; use `setSightless` for no sight at all.
+
 ## 6. Map protection
 
 ```powershell

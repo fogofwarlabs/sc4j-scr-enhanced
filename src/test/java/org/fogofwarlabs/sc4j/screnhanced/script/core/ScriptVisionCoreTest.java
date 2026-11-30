@@ -3,6 +3,8 @@ package org.fogofwarlabs.sc4j.screnhanced.script.core;
 import org.fogofwarlabs.sc4j.scr.core.test.RequiresInstallation;
 import org.fogofwarlabs.sc4j.scr.game.test.GameResourcesExtension;
 import org.fogofwarlabs.sc4j.scr.game.test.InstallationTestResources;
+import org.fogofwarlabs.sc4j.scr.game.trigger.eud.region.LocalView;
+import org.fogofwarlabs.sc4j.screnhanced.script.ScriptInputPlugin;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -14,8 +16,8 @@ import java.util.List;
 /**
  * Tests {@code core.vision}, the sight functions of {@code core.unit} and {@code core.player} and the {@code player.vision} and
  * {@code game.vision} groups of the prelude in a live melee game: the tiles and units each player sees, a reveal through the native sight
- * routine, the shared vision of the relations and the sight coverage, the writes of a tile's visibility and the fog brightness of visible tiles, the
- * shared and local code checks, and the same game state from the same writes.
+ * routine, the shared vision of the relations and the sight coverage, the writes of a tile's visibility, the fog brightness of visible tiles and
+ * of explored tiles, the sightless unit types, the shared and local code checks, and the same game state from the same writes.
  */
 @RequiresInstallation
 @ExtendWith(GameResourcesExtension.class)
@@ -33,6 +35,17 @@ final class ScriptVisionCoreTest {
      * The fog brightness of visible tiles that the local code of the tile test sets.
      */
     private static final int LOCAL_FOG_BRIGHTNESS = 25;
+    /**
+     * The fog brightness of explored tiles that the shared code and the local code of the explored brightness test set.
+     */
+    private static final int SHARED_EXPLORED_BRIGHTNESS = 12;
+    private static final int LOCAL_EXPLORED_BRIGHTNESS = 40;
+    private static final @NotNull String SIGHTLESS_CHANGES = """
+                                                             function onStart() {
+                                                                 UnitType.TerranCommandCenter.setSightless(true);
+                                                                 UnitType.TerranSCV.setSightless(true);
+                                                             }
+                                                             """;
     private static final @NotNull String CHANGES = """
                                                    function onStart() {
                                                        var human = game.players.getHumans()[0];
@@ -213,6 +226,108 @@ final class ScriptVisionCoreTest {
                                         "local 25",
                                         "local TypeError true"), scenario.getInfoMessages(), scenario.getLines()::toString);
         Assertions.assertEquals(LOCAL_FOG_BRIGHTNESS, scenario.getGame().getGameContext().getVisibleFogLevel());
+    }
+
+    @Test
+    void the_explored_brightness_reaches_the_world_view_from_shared_and_local_code(@NotNull InstallationTestResources resources) throws IOException {
+        LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), """
+                                                                                                     function onStart() {
+                                                                                                         log.info(String(game.vision.getExploredBrightness()));
+                                                                                                         game.vision.setExploredBrightness(0);
+                                                                                                         log.info(game.vision.getExploredBrightness(), core.vision.getExploredBrightness());
+                                                                                                         [function () { game.vision.setExploredBrightness(256); },
+                                                                                                          function () { game.vision.setExploredBrightness(-1); },
+                                                                                                          function () { game.vision.setExploredBrightness('dark'); },
+                                                                                                          function () { game.vision.setExploredBrightness(); }].forEach(function (call) {
+                                                                                                             try {
+                                                                                                                 call();
+                                                                                                             } catch (error) {
+                                                                                                                 log.info(error.name);
+                                                                                                             }
+                                                                                                         });
+                                                                                                         game.vision.setExploredBrightness(null);
+                                                                                                         log.info(String(game.vision.getExploredBrightness()));
+                                                                                                         game.vision.setExploredBrightness(12);
+                                                                                                     }
+                                                                                                     function onLocalFrame() {
+                                                                                                         log.info('local ' + game.vision.getExploredBrightness());
+                                                                                                         game.vision.setExploredBrightness(LOCAL_LEVEL);
+                                                                                                     }
+                                                                                                     """.replace("LOCAL_LEVEL", String.valueOf(LOCAL_EXPLORED_BRIGHTNESS)));
+        ScriptInputPlugin plugin = new ScriptInputPlugin(scenario::getRuntime, () -> null, scenario.getGame().getInterfaceLink().getLocalView());
+
+        scenario.stepFrame();
+
+        Assertions.assertEquals(SHARED_EXPLORED_BRIGHTNESS, plugin.findExploredFogLevel(), "The plugin gives the shared level.");
+
+        scenario.runLocalFrame();
+
+        Assertions.assertEquals(List.of("null",
+                                        "0 0",
+                                        "RangeError",
+                                        "RangeError",
+                                        "TypeError",
+                                        "TypeError",
+                                        "null",
+                                        "local 12"), scenario.getInfoMessages(), scenario.getLines()::toString);
+        Assertions.assertEquals(LOCAL_EXPLORED_BRIGHTNESS, plugin.findExploredFogLevel(), "Local code sets the level on this machine.");
+    }
+
+    @Test
+    void a_game_without_a_script_draws_explored_tiles_at_the_native_level() {
+        ScriptInputPlugin plugin = new ScriptInputPlugin(() -> null, () -> null, new LocalView());
+
+        Assertions.assertEquals(ScriptGame.NATIVE_EXPLORED_FOG_LEVEL, plugin.findExploredFogLevel());
+    }
+
+    @Test
+    void sightless_unit_types_reveal_no_tile_to_their_owner(@NotNull InstallationTestResources resources) throws IOException {
+        LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), """
+                                                                                                     var human;
+                                                                                                     var own;
+                                                                                                     function onStart() {
+                                                                                                         human = game.players.getHumans()[0];
+                                                                                                         own = game.units.findOne({type: UnitType.TerranCommandCenter, owner: human}).getPosition();
+                                                                                                         log.info(UnitType.TerranNuclearMissile.isSightless(), UnitType.TerranCommandCenter.isSightless(),
+                                                                                                                  human.vision.canSee(own));
+                                                                                                         UnitType.TerranCommandCenter.setSightless(true);
+                                                                                                         UnitType.TerranSCV.setSightless(true);
+                                                                                                         log.info(UnitType.TerranCommandCenter.isSightless(), core.unitType.isSightless(UnitType.TerranSCV.getId()));
+                                                                                                         try {
+                                                                                                             core.unitType.setSightless(228, true);
+                                                                                                         } catch (error) {
+                                                                                                             log.info(error.name);
+                                                                                                         }
+                                                                                                     }
+                                                                                                     function onLocalFrame() {
+                                                                                                         log.info('local ' + human.vision.canSee(own));
+                                                                                                         try {
+                                                                                                             UnitType.TerranCommandCenter.setSightless(false);
+                                                                                                         } catch (error) {
+                                                                                                             log.info('local ' + error.name + ' ' + UnitType.TerranCommandCenter.isSightless());
+                                                                                                         }
+                                                                                                     }
+                                                                                                     """);
+
+        for (int frame = 0; frame < VISIBILITY_RESET_FRAMES; frame++) {
+            scenario.stepFrame();
+        }
+
+        scenario.runLocalFrame();
+
+        Assertions.assertEquals(List.of("true false true",
+                                        "true true",
+                                        "RangeError",
+                                        "local false",
+                                        "local TypeError true"), scenario.getInfoMessages(), scenario.getLines()::toString);
+    }
+
+    @Test
+    void the_same_sightless_unit_types_give_the_same_game_state(@NotNull InstallationTestResources resources) throws IOException {
+        long first = runChanges(resources, SIGHTLESS_CHANGES);
+        long second = runChanges(resources, SIGHTLESS_CHANGES);
+
+        Assertions.assertEquals(first, second);
     }
 
     @Test

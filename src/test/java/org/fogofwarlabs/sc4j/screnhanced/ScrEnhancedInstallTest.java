@@ -16,7 +16,6 @@ import org.fogofwarlabs.sc4j.manifest.validation.ValidationProblem;
 import org.fogofwarlabs.sc4j.manifest.validation.ValidationResult;
 import org.fogofwarlabs.sc4j.manifest.version.EngineVersion;
 import org.fogofwarlabs.sc4j.runtime.cli.ExitCode;
-import org.fogofwarlabs.sc4j.runtime.session.RuntimeSession;
 import org.fogofwarlabs.sc4j.scr.ScrMod;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
@@ -99,7 +98,7 @@ final class ScrEnhancedInstallTest {
     // The test installation's empty build info makes the mod refuse the run in initialize, after settings, storage and log are set up.
     private static void assertRuntimeUses(@NotNull InstallLayout install, @NotNull String modId, @NotNull Path jar,
                                           @NotNull Path folder) throws IOException {
-        ExitCode exitCode = RuntimeSession.run(new String[]{"--install", install.getRoot().toString(), "--mod", jar.toString(), "--headless"});
+        ExitCode exitCode = RuntimeTestUtils.run(new String[]{"--install", install.getRoot().toString(), "--mod", jar.toString(), "--headless"});
         String log = Files.readString(install.getLogDirectory(modId).resolve(Logging.FILE_NAME), StandardCharsets.UTF_8);
 
         Assertions.assertEquals(ExitCode.MOD_FAILURE, exitCode, log);

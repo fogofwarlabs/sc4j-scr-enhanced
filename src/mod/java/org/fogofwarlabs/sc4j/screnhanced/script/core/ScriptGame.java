@@ -59,6 +59,10 @@ public final class ScriptGame {
      * The name of the lower layer's global.
      */
     public static final @NotNull String CORE_NAME = "core";
+    /**
+     * The fog level of explored tiles that leaves the native level, half of the fog level of visible tiles.
+     */
+    public static final int NATIVE_EXPLORED_FOG_LEVEL = -1;
 
     private static final int CORE_ATTRIBUTES = ScriptableObject.READONLY | ScriptableObject.DONTENUM | ScriptableObject.PERMANENT;
     /**
@@ -158,13 +162,19 @@ public final class ScriptGame {
 
     private final @NotNull Map<String, Integer> registeredTexts;
 
+    /**
+     * The fog level the world view draws explored tiles that are not visible at ({@code core.vision}), or
+     * {@value #NATIVE_EXPLORED_FOG_LEVEL} for the native level.
+     */
+    private int exploredFogLevel;
+
     private boolean readOnly;
     private boolean local;
     private boolean typeRegistration;
 
     /**
-     * Creates a {@link ScriptGame} instance without image replacements, unit stats, events, commands and registered texts, neither read-only nor
-     * local.
+     * Creates a {@link ScriptGame} instance without image replacements, unit stats, events, commands and registered texts, with the native
+     * fog level of explored tiles, neither read-only nor local.
      *
      * @param game   the game
      * @param global the global scope
@@ -193,6 +203,8 @@ public final class ScriptGame {
         this.contentCore         = null;
 
         this.registeredTexts = new HashMap<>();
+
+        this.exploredFogLevel = NATIVE_EXPLORED_FOG_LEVEL;
 
         this.readOnly         = false;
         this.local            = false;
@@ -322,6 +334,23 @@ public final class ScriptGame {
         }
 
         return content;
+    }
+
+    /**
+     * @return the fog level the world view draws explored tiles that are not visible at ({@code core.vision}), {@code 0} to {@code 255}, or
+     *         {@value #NATIVE_EXPLORED_FOG_LEVEL} for the native level
+     */
+    public int getExploredFogLevel() {
+        return this.exploredFogLevel;
+    }
+
+    /**
+     * Sets the fog level the world view draws explored tiles that are not visible at.
+     *
+     * @param exploredFogLevel the level, {@code 0} to {@code 255}, or {@value #NATIVE_EXPLORED_FOG_LEVEL} for the native level
+     */
+    void setExploredFogLevel(int exploredFogLevel) {
+        this.exploredFogLevel = exploredFogLevel;
     }
 
     /**

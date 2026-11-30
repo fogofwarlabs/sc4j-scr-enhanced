@@ -29,6 +29,10 @@ import org.mozilla.javascript.Scriptable;
  * {@code getFogBrightness()} and {@code setFogBrightness(level)} read and store the fog brightness of visible tiles, the byte EUD writes change
  * (default {@code 0x1F}, full brightness): the world's fog draws visible tiles at this level, explored tiles at half of it and unexplored tiles
  * black; the minimap does not use it. They are presentation: they run in shared and local code and change no game state.
+ * {@code getExploredBrightness()} and {@code setExploredBrightness(level)} read and store the fog brightness of explored tiles that are not
+ * visible, {@code 0} to {@value #MAXIMUM_FOG_BRIGHTNESS} ({@code 0} draws them black as unexplored tiles), or {@code null} for the native
+ * brightness, half of the fog brightness of visible tiles. They are presentation of the world view as well, in shared and local code; the
+ * script keeps the value, so a replay of the game shows it again.
  */
 final class ScriptVisionCore {
     /**
@@ -36,7 +40,7 @@ final class ScriptVisionCore {
      */
     private static final int MAXIMUM_REVEAL_MASK = 0xFF;
     /**
-     * The largest fog brightness of visible tiles, a byte.
+     * The largest fog brightness of visible and explored tiles, a byte.
      */
     private static final int MAXIMUM_FOG_BRIGHTNESS = 0xFF;
 
@@ -92,6 +96,29 @@ final class ScriptVisionCore {
             }
 
             this.scriptGame.getGame().getGameContext().setVisibleFogLevel(level);
+
+            return Context.getUndefinedValue();
+        });
+        ScriptCoreUtils.defineFunction(global, namespace, "getExploredBrightness", 0, (context, scope, thisObject, arguments) -> {
+            int level = this.scriptGame.getExploredFogLevel();
+
+            return level == ScriptGame.NATIVE_EXPLORED_FOG_LEVEL ? null : (Object) (double) level;
+        });
+        ScriptCoreUtils.defineFunction(global, namespace, "setExploredBrightness", 1, (context, scope, thisObject, arguments) -> {
+            if (arguments.length > 0 && arguments[0] == null) {
+                this.scriptGame.setExploredFogLevel(ScriptGame.NATIVE_EXPLORED_FOG_LEVEL);
+
+                return Context.getUndefinedValue();
+            }
+
+            int level = ScriptCoreUtils.readInteger(arguments, 0);
+
+            if (level < 0 || level > MAXIMUM_FOG_BRIGHTNESS) {
+                throw ScriptRuntime.rangeError(Exceptions.format("The explored brightness {0} is not from 0 to {1}.", level,
+                                                                 MAXIMUM_FOG_BRIGHTNESS));
+            }
+
+            this.scriptGame.setExploredFogLevel(level);
 
             return Context.getUndefinedValue();
         });

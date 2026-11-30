@@ -2274,6 +2274,20 @@ interface UnitType extends GameType, UnitTypeData {
      * @throws RangeError if the strength is negative
      */
     setAiStrength(air: boolean, strength: number): void;
+
+    /**
+     * @returns true if units of the type reveal no tile, as the Nuclear Missile; false otherwise
+     */
+    isSightless(): boolean;
+
+    /**
+     * Makes units of the type reveal no tile, whatever their sight range, or reveal tiles again. A sightless unit gives no sight, also not to
+     * its owner, so its owner sees it only where other sight or light reaches. A sight range of 0 still reveals the tiles around a unit. Shared
+     * code only.
+     *
+     * @param set true for no sight, false for the unit type's sight range
+     */
+    setSightless(set: boolean): void;
 }
 
 /**
@@ -4471,6 +4485,22 @@ interface GameVision {
      * @throws RangeError if the level is outside 0 to 255
      */
     setFogBrightness(level: number): void;
+
+    /**
+     * Returns the fog brightness of explored tiles that are not visible. The minimap does not use it.
+     *
+     * @returns the brightness, 0 to 255, or null for the native brightness, half of {@link getFogBrightness}
+     */
+    getExploredBrightness(): number | null;
+
+    /**
+     * Sets the fog brightness of explored tiles that are not visible; 0 draws them black, as tiles not explored yet. Shared code sets it on
+     * every player's game, local code only on this machine.
+     *
+     * @param level the brightness, 0 to 255, or null for the native brightness
+     * @throws RangeError if the level is outside 0 to 255
+     */
+    setExploredBrightness(level: number | null): void;
 }
 
 /**

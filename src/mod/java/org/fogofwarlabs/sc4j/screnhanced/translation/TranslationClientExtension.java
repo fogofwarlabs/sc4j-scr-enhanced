@@ -50,6 +50,6 @@ public final class TranslationClientExtension implements ScrClientExtension {
 
         TranslationContexts contexts = TranslationContexts.load(settings.getDirectory(ScrMod.GAME_FOLDER_SETTING), context.getLogger());
 
-        return new TextTranslation(context.getTranslator(), contexts, chat, mapText);
+        return new TextTranslation(context.getTranslator(), contexts, OriginalTextKey.getShared(), chat, mapText);
     }
 }

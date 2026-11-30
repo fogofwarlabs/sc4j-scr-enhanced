@@ -36,6 +36,10 @@ import java.util.*;
  * taken gets {@code _2}, {@code _3} and so on in entry order. The entries of a game without game data are named {@code Sprite<entry>} and
  * {@code Flingy<entry>}.
  * <p>
+ * {@code unitType} also has {@code isSightless(id)} and {@code setSightless(id, sightless)}, in shared code: whether units of the type reveal
+ * no tile, also not to their owner, whatever their sight range, as the native Nuclear Missile; a sight range of {@code 0} still reveals the
+ * tiles around a unit.
+ * <p>
  * {@code imageType} also has {@code getAnimImageType(id)}: the image type whose HD anim the image type draws, after the installed
  * {@code images.rel} ({@code UnitTerranControl} for {@code UnitTerranControl_2}); the image type itself for one with its own anim, for every
  * image type of a game without game data and when {@code images.rel} cannot be read. {@code getDamageOverlayCount(id)} and
@@ -106,7 +110,8 @@ final class ScriptTypeCore {
         List<String> flingyNames = new ArrayList<>(createFlingyNames(gameData, spriteNames));
         ScriptContentCore contentCore = new ScriptContentCore(scriptGame, graphicsCore, imageNames, spriteNames, flingyNames);
 
-        defineNames(ScriptCoreUtils.createNamespace(context, global, core, "unitType"), global, "unit type", getNames(ScrUnits.getTypes()));
+        Scriptable unitTypes = defineNames(ScriptCoreUtils.createNamespace(context, global, core, "unitType"), global, "unit type",
+                                           getNames(ScrUnits.getTypes()));
         defineNames(ScriptCoreUtils.createNamespace(context, global, core, "weaponType"), global, "weapon type", getNames(ScrWeapons.getTypes()));
         Scriptable flingyTypes = defineNames(ScriptCoreUtils.createNamespace(context, global, core, "flingyType"), global, "flingy type", flingyNames);
         Scriptable spriteTypes = defineNames(ScriptCoreUtils.createNamespace(context, global, core, "spriteType"), global, "sprite type", spriteNames);
@@ -115,6 +120,7 @@ final class ScriptTypeCore {
         defineNames(ScriptCoreUtils.createNamespace(context, global, core, "techType"), global, "tech type", getNames(ScrTechs.getTypes()));
         defineNames(ScriptCoreUtils.createNamespace(context, global, core, "orderType"), global, "order type", getNames(ScrOrders.getTypes()));
 
+        defineSightless(unitTypes, global, scriptGame);
         defineAnimImageTypes(imageTypes, global, createAnimImageTypes(gameData), contentCore);
         defineDamageOverlayCounts(imageTypes, global, scriptGame, contentCore);
         contentCore.define(imageTypes, spriteTypes, flingyTypes, global);
@@ -255,6 +261,27 @@ final class ScriptTypeCore {
         }
 
         return List.of(names);
+    }
+
+    /**
+     * Defines {@code isSightless(id)} and {@code setSightless(id, sightless)} of the unit type namespace.
+     */
+    private static void defineSightless(@NotNull Scriptable namespace, @NotNull Scriptable global, @NotNull ScriptGame scriptGame) {
+        ScriptCoreUtils.defineFunction(global, namespace, "isSightless", 1, (context, scope, thisObject, arguments) -> {
+            int id = ScriptCoreUtils.requireId("unit type", ScriptCoreUtils.readInteger(arguments, 0), ScrUnitIds.NONE);
+
+            return scriptGame.getGame().requireGameData().getUnitTypes().isSightless(id);
+        });
+        ScriptCoreUtils.defineFunction(global, namespace, "setSightless", 2, (context, scope, thisObject, arguments) -> {
+            scriptGame.checkWritable();
+
+            int id = ScriptCoreUtils.requireId("unit type", ScriptCoreUtils.readInteger(arguments, 0), ScrUnitIds.NONE);
+            boolean sightless = ScriptCoreUtils.readBoolean(arguments, 1);
+
+            scriptGame.getGame().requireGameData().getUnitTypes().setSightless(id, sightless);
+
+            return Context.getUndefinedValue();
+        });
     }
 
     /**

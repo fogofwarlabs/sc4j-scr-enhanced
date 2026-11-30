@@ -130,6 +130,14 @@
     unitTypePrototype.setMaxShields = function (shields) {
         this.setShieldAmount(shields);
     };
+    // Whether the units of a unit type reveal no tile, also not to their owner, whatever their sight range; a sight range of 0 still reveals the
+    // tiles around a unit. The setter is shared code only.
+    unitTypePrototype.isSightless = function () {
+        return core.unitType.isSightless(this.id);
+    };
+    unitTypePrototype.setSightless = function (set) {
+        core.unitType.setSightless(this.id, set);
+    };
     // The name of a unit type in its stat_txt string, which tooltips, the selection and messages show; null shows the game's name again.
     unitTypePrototype.setName = function (text) {
         core.strings.setStatText(this.id + 1, text === null || text === undefined ? null : String(text));

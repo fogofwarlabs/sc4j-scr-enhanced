@@ -1,0 +1,15 @@
+{
+  "type": "DIALOG",
+  "name": "TimeOut",
+  "rect": [184,32,264,322],
+  "children": [
+    {
+      "type": "PUSHBUTTON",
+      "modText": "screnhanced.leaveGame",
+      "id": 3,
+      "rect": [20,286,224,28],
+      "flags": ["WS_VISIBLE","WS_TABSTOP","RC_BIGTEXT"],
+      "children": null
+    }
+  ]
+}

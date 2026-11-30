@@ -2,6 +2,7 @@ package org.fogofwarlabs.sc4j.screnhanced.script;
 
 import org.fogofwarlabs.sc4j.scr.game.extension.*;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.region.LocalView;
+import org.fogofwarlabs.sc4j.screnhanced.script.core.ScriptGame;
 import org.fogofwarlabs.sc4j.screnhanced.script.input.ScriptLocalInput;
 import org.fogofwarlabs.sc4j.screnhanced.script.inspector.ScriptInspector;
 import org.fogofwarlabs.sc4j.screnhanced.script.runtime.ScriptRuntime;
@@ -14,7 +15,8 @@ import java.util.function.Supplier;
  * Hands the local player's keys, mouse buttons, chat lines and command card buttons to the local input hooks of the game's script
  * ({@link ScriptRuntime#callLocalInput}), and each frame the local machine plays to {@code onLocalFrame} ({@link ScriptRuntime#callLocalFrame})
  * and {@code onRender} ({@link ScriptRuntime#callRender}), then the script commands that wait to the local player's outgoing turn
- * ({@link ScriptRuntime#submitCommands}). The client draws what {@code onRender} drew last ({@link #findDrawList()}).
+ * ({@link ScriptRuntime#submitCommands}). The client draws what {@code onRender} drew last ({@link #findDrawList()}) and the explored tiles at
+ * the script's explored brightness ({@link #findExploredFogLevel()}).
  * <p>
  * A key event has the map position under the pointer while the local view is known; a mouse button event has the map position under the
  * pointer. An input that a hook consumes reaches neither the later plugins nor the game; the consumption of a release has no effect.
@@ -156,6 +158,22 @@ public final class ScriptInputPlugin implements ScrGamePlugin {
         ScriptRuntime scriptRuntime = this.runtime.get();
 
         return scriptRuntime == null ? null : scriptRuntime.findDrawList();
+    }
+
+    /**
+     * Finds the fog level the world view draws explored tiles that are not visible at, in place of the native level, half of the visible level:
+     * {@code 0} draws them black as unexplored tiles, and the visible level draws them as visible tiles. Only the world view changes: the tile
+     * flags, the vision, the minimap and the game state stay the same. The client reads the level each drawn frame.
+     * <p>
+     * The level is the explored brightness of {@code game.vision.setExploredBrightness}.
+     *
+     * @return the level, {@code 0} to {@code 255}, or {@code -1} for the native level
+     */
+    @Override
+    public int findExploredFogLevel() {
+        ScriptRuntime scriptRuntime = this.runtime.get();
+
+        return scriptRuntime == null ? ScriptGame.NATIVE_EXPLORED_FOG_LEVEL : scriptRuntime.getExploredFogLevel();
     }
 
     /**

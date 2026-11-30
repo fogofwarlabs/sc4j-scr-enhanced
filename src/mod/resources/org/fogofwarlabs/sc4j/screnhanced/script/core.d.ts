@@ -3168,6 +3168,21 @@ interface CoreVision {
     setFogBrightness(level: number): void;
 
     /**
+     * Reads the fog brightness of explored tiles that are not visible, world fog only, not the minimap.
+     *
+     * @returns the level, 0 to 255, or null for the native level, half of {@link getFogBrightness}
+     */
+    getExploredBrightness(): number | null;
+
+    /**
+     * Sets the fog brightness of explored tiles that are not visible ({@link getExploredBrightness}); 0 draws them black. It changes no game
+     * state: shared code sets it on every player's game, local code on this machine only.
+     *
+     * @param level the level, 0 to 255, or null for the native level
+     */
+    setExploredBrightness(level: number | null): void;
+
+    /**
      * Tests whether the player sees the tile at the map position (pixels), as the visibility system does.
      */
     isVisible(player: number, x: number, y: number): boolean;
@@ -3401,6 +3416,24 @@ interface CoreFlingyTypes extends CoreTypes {
      */
     create(sprite: number, name: string | null, base: number, topSpeed: number, acceleration: number, haltDistance: number, turnRate: number,
            movementControl: number): number;
+}
+
+/**
+ * The unit types ({@code core.unitType}) with their sight.
+ */
+interface CoreUnitTypes extends CoreTypes {
+    /**
+     * @returns true if units of the type reveal no tile, as the Nuclear Missile; false otherwise
+     */
+    isSightless(unitType: number): boolean;
+
+    /**
+     * Makes units of the type reveal no tile, also not to their owner, whatever their sight range, or reveal tiles again. A sight range of 0
+     * still reveals the tiles around a unit. Shared code only.
+     *
+     * @param sightless true for no sight, false for the unit type's sight range
+     */
+    setSightless(unitType: number, sightless: boolean): void;
 }
 
 /**
@@ -4548,8 +4581,8 @@ interface Core {
     readonly ai: CoreAi;
     /** The requirement scripts and the requirement tests. */
     readonly requirements: CoreRequirements;
-    /** The names of the unit types. */
-    readonly unitType: CoreTypes;
+    /** The names of the unit types and their sight. */
+    readonly unitType: CoreUnitTypes;
     /** The names of the weapon types. */
     readonly weaponType: CoreTypes;
     /** The names of the flingy types. */

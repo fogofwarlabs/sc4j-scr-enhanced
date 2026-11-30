@@ -2107,6 +2107,14 @@
                             },
                             setFogBrightness: function (level) {
                                 core.vision.setFogBrightness(level);
+                            },
+                            // The fog brightness of explored tiles that are not visible, 0 (black) to 255, or null for the native brightness, half
+                            // of the fog brightness of visible tiles; the minimap's fog stays. Works anywhere.
+                            getExploredBrightness: function () {
+                                return core.vision.getExploredBrightness();
+                            },
+                            setExploredBrightness: function (level) {
+                                core.vision.setExploredBrightness(level);
                             }
                         });
 

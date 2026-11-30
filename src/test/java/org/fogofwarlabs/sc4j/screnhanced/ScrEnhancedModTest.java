@@ -7,7 +7,6 @@ import org.fogofwarlabs.sc4j.manifest.ModManifestReader;
 import org.fogofwarlabs.sc4j.manifest.install.InstallLayout;
 import org.fogofwarlabs.sc4j.manifest.settings.value.SettingValuesFile;
 import org.fogofwarlabs.sc4j.runtime.cli.ExitCode;
-import org.fogofwarlabs.sc4j.runtime.session.RuntimeSession;
 import org.fogofwarlabs.sc4j.scr.core.test.ExternalInput;
 import org.fogofwarlabs.sc4j.scr.core.test.RequiresInstallation;
 import org.jetbrains.annotations.NotNull;
@@ -45,7 +44,7 @@ final class ScrEnhancedModTest {
         Assertions.assertEquals(modId, ModManifestReader.read(jar).getManifest().getId());
         Files.copy(jar, installed);
 
-        ExitCode exitCode = RuntimeSession.run(new String[]{"--install", install.getRoot().toString(), "--mod", installed.toString(), "--headless"});
+        ExitCode exitCode = RuntimeTestUtils.run(new String[]{"--install", install.getRoot().toString(), "--mod", installed.toString(), "--headless"});
         String log = Files.readString(install.getLogDirectory(modId).resolve(Logging.FILE_NAME), StandardCharsets.UTF_8);
 
         Assertions.assertEquals(ExitCode.MOD_FAILURE, exitCode, log);
