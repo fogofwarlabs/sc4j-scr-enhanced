@@ -99,7 +99,7 @@ final class ClassicImageMapCheckTest {
                 askGraphics(runtime.getGame().getSpriteSystem().getImagePool(), plugins);
             }
 
-            hashes.add(runtime.getGame().computeStateHash());
+            hashes.add(runtime.getGame().getEngineGame().computeStateHash());
         }
 
         return new MapRun(hashes, plugins, runtime.getGame().getSpriteSystem().getImagePool());

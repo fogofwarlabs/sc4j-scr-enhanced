@@ -23,10 +23,10 @@ import java.nio.ByteOrder;
 
 /**
  * Checks the classic image graphics rule with a GRP that EUD writes place in memory: a new image takes the GRP table entry written before it, an
- * image entry's pointer applies to the image that held the entry at the write, the GRP decodes from its absolute frame addresses frame by frame,
- * written bytes decode the frames they hold again, and a written frame applies to images whose GRP can be read. Anims in memory: a pointer to an
- * anim or a GRP that links anims gives the HD and HD2 sheets with their fallback, a write parses the anim again, a malformed anim gives none, and a
- * copied installed table pointer draws that entry's image.
+ * image entry's pointer applies to the image that held the entry at the write, an image of another pool takes neither, the GRP decodes from its
+ * absolute frame addresses frame by frame, written bytes decode the frames they hold again, and a written frame applies to images whose GRP can be
+ * read. Anims in memory: a pointer to an anim or a GRP that links anims gives the HD and HD2 sheets with their fallback, a write parses the anim
+ * again, a malformed anim gives none, and a copied installed table pointer draws that entry's image.
  */
 final class ClassicImageGraphicsTest {
     /**
@@ -225,6 +225,45 @@ final class ClassicImageGraphicsTest {
 
         Assertions.assertSame(image, createImage(pool));
         Assertions.assertNull(graphics.findImageSheet(image));
+    }
+
+    @Test
+    void an_image_of_another_pool_takes_neither_image_entry_writes_nor_table_writes() {
+        ClassicAddressSpace space = createSpace();
+        SpriteImagePool pool = new SpriteImagePool(1);
+        SpriteImagePool otherPool = new SpriteImagePool(1);
+        ClassicImageGraphics graphics = new ClassicImageGraphics(() -> pool, () -> null);
+
+        graphics.onAddressSpaceCreated(new ClassicMemoryView(space));
+        writeBytes(space, GRP_ADDRESS, ImageFileScenario.createGrp(GRP_ADDRESS));
+
+        SpriteImage image = createImage(pool);
+        SpriteImage other = createImage(otherPool);
+        int entry = ClassicImageGraphics.IMAGE_ARRAY + image.getIndex() * ClassicImageGraphics.IMAGE_ENTRY_SIZE;
+
+        Assertions.assertEquals(image.getIndex(), other.getIndex());
+
+        writeSlotPointer(space, image, GRP_ADDRESS);
+        space.writeDword(entry + ClassicImageGraphics.IMAGE_FRAME_OFFSET, WRITTEN_FRAME << Short.SIZE);
+        space.writeDword(entry + ClassicImageGraphics.IMAGE_RENDER_OFFSET, ClassicImageGraphics.NORMAL_RENDER_FUNCTION);
+
+        Assertions.assertNotNull(graphics.findImageSheet(image));
+        Assertions.assertEquals(WRITTEN_FRAME, graphics.findImageFrame(image));
+        Assertions.assertEquals(SpriteImage.MODIFIER_NORMAL, graphics.findImageDrawFunction(image));
+        Assertions.assertNull(graphics.findImageSheet(other), "an image of another pool holds no image array entry");
+        Assertions.assertEquals(-1, graphics.findImageFrame(other));
+        Assertions.assertEquals(-1, graphics.findImageDrawFunction(other));
+
+        pool.recycle(image);
+        otherPool.recycle(other);
+        space.writeDword(ClassicImageGraphics.GRP_TABLE + IMAGE_TYPE * Integer.BYTES, GRP_ADDRESS);
+
+        SpriteImage reused = createImage(pool);
+        SpriteImage otherReused = createImage(otherPool);
+
+        Assertions.assertNotNull(graphics.findImageSheet(reused));
+        Assertions.assertNull(graphics.findImageSheet(otherReused), "an image of another pool draws its installed graphics");
+        Assertions.assertEquals(-1, graphics.findImageTypeId(otherReused));
     }
 
     @Test

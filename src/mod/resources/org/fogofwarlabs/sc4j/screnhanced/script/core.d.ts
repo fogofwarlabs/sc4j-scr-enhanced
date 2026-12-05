@@ -2814,10 +2814,10 @@ interface CoreCreep {
 
 /**
  * The sprites of the sprite pool ({@code core.sprite}) by slot, from 0 to getCapacity() - 1. A slot holds a sprite while it is allocated;
- * every allocation takes the next generation of the pool, so a sprite is its slot and generation. The functions other than getCapacity,
- * getIds, exists and getGeneration throw a RangeError for a slot without a sprite. The pools of sprites and images also hold the buildings the
- * local player remembers in the fog of war, so the slots and generations can differ from player to player in a network game: shared code may
- * show them but should not let them decide the game.
+ * every allocation advances the generation of its slot, so a sprite is its slot and generation, and generations of different slots are not
+ * related. The functions other than getCapacity, getIds, exists and getGeneration throw a RangeError for a slot without a sprite. The pools of
+ * sprites and images also hold the buildings the local player remembers in the fog of war, so the slots and generations can differ from player
+ * to player in a network game: shared code may show them but should not let them decide the game.
  */
 interface CoreSprite {
     /**
@@ -3771,8 +3771,9 @@ interface CoreCommand {
 }
 
 /**
- * The information only this machine has ({@code core.local}, {@link Local}): the local player, the local view, the local selection, the local
- * inputs and the local command card. It differs from player to player, so every function is local code only and changes no game state.
+ * The information only this machine has ({@code core.local}, {@link Local}): the local player, the local view, the camera lock, the local
+ * selection, the local inputs and the local command card. It differs from player to player, so every function is local code only and changes
+ * no game state.
  */
 interface CoreLocal {
     /**
@@ -3846,6 +3847,24 @@ interface CoreLocal {
      * @returns false while the view or its display size is unknown, true otherwise
      */
     setScreenPosition(x: number, y: number): boolean;
+
+    /**
+     * Returns whether a kind of the local player's camera input moves the camera. Local code only.
+     *
+     * @param input the kind: 0 the edge scroll, 1 the key scroll, 2 the minimap, 3 the camera hotkeys, 4 the zoom; any other value throws a
+     *              RangeError
+     * @returns false while local code locks the input, true otherwise; every input starts enabled
+     */
+    isCameraInputEnabled(input: number): boolean;
+
+    /**
+     * Lets a kind of the local player's camera input move the camera or locks it, on this machine only. The lock stays as last set when the
+     * script stops. Local code only.
+     *
+     * @param input   the kind, 0 to 4 as {@link CoreLocal.isCameraInputEnabled} takes; any other value throws a RangeError
+     * @param enabled false to lock the input, true to let it move the camera
+     */
+    setCameraInputEnabled(input: number, enabled: boolean): void;
 
     /**
      * Returns the local selection. Local code only.
@@ -4323,14 +4342,15 @@ interface CoreScreen extends CoreDrawing {
 }
 
 /**
- * The console ({@code core.console}, {@link Console}) with numbers: the dialogs by {@link ConsoleControl} id, the console images by
- * {@link ConsoleImage} id, the resource icons by frame (0 minerals, 1 to 3 gas and 4 to 6 supply of the Zerg, Terran and Protoss), images by
- * handle ({@link CoreResources.getImage}), -1 for none. What the script sets wins over what EUD memory gives, item by item. The functions work
- * anywhere and change no game state: shared code changes the console on every player's game, local code only on this machine.
+ * The console ({@code core.console}, {@link Console}) with numbers: the dialogs by {@link ConsoleControl} id (0 to 6), the readouts by
+ * {@link ConsoleControl} id (7 the game timer, 8 the APM, 9 the message lines), the console images by {@link ConsoleImage} id, the resource icons
+ * by frame (0 minerals, 1 to 3 gas and 4 to 6 supply of the Zerg, Terran and Protoss), images by handle ({@link CoreResources.getImage}), -1 for
+ * none. What the script sets wins over what EUD memory gives, item by item. The functions work anywhere and change no game state: shared code
+ * changes the console on every player's game, local code only on this machine.
  */
 interface CoreConsole {
     /**
-     * Shows or hides the whole console.
+     * Shows or hides the whole console, the readouts and the chat box included. While it is hidden, the map view takes the whole screen height.
      */
     setVisible(visible: boolean): void;
 
@@ -4341,7 +4361,8 @@ interface CoreConsole {
 
     /**
      * Sets whether the console shows only the minimap: the console art is not drawn and the map shows through, and every dialog but the
-     * minimap and the text box is hidden unless the script shows it.
+     * minimap and the text box and every readout but the message lines is hidden unless the script shows it. The map view then takes the whole
+     * screen height.
      */
     setMinimapOnly(minimapOnly: boolean): void;
 
@@ -4351,16 +4372,16 @@ interface CoreConsole {
     isMinimapOnly(): boolean;
 
     /**
-     * Shows or hides a console dialog.
+     * Shows or hides a console dialog or a readout. A shown readout is drawn as the player's option shows it.
      *
-     * @param dialog the dialog id ({@link ConsoleControl})
+     * @param dialog the dialog or readout id, 0 to 9 ({@link ConsoleControl}); another value throws a RangeError
      */
     setDialogVisible(dialog: number, visible: boolean): void;
 
     /**
-     * Returns false when the script hid a console dialog, true when it showed it or never set it.
+     * Returns false when the script hid a console dialog or a readout, true when it showed it or never set it.
      *
-     * @param dialog the dialog id ({@link ConsoleControl})
+     * @param dialog the dialog or readout id, 0 to 9 ({@link ConsoleControl}); another value throws a RangeError
      */
     isDialogVisible(dialog: number): boolean;
 

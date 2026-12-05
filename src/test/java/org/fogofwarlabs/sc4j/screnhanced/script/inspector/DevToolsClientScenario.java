@@ -80,15 +80,18 @@ final class DevToolsClientScenario implements AutoCloseable {
 
     private final @NotNull BlockingQueue<Map<String, Object>> received;
     private final @NotNull List<Map<String, Object>> events;
+
     private final @NotNull Runnable pump;
+
     private final @NotNull WebSocket webSocket;
+
     private long nextId;
 
     private DevToolsClientScenario(@NotNull String url, @NotNull Runnable pump) {
         this.received = new LinkedBlockingQueue<>();
         this.events   = new ArrayList<>();
-        this.pump     = pump;
-        this.nextId   = 1;
+
+        this.pump = pump;
 
         StringBuilder message = new StringBuilder();
 
@@ -112,6 +115,8 @@ final class DevToolsClientScenario implements AutoCloseable {
                 return null;
             }
         }).join();
+
+        this.nextId = 1;
     }
 
     /**

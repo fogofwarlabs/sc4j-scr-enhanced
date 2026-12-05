@@ -1,7 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced.script;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
-import org.fogofwarlabs.sc4j.scr.client.configuration.InstallLayout;
+import org.fogofwarlabs.sc4j.install.ModFiles;
 import org.fogofwarlabs.sc4j.screnhanced.script.inspector.ScriptInspector;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -132,7 +132,7 @@ public final class ScriptRunner {
     public static @NotNull List<Path> getMapFolders(@NotNull Path install) {
         Path storage = install.resolve(USER_DATA_FOLDER).resolve(MODS_FOLDER).resolve(MOD_ID);
 
-        return List.of(storage.resolve(InstallLayout.MAP_FOLDER), storage.resolve(RUN_FOLDER));
+        return List.of(storage.resolve(ModFiles.MAPS_FOLDER), storage.resolve(RUN_FOLDER));
     }
 
     /**
@@ -148,8 +148,10 @@ public final class ScriptRunner {
     private final @NotNull Path install;
     private final @NotNull Path map;
     private final @NotNull Path scriptFolder;
+
     private final boolean melee;
     private final int inspectPort;
+
     private final @NotNull ProcessStarter starter;
 
     private final @NotNull Path packedMap;
@@ -170,9 +172,11 @@ public final class ScriptRunner {
         this.install      = install.toAbsolutePath().normalize();
         this.map          = map.toAbsolutePath().normalize();
         this.scriptFolder = scriptFolder.toAbsolutePath().normalize();
-        this.melee        = melee;
-        this.inspectPort  = inspectPort;
-        this.starter      = starter;
+
+        this.melee       = melee;
+        this.inspectPort = inspectPort;
+
+        this.starter = starter;
 
         Path mapName = this.map.getFileName();
 

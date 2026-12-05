@@ -1,12 +1,12 @@
 package org.fogofwarlabs.sc4j.screnhanced;
 
-import org.fogofwarlabs.sc4j.base.log.Logging;
+import org.fogofwarlabs.sc4j.base.log.RollingLogFile;
 import org.fogofwarlabs.sc4j.engine.mod.identity.ModIdentity;
+import org.fogofwarlabs.sc4j.install.InstallLayout;
 import org.fogofwarlabs.sc4j.manifest.ManifestException;
 import org.fogofwarlabs.sc4j.manifest.ModManifestReader;
-import org.fogofwarlabs.sc4j.manifest.install.InstallLayout;
 import org.fogofwarlabs.sc4j.manifest.settings.value.SettingValuesFile;
-import org.fogofwarlabs.sc4j.runtime.cli.ExitCode;
+import org.fogofwarlabs.sc4j.runtime.link.RuntimeExitCode;
 import org.fogofwarlabs.sc4j.scr.core.test.ExternalInput;
 import org.fogofwarlabs.sc4j.scr.core.test.RequiresInstallation;
 import org.jetbrains.annotations.NotNull;
@@ -30,10 +30,14 @@ final class ScrEnhancedModTest {
     private static final @NotNull String ENHANCED_ID = "scr-enhanced";
     private static final @NotNull String SCR_ID = "scr";
     private static final @NotNull String SHARED_GAME_FOLDER = "starcraft-remastered";
+    /**
+     * A headless task that the mods do not have.
+     */
+    private static final @NotNull String MISSING_TASK = "check";
 
     /**
-     * Runs the runtime headless with a mod jar of the install. The SC:R mod's client needs a window, so the run ends after the mod identity
-     * with the runtime's refusal of a headless run.
+     * Runs the runtime headless with a mod jar of the install, with a task the mod does not have, so the run ends after the mod identity with
+     * the runtime's refusal of the task.
      *
      * @return the runtime's log of the run
      */
@@ -42,13 +46,15 @@ final class ScrEnhancedModTest {
         Path installed = install.getModsDirectory().resolve(modId + ".jar");
 
         Assertions.assertEquals(modId, ModManifestReader.read(jar).getManifest().getId());
+
         Files.copy(jar, installed);
 
-        ExitCode exitCode = RuntimeTestUtils.run(new String[]{"--install", install.getRoot().toString(), "--mod", installed.toString(), "--headless"});
-        String log = Files.readString(install.getLogDirectory(modId).resolve(Logging.FILE_NAME), StandardCharsets.UTF_8);
+        String[] arguments = {"--install", install.getRoot().toString(), "--mod", installed.toString(), "--task", MISSING_TASK};
+        RuntimeExitCode exitCode = RuntimeTestUtils.run(arguments);
+        String log = Files.readString(install.getModFiles(modId).getLogDirectory().resolve(RollingLogFile.FILE_NAME), StandardCharsets.UTF_8);
 
-        Assertions.assertEquals(ExitCode.MOD_FAILURE, exitCode, log);
-        Assertions.assertTrue(log.contains("cannot run headless"), log);
+        Assertions.assertEquals(RuntimeExitCode.MOD_FAILURE, exitCode, log);
+        Assertions.assertTrue(log.contains("has no task " + MISSING_TASK), log);
 
         return log;
     }
@@ -78,6 +84,6 @@ final class ScrEnhancedModTest {
         Assertions.assertTrue(enhancedLog.contains("IDENTITY: " + enhanced.describe()), enhancedLog);
         Assertions.assertTrue(scrLog.contains("IDENTITY: " + scr.describe()), scrLog);
         Assertions.assertNotEquals(scr.describe(), enhanced.describe());
-        Assertions.assertTrue(Files.isDirectory(install.getStorageDirectory(ENHANCED_ID)));
+        Assertions.assertTrue(Files.isDirectory(install.getModFiles(ENHANCED_ID).getStorageDirectory()));
     }
 }

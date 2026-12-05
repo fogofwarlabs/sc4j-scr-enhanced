@@ -59,9 +59,9 @@ public final class ImageReplacements {
      */
     private static final int TURNING_DIRECTIONS = SheetLayout.TURNING_DIRECTIONS;
     /**
-     * The image generation of a sprite of remains whose every image draws the remains graphics.
+     * The images at the death of a sprite of remains whose every image draws the remains graphics.
      */
-    private static final long EVERY_IMAGE = -1;
+    private static final @NotNull SpriteImage @NotNull [] EVERY_IMAGE = new SpriteImage[0];
 
     /**
      * Frame sets drawn one after another, each for a number of game frames from a start frame.
@@ -71,6 +71,7 @@ public final class ImageReplacements {
         private final int frameTime;
         private final int startFrame;
         private final boolean loop;
+
         private final @Nullable ImageGraphics graphics;
 
         private Playback(int @NotNull [] frameSets, int frameTime, int startFrame, boolean loop, @Nullable ImageGraphics graphics) {
@@ -78,7 +79,8 @@ public final class ImageReplacements {
             this.frameTime  = frameTime;
             this.startFrame = startFrame;
             this.loop       = loop;
-            this.graphics   = graphics;
+
+            this.graphics = graphics;
         }
 
         /**
@@ -150,18 +152,52 @@ public final class ImageReplacements {
      * A sprite whose images draw the remains graphics of a unit.
      */
     private static final class RemainsSprite {
-        private final long generation;
+        private static int getGeneration(@NotNull SpriteImage image) {
+            return image.getPool().getGeneration(image.getIndex());
+        }
+
+
+        private final int generation;
+
         /**
-         * The image pool generation when the unit died: the images of a later generation draw the remains graphics; {@link #EVERY_IMAGE} for a
-         * sprite an image of the remains created, whose every image does.
+         * The sprite's images when the unit died, which keep their own graphics: the images the sprite gets later draw the remains graphics;
+         * {@link #EVERY_IMAGE} for a sprite an image of the remains created, whose every image does.
          */
-        private final long imageGeneration;
+        private final @NotNull SpriteImage @NotNull [] deathImages;
+        /**
+         * The generations of the image pool slots of {@link #deathImages} when the unit died.
+         */
+        private final int @NotNull [] deathGenerations;
+
         private final @NotNull ImageGraphics graphics;
 
-        private RemainsSprite(long generation, long imageGeneration, @NotNull ImageGraphics graphics) {
-            this.generation      = generation;
-            this.imageGeneration = imageGeneration;
-            this.graphics        = graphics;
+        private RemainsSprite(int generation, @NotNull SpriteImage @NotNull [] deathImages, @NotNull ImageGraphics graphics) {
+            this.generation = generation;
+
+            this.deathImages      = deathImages;
+            this.deathGenerations = new int[deathImages.length];
+
+            this.graphics = graphics;
+
+            for (int index = 0; index < deathImages.length; index++) {
+                this.deathGenerations[index] = getGeneration(deathImages[index]);
+            }
+        }
+
+        /**
+         * Checks whether an image is one of the sprite's images when the unit died.
+         *
+         * @param image an image of the sprite
+         * @return {@code true} if the image is one of {@link #deathImages} and its slot keeps the generation, {@code false} otherwise
+         */
+        private boolean isDeathImage(@NotNull SpriteImage image) {
+            for (int index = 0; index < this.deathImages.length; index++) {
+                if (this.deathImages[index] == image && getGeneration(image) == this.deathGenerations[index]) {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 
@@ -170,9 +206,10 @@ public final class ImageReplacements {
      */
     private static final class ImageOverride {
         private final @NotNull SpriteImagePool pool;
-        private final long generation;
+        private final int generation;
 
         private @Nullable ImageGraphics graphics;
+
         /**
          * The frame drawn instead of the image's own, {@code -1} for none.
          */
@@ -185,6 +222,7 @@ public final class ImageReplacements {
          * Whether the frame stays when the image's own drawn frame changes.
          */
         private boolean frameHeld;
+
         /**
          * The draw function drawn with instead of the image's own, {@code -1} for none.
          */
@@ -193,22 +231,26 @@ public final class ImageReplacements {
          * The image's own draw function when the draw function was set.
          */
         private int ownDrawFunction;
+
         /**
          * The frame sets the image plays, {@code null} for none.
          */
         private @Nullable Playback playback;
 
-        private ImageOverride(@NotNull SpriteImagePool pool, long generation) {
+        private ImageOverride(@NotNull SpriteImagePool pool, int generation) {
             this.pool       = pool;
             this.generation = generation;
 
-            this.graphics        = null;
-            this.frame           = NONE;
-            this.ownFrame        = 0;
-            this.frameHeld       = false;
+            this.graphics = null;
+
+            this.frame     = NONE;
+            this.ownFrame  = 0;
+            this.frameHeld = false;
+
             this.drawFunction    = NONE;
             this.ownDrawFunction = 0;
-            this.playback        = null;
+
+            this.playback = null;
         }
 
         /**
@@ -295,6 +337,7 @@ public final class ImageReplacements {
     private final @NotNull Supplier<@Nullable SpritePool> sprites;
     private final @NotNull IntSupplier frames;
     private final @NotNull IntPredicate turning;
+
     private final EmbeddedAnim.@NotNull Cache animations;
 
     /**
@@ -314,12 +357,15 @@ public final class ImageReplacements {
      */
     private final @Nullable ImageGraphics @NotNull [] typeRemains;
     private int typeRemainsCount;
+
     private final @NotNull List<UnitReplacement> unitReplacements;
     private final @NotNull List<UnitParts> unitParts;
+
     /**
      * The sprites of remains by sprite pool slot.
      */
     private final @NotNull Map<Integer, RemainsSprite> remainsSprites;
+
     /**
      * The overrides of single images by image pool slot.
      */
@@ -345,10 +391,11 @@ public final class ImageReplacements {
      */
     public ImageReplacements(@NotNull Supplier<@Nullable UnitPool> units, @NotNull Supplier<@Nullable SpritePool> sprites,
                              @NotNull IntSupplier frames, int imageTypeCount, @NotNull IntPredicate turning) {
-        this.units      = units;
-        this.sprites    = sprites;
-        this.frames     = frames;
-        this.turning    = turning;
+        this.units   = units;
+        this.sprites = sprites;
+        this.frames  = frames;
+        this.turning = turning;
+
         this.animations = new EmbeddedAnim.Cache(ClassicImageGraphics.ANIMATION_BUDGET);
 
         this.typeGraphics     = new ImageGraphics[imageTypeCount];
@@ -356,10 +403,13 @@ public final class ImageReplacements {
         this.typeShadows      = new ImageGraphics[imageTypeCount];
         this.typeRemains      = new ImageGraphics[imageTypeCount];
         this.typeRemainsCount = 0;
+
         this.unitReplacements = new ArrayList<>();
         this.unitParts        = new ArrayList<>();
-        this.remainsSprites   = new HashMap<>();
-        this.imageOverrides   = new HashMap<>();
+
+        this.remainsSprites = new HashMap<>();
+
+        this.imageOverrides = new HashMap<>();
     }
 
     /**
@@ -788,8 +838,9 @@ public final class ImageReplacements {
 
         if (remains != null) {
             int slot = sprite.getPoolIndex();
+            SpriteImage[] deathImages = sprite.getImages().toArray(new SpriteImage[0]);
 
-            this.remainsSprites.put(slot, new RemainsSprite(spritePool.getGeneration(slot), main.getPool().getGeneration(), remains));
+            this.remainsSprites.put(slot, new RemainsSprite(spritePool.getGeneration(slot), deathImages, remains));
         }
     }
 
@@ -1069,9 +1120,7 @@ public final class ImageReplacements {
             return null;
         }
 
-        return remains.imageGeneration == EVERY_IMAGE || image.getPool().getGeneration(image.getIndex()) > remains.imageGeneration
-               ? remains.graphics
-               : null;
+        return remains.isDeathImage(image) ? null : remains.graphics;
     }
 
     private @Nullable UnitReplacement findUnitReplacement(@NotNull Unit unit, int imageTypeId) {

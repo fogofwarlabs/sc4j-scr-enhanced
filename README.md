@@ -79,6 +79,12 @@ Other players' chat and the texts of maps are shown in the text language, transl
 
 Each request tells the translator whether the text is chat or a map text and gives a glossary: the names of units, buildings, upgrades and technologies in every game language the StarCraft: Remastered installation has, and common player terms ([`slang.json`](src/mod/resources/org/fogofwarlabs/sc4j/screnhanced/translation/slang.json)).
 
+### 7. Computers in human slots
+
+In a Use Map Settings game, the player slots a map leaves to humans can also hold computers: the host of a LAN or Beacon.Link room adds them as in a melee room, and the single-player game setup offers them for the other slots.
+
+Such a computer has the slot's map race; where the map lets the player choose, it starts as Random and its race can be changed. It has no AI of its own and acts only through the map's triggers (Run AI Script).
+
 ## Layout
 
 | Path | Contents |

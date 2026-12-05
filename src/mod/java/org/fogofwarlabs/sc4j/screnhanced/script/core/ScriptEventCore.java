@@ -31,13 +31,15 @@ final class ScriptEventCore {
         private final @NotNull ScriptEventKind kind;
         private final @NotNull SimulationEvent event;
         private final int frame;
+
         private final int positionX;
         private final int positionY;
 
         private QueuedEvent(@NotNull ScriptEventKind kind, @NotNull SimulationEvent event, int frame, int positionX, int positionY) {
-            this.kind      = kind;
-            this.event     = event;
-            this.frame     = frame;
+            this.kind  = kind;
+            this.event = event;
+            this.frame = frame;
+
             this.positionX = positionX;
             this.positionY = positionY;
         }
@@ -48,6 +50,7 @@ final class ScriptEventCore {
 
     private @NotNull List<QueuedEvent> waiting;
     private @NotNull List<QueuedEvent> frameEvents;
+
     private @NotNull Object @Nullable [] records;
 
     /**
@@ -60,7 +63,8 @@ final class ScriptEventCore {
 
         this.waiting     = new ArrayList<>();
         this.frameEvents = new ArrayList<>();
-        this.records     = null;
+
+        this.records = null;
     }
 
     /**

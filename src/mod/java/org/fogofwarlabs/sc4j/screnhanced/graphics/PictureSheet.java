@@ -69,8 +69,10 @@ public final class PictureSheet {
      */
     private final int @NotNull [] colors;
     private final int pictureWidth;
+
     private final int @Nullable [] teamColors;
     private final int @Nullable [] shadowColors;
+
     private final @Nullable GrpFile sd;
 
     private PictureSheet(@NotNull String name, @NotNull SheetLayout layout, int @NotNull [] colors, int pictureWidth, int @Nullable [] teamColors,
@@ -80,9 +82,11 @@ public final class PictureSheet {
 
         this.colors       = colors;
         this.pictureWidth = pictureWidth;
+
         this.teamColors   = teamColors;
         this.shadowColors = shadowColors;
-        this.sd           = sd;
+
+        this.sd = sd;
     }
 
     /**

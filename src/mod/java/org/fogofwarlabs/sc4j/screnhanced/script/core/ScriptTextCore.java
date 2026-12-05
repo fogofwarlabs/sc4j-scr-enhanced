@@ -17,7 +17,7 @@ import java.nio.charset.StandardCharsets;
  * code changes the texts of every peer, local code only the local ones. They change no game state.
  * <p>
  * {@code core.strings.setStatText(id, text)} shows a text instead of a {@code stat_txt} string ({@link StatTextOverrides}), the one-based string
- * identifier of the game's table, from {@code 1} to {@value #MAXIMUM_STRING_ID}; {@code null} shows the game's string again. A script text wins
+ * ID of the game's table, from {@code 1} to {@value #MAXIMUM_STRING_ID}; {@code null} shows the game's string again. A script text wins
  * over the installed table and over the table EUD memory commits; the name string of a unit type also wins over the map's name of the type.
  * <p>
  * {@code core.messages.clear()} empties the message lines on the screen. The lines from {@code 0} to {@value MessageLines#LINE_COUNT} minus one
@@ -30,7 +30,7 @@ import java.nio.charset.StandardCharsets;
  */
 final class ScriptTextCore {
     /**
-     * The largest {@code stat_txt} string identifier: the table counts its strings in a WORD.
+     * The largest {@code stat_txt} string ID: the table counts its strings in a WORD.
      */
     private static final int MAXIMUM_STRING_ID = 0xFFFF;
     /**

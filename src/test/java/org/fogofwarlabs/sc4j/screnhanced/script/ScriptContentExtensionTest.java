@@ -52,7 +52,7 @@ final class ScriptContentExtensionTest {
         while (runtime.getGame().getCurrentFrame() < LAST_FRAME) {
             LiveMapGameScenario.stepFrame(runtime, live);
 
-            hashes.add(runtime.getGame().computeStateHash());
+            hashes.add(runtime.getGame().getEngineGame().computeStateHash());
         }
 
         return hashes;

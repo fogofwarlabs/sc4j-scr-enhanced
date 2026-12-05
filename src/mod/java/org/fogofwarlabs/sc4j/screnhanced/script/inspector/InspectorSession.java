@@ -155,16 +155,20 @@ final class InspectorSession {
 
 
     private final @NotNull ScriptInspector inspector;
+
     private final @NotNull Socket socket;
     private final @NotNull WebSocketConnection connection;
+
     private final @NotNull String targetId;
 
     private final @NotNull BlockingQueue<String> outgoing;
     private final @NotNull Queue<InspectorTask> pending;
+
     private final @NotNull InspectorObjects objects;
 
     private volatile boolean runtimeEnabled;
     private volatile boolean debuggerEnabled;
+
     private volatile boolean closed;
 
     /**
@@ -176,18 +180,22 @@ final class InspectorSession {
      * @param targetId   the id of the inspector's target
      */
     InspectorSession(@NotNull ScriptInspector inspector, @NotNull Socket socket, @NotNull WebSocketConnection connection, @NotNull String targetId) {
-        this.inspector  = inspector;
+        this.inspector = inspector;
+
         this.socket     = socket;
         this.connection = connection;
-        this.targetId   = targetId;
+
+        this.targetId = targetId;
 
         this.outgoing = new LinkedBlockingQueue<>(OUTGOING_LIMIT);
         this.pending  = new ConcurrentLinkedQueue<>();
-        this.objects  = new InspectorObjects();
+
+        this.objects = new InspectorObjects();
 
         this.runtimeEnabled  = false;
         this.debuggerEnabled = false;
-        this.closed          = false;
+
+        this.closed = false;
     }
 
     /**

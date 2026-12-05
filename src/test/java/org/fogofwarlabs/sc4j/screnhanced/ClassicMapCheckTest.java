@@ -14,7 +14,7 @@ import org.fogofwarlabs.sc4j.scr.game.session.setup.MeleeGameSetup;
 import org.fogofwarlabs.sc4j.scr.game.sprite.SpriteImagePool;
 import org.fogofwarlabs.sc4j.scr.game.state.GameData;
 import org.fogofwarlabs.sc4j.scr.game.test.LiveMapGameScenario;
-import org.fogofwarlabs.sc4j.scr.game.trigger.TriggerContext;
+import org.fogofwarlabs.sc4j.scr.game.trigger.ScrTriggerContext;
 import org.fogofwarlabs.sc4j.screnhanced.graphics.ClassicConsoleGraphics;
 import org.fogofwarlabs.sc4j.screnhanced.graphics.ClassicImageGraphics;
 import org.fogofwarlabs.sc4j.screnhanced.graphics.ClassicTerrainGraphics;
@@ -68,7 +68,7 @@ final class ClassicMapCheckTest {
 
                 Assertions.assertNull(runtime.getFailure());
 
-                TriggerContext triggers = runtime.getGame().getTriggerContext();
+                ScrTriggerContext triggers = runtime.getGame().getTriggerContext();
 
                 Assertions.assertFalse(triggers.hasEudFailure(),
                                        () -> "EUD access failure at " + Integer.toHexString(triggers.getEudFailureAddress()));

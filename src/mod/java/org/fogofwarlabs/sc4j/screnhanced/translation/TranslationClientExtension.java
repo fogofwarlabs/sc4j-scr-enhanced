@@ -1,12 +1,15 @@
 package org.fogofwarlabs.sc4j.screnhanced.translation;
 
 import org.fogofwarlabs.sc4j.engine.mod.ModContext;
-import org.fogofwarlabs.sc4j.engine.mod.ModSettings;
+import org.fogofwarlabs.sc4j.manifest.settings.SettingKey;
+import org.fogofwarlabs.sc4j.manifest.settings.value.SettingValues;
 import org.fogofwarlabs.sc4j.scr.ScrMod;
 import org.fogofwarlabs.sc4j.scr.client.extension.ScrClientExtension;
 import org.fogofwarlabs.sc4j.scr.client.extension.ScrTextPresenter;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+
+import java.nio.file.Path;
 
 /**
  * Shows map texts and the texts of other players in the text language, translated by the run's translator ({@link ModContext#getTranslator}):
@@ -19,11 +22,14 @@ public final class TranslationClientExtension implements ScrClientExtension {
      * The setting that turns the translation of other players' chat on.
      */
     public static final @NotNull String TRANSLATE_CHAT_SETTING = "translateChat";
-
     /**
      * The setting that turns the translation of the map's texts on.
      */
     public static final @NotNull String TRANSLATE_MAP_TEXT_SETTING = "translateMapText";
+
+    private static final @NotNull SettingKey<Boolean> TRANSLATE_CHAT_KEY = SettingKey.of(TRANSLATE_CHAT_SETTING, Boolean.class);
+    private static final @NotNull SettingKey<Boolean> TRANSLATE_MAP_TEXT_KEY = SettingKey.of(TRANSLATE_MAP_TEXT_SETTING, Boolean.class);
+    private static final @NotNull SettingKey<Path> GAME_FOLDER_KEY = SettingKey.of(ScrMod.GAME_FOLDER_SETTING, Path.class);
 
     /**
      * Creates a {@link TranslationClientExtension} instance.
@@ -40,15 +46,15 @@ public final class TranslationClientExtension implements ScrClientExtension {
      */
     @Override
     public @Nullable ScrTextPresenter createTextPresenter(@NotNull ModContext context) {
-        ModSettings settings = context.getSettings();
-        boolean chat = settings.getBoolean(TRANSLATE_CHAT_SETTING);
-        boolean mapText = settings.getBoolean(TRANSLATE_MAP_TEXT_SETTING);
+        SettingValues settings = context.getSettings();
+        boolean chat = settings.get(TRANSLATE_CHAT_KEY);
+        boolean mapText = settings.get(TRANSLATE_MAP_TEXT_KEY);
 
         if (!chat && !mapText) {
             return null;
         }
 
-        TranslationContexts contexts = TranslationContexts.load(settings.getDirectory(ScrMod.GAME_FOLDER_SETTING), context.getLogger());
+        TranslationContexts contexts = TranslationContexts.load(settings.get(GAME_FOLDER_KEY), context.getLogger());
 
         return new TextTranslation(context.getTranslator(), contexts, OriginalTextKey.getShared(), chat, mapText);
     }

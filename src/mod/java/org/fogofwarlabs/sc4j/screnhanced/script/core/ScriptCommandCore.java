@@ -36,11 +36,13 @@ final class ScriptCommandCore {
      */
     private static final class ExecutedCommand {
         private final @NotNull ScriptCommandMessage message;
+
         private final int @NotNull [] units;
         private final int @NotNull [] generations;
 
         private ExecutedCommand(@NotNull ScriptCommandMessage message, int @NotNull [] units, int @NotNull [] generations) {
-            this.message     = message;
+            this.message = message;
+
             this.units       = units;
             this.generations = generations;
         }
@@ -50,6 +52,7 @@ final class ScriptCommandCore {
 
     private final @NotNull ScriptCommandOutbox outbox;
     private final @NotNull ScriptCommands commands;
+
     private @NotNull List<ExecutedCommand> waiting;
     private @NotNull List<ExecutedCommand> frameCommands;
 
@@ -61,8 +64,9 @@ final class ScriptCommandCore {
     ScriptCommandCore(@NotNull ScriptGame scriptGame) {
         this.scriptGame = scriptGame;
 
-        this.outbox        = new ScriptCommandOutbox();
-        this.commands      = new ScriptCommands();
+        this.outbox   = new ScriptCommandOutbox();
+        this.commands = new ScriptCommands();
+
         this.waiting       = new ArrayList<>();
         this.frameCommands = new ArrayList<>();
     }

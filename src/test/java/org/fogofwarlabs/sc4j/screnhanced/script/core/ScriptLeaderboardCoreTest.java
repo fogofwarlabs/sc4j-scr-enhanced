@@ -4,8 +4,8 @@ import org.fogofwarlabs.sc4j.scr.core.test.RequiresInstallation;
 import org.fogofwarlabs.sc4j.scr.game.map.MapStringSection;
 import org.fogofwarlabs.sc4j.scr.game.test.GameResourcesExtension;
 import org.fogofwarlabs.sc4j.scr.game.test.InstallationTestResources;
+import org.fogofwarlabs.sc4j.scr.game.trigger.ScrTriggerContext;
 import org.fogofwarlabs.sc4j.scr.game.trigger.TriggerActionIds;
-import org.fogofwarlabs.sc4j.scr.game.trigger.TriggerContext;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -55,7 +55,7 @@ final class ScriptLeaderboardCoreTest {
                                                                                                          }
                                                                                                      }
                                                                                                      """);
-        TriggerContext triggers = scenario.getGame().getTriggerContext();
+        ScrTriggerContext triggers = scenario.getGame().getTriggerContext();
         MapStringSection strings = scenario.getGame().getInterfaceLink().getMessageLines().getMapStringSection();
 
         Assertions.assertNotNull(triggers);
@@ -93,7 +93,7 @@ final class ScriptLeaderboardCoreTest {
                                                                                                          });
                                                                                                      }
                                                                                                      """);
-        TriggerContext triggers = scenario.getGame().getTriggerContext();
+        ScrTriggerContext triggers = scenario.getGame().getTriggerContext();
 
         Assertions.assertNotNull(triggers);
 

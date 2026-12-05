@@ -100,10 +100,10 @@ final class ScriptSimulationExtensionTest {
 
         Assertions.assertNotNull(plugin, "the replay holds the script");
 
-        playback.start(0, 0);
+        playback.start(0);
 
         while (game.getCurrentFrame() < PLAYED_FRAMES) {
-            Assertions.assertTrue(playback.step(0, game.getCurrentFrame() * playback.getFrameDuration()));
+            Assertions.assertTrue(playback.step(0));
         }
 
         Assertions.assertFalse(plugin.getRuntime().isStopped());
@@ -140,10 +140,10 @@ final class ScriptSimulationExtensionTest {
                                 new String(recorded.getScripts().getScripts().get("main.js"), StandardCharsets.UTF_8));
         Assertions.assertNotNull(plugin, "the replay holds the protected script");
 
-        playback.start(0, 0);
+        playback.start(0);
 
         while (game.getCurrentFrame() < PLAYED_FRAMES) {
-            Assertions.assertTrue(playback.step(0, game.getCurrentFrame() * playback.getFrameDuration()));
+            Assertions.assertTrue(playback.step(0));
         }
 
         Assertions.assertFalse(plugin.getRuntime().isStopped());

@@ -1,10 +1,11 @@
 package org.fogofwarlabs.sc4j.screnhanced.net;
 
-import org.fogofwarlabs.sc4j.engine.resource.dialog.DialogControl;
-import org.fogofwarlabs.sc4j.engine.resource.dialog.DialogDefinition;
+import org.fogofwarlabs.sc4j.engine.client.ui.definition.ControlDefinition;
+import org.fogofwarlabs.sc4j.engine.client.ui.definition.DialogDefinition;
+import org.fogofwarlabs.sc4j.scr.data.resource.dialog.ScrControlKinds;
 import org.fogofwarlabs.sc4j.scr.data.resource.dialog.ScrControlType;
 import org.fogofwarlabs.sc4j.scr.data.resource.dialog.ScrDialogControlUtils;
-import org.fogofwarlabs.sc4j.scr.data.resource.dialog.ScrDialogImportUtils;
+import org.fogofwarlabs.sc4j.scr.data.resource.dialog.ScrDialogFormat;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrNetworkRequester;
 import org.fogofwarlabs.sc4j.scr.game.session.WaitRule;
 import org.fogofwarlabs.sc4j.scr.game.session.WaitingLink;
@@ -117,13 +118,13 @@ final class WaitExtensionTest {
 
     @Test
     void dialog_overlay_adds_the_leave_button_in_a_taller_dialog() throws IOException {
-        DialogControl drop = ScrDialogControlUtils.createControl(ScrControlType.PUSHBUTTON, DROP_CONTROL,
-                                                                 INSTALLED_DROP_X, INSTALLED_DROP_Y, INSTALLED_DROP_WIDTH, INSTALLED_DROP_HEIGHT,
-                                                                 Set.of(), DROP_TEXT, List.of());
+        ControlDefinition drop = ScrDialogControlUtils.createControl(ScrControlKinds.of(ScrControlType.PUSHBUTTON), DROP_CONTROL,
+                                                                     INSTALLED_DROP_X, INSTALLED_DROP_Y, INSTALLED_DROP_WIDTH, INSTALLED_DROP_HEIGHT,
+                                                                     Set.of(), DROP_TEXT, List.of());
         DialogDefinition installed = new DialogDefinition(DIALOG_NAME, INSTALLED_X, INSTALLED_Y, INSTALLED_WIDTH, INSTALLED_HEIGHT, List.of(drop));
         byte[] contents = Files.readAllBytes(ScrEnhancedTestResources.getModResources().resolve(OVERLAY_FILE));
-        DialogDefinition merged = ScrDialogImportUtils.overlay(installed, contents, OVERLAY_FILE);
-        DialogControl leave = ScrDialogControlUtils.findControl(merged, WaitExtension.LEAVE_CONTROL);
+        DialogDefinition merged = ScrDialogFormat.overlay(installed, contents, OVERLAY_FILE, ScrControlKinds.createRegistry());
+        ControlDefinition leave = ScrDialogControlUtils.findControl(merged, WaitExtension.LEAVE_CONTROL);
 
         Assertions.assertNotNull(leave);
         Assertions.assertEquals(ScrControlType.PUSHBUTTON, ScrDialogControlUtils.getType(leave));

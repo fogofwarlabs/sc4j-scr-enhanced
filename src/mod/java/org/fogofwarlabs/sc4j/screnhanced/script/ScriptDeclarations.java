@@ -61,19 +61,23 @@ final class ScriptDeclarations {
     static final class Member {
         private final @NotNull String owner;
         private final @NotNull String name;
+
         private final boolean method;
         private final @NotNull String type;
         private final @NotNull List<String> parameterTypes;
+
         private final boolean gameplay;
 
         private Member(@NotNull String owner, @NotNull String name, boolean method, @NotNull String type, @NotNull List<String> parameterTypes,
                        boolean gameplay) {
-            this.owner          = owner;
-            this.name           = name;
+            this.owner = owner;
+            this.name  = name;
+
             this.method         = method;
             this.type           = type;
             this.parameterTypes = parameterTypes;
-            this.gameplay       = gameplay;
+
+            this.gameplay = gameplay;
         }
 
         /**
@@ -353,6 +357,7 @@ final class ScriptDeclarations {
 
     private final @NotNull Map<String, Declaration> declarations;
     private final @NotNull Map<String, Member> globals;
+
     private final @NotNull Map<String, List<Member>> gameplayMembers;
     private final @NotNull Set<String> otherMemberNames;
 
@@ -362,8 +367,9 @@ final class ScriptDeclarations {
      * @param texts the texts of the declaration files
      */
     ScriptDeclarations(@NotNull List<String> texts) {
-        this.declarations     = new LinkedHashMap<>();
-        this.globals          = new LinkedHashMap<>();
+        this.declarations = new LinkedHashMap<>();
+        this.globals      = new LinkedHashMap<>();
+
         this.gameplayMembers  = new TreeMap<>();
         this.otherMemberNames = new HashSet<>();
 

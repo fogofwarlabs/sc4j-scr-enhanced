@@ -1,7 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced.net;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
-import org.fogofwarlabs.sc4j.engine.net.transfer.TransferSink;
+import org.fogofwarlabs.sc4j.net.transfer.TransferSink;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.IOException;

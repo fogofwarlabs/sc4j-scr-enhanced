@@ -1,7 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced.net;
 
 import org.fogofwarlabs.sc4j.base.log.Logger;
-import org.fogofwarlabs.sc4j.engine.net.NetworkClock;
+import org.fogofwarlabs.sc4j.net.NetworkClock;
 import org.fogofwarlabs.sc4j.scr.net.beaconlink.BeaconLinkProvider;
 import org.fogofwarlabs.sc4j.scr.net.extension.ScrNetworkExtension;
 import org.fogofwarlabs.sc4j.scr.net.lan.LanClient;

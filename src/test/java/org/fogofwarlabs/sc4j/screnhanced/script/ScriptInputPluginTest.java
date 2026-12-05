@@ -1,11 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced.script;
 
 import org.fogofwarlabs.sc4j.base.log.LogLevel;
-import org.fogofwarlabs.sc4j.scr.core.LcgRandom;
-import org.fogofwarlabs.sc4j.scr.game.extension.ScrInputModifiers;
-import org.fogofwarlabs.sc4j.scr.game.extension.ScrKeyInput;
-import org.fogofwarlabs.sc4j.scr.game.extension.ScrModCommandSubmitter;
-import org.fogofwarlabs.sc4j.scr.game.extension.ScrMouseInput;
+import org.fogofwarlabs.sc4j.scr.game.extension.*;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
 import org.fogofwarlabs.sc4j.scr.game.terrain.GameMap;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.region.LocalView;
@@ -24,7 +20,8 @@ import java.util.Map;
 /**
  * Tests how {@link ScriptInputPlugin} hands the local keys, mouse buttons, chat lines and played frames to the local hooks: the event values,
  * the consumption, the script commands the hooks send, the local information and the local screen move of {@code onLocalFrame}, a replay,
- * a game without a submitter or a script, and the refusal of the local information in shared code.
+ * a game without a submitter or a script, the refusal of the local information in shared code, and the camera lock of local code, which stays
+ * after the script stops.
  */
 final class ScriptInputPluginTest {
     private static final int KEY_Q = 0x51;
@@ -32,6 +29,10 @@ final class ScriptInputPluginTest {
     private static final int MAP_TILE_SIZE = 4;
     private static final int UNIT_CAPACITY = 16;
     private static final long SEED = 1;
+    /**
+     * An instruction budget that an endless loop of shared code runs out of at once, which stops the script.
+     */
+    private static final int STOP_BUDGET = 100_000;
     private static final @NotNull String MANIFEST = "{\"name\": \"Test\", \"main\": \"main.js\", \"api\": \"1\"}";
     /**
      * Logs every local event and consumes the presses of Q, the right button and the chat lines that start with {@code !}, which it also
@@ -109,6 +110,69 @@ final class ScriptInputPluginTest {
                                                              log.info(results.join(', '));
                                                          }
                                                          """;
+    /**
+     * Locks the edge scroll, the minimap and the zoom at local frame 1, releases the zoom at local frame 2 and logs two of the inputs at every
+     * local frame; shared code stops the script at frame 3 with an endless loop.
+     */
+    private static final @NotNull String CAMERA_SCRIPT = """
+                                                         function onFrame(frame) {
+                                                             if (frame === 3) {
+                                                                 for (;;) {}
+                                                             }
+                                                         }
+                                                         function onLocalFrame(frame) {
+                                                             if (frame === 1) {
+                                                                 local.setCameraInputEnabled(CameraInput.EdgeScroll, false);
+                                                                 local.setCameraInputEnabled(CameraInput.Minimap, false);
+                                                                 local.setCameraInputEnabled(CameraInput.Zoom, false);
+                                                             } else if (frame === 2) {
+                                                                 local.setCameraInputEnabled(CameraInput.Zoom, true);
+                                                             }
+                                                             var edge = local.isCameraInputEnabled(CameraInput.EdgeScroll);
+                                                             var zoom = local.isCameraInputEnabled(CameraInput.Zoom);
+                                                             log.info('frame ' + frame + ' ' + edge + ' ' + zoom);
+                                                         }
+                                                         """;
+    /**
+     * Calls the camera lock in shared code, with a wrong id, kind or switch, and in local code.
+     */
+    private static final @NotNull String CAMERA_CHECK_SCRIPT = """
+                                                               var results = [];
+                                                               function attempt(name, call) {
+                                                                   try {
+                                                                       results.push(name + ' ' + call());
+                                                                   } catch (error) {
+                                                                       results.push(name + ' ' + error.name);
+                                                                   }
+                                                               }
+                                                               function onFrame(frame) {
+                                                                   attempt('set', function () {
+                                                                       return local.setCameraInputEnabled(CameraInput.Zoom, false);
+                                                                   });
+                                                                   attempt('read', function () {
+                                                                       return core.local.isCameraInputEnabled(4);
+                                                                   });
+                                                                   log.info(results.splice(0).join(', '));
+                                                               }
+                                                               function onLocalFrame(frame) {
+                                                                   attempt('id', function () {
+                                                                       return core.local.setCameraInputEnabled(5, false);
+                                                                   });
+                                                                   attempt('kind', function () {
+                                                                       return local.setCameraInputEnabled(Key.Q, false);
+                                                                   });
+                                                                   attempt('enabled', function () {
+                                                                       return local.setCameraInputEnabled(CameraInput.Zoom, 1);
+                                                                   });
+                                                                   attempt('lock', function () {
+                                                                       return core.local.setCameraInputEnabled(3, false);
+                                                                   });
+                                                                   attempt('read', function () {
+                                                                       return local.isCameraInputEnabled(CameraInput.Hotkeys);
+                                                                   });
+                                                                   log.info(results.splice(0).join(', '));
+                                                               }
+                                                               """;
 
     /**
      * Records the submitted commands.
@@ -132,7 +196,7 @@ final class ScriptInputPluginTest {
      * Creates a game without game data and with an empty unit pool.
      */
     private static @NotNull Game createGame() {
-        Game game = Game.create(null, new GameMap(MAP_TILE_SIZE, MAP_TILE_SIZE, 0, new int[MAP_TILE_SIZE * MAP_TILE_SIZE]), new LcgRandom(0));
+        Game game = Game.create(null, new GameMap(MAP_TILE_SIZE, MAP_TILE_SIZE, 0, new int[MAP_TILE_SIZE * MAP_TILE_SIZE]), 0);
 
         game.getUnitSystem().initializeUnitPool(UNIT_CAPACITY);
 
@@ -150,10 +214,17 @@ final class ScriptInputPluginTest {
      * Creates a started runtime of a script over a game; its info messages go to a list.
      */
     private static @NotNull ScriptRuntime startRuntime(@NotNull List<String> messages, @NotNull Game game, @NotNull String script) throws IOException {
+        return startRuntime(messages, game, script, ScriptRuntime.INSTRUCTION_BUDGET);
+    }
+
+    /**
+     * Creates a started runtime of a script over a game with an instruction budget; its info messages go to a list.
+     */
+    private static @NotNull ScriptRuntime startRuntime(@NotNull List<String> messages, @NotNull Game game, @NotNull String script, int budget) throws IOException {
         ScriptPackage scriptPackage = ScriptPackage.create(ScriptManifest.parse(MANIFEST.getBytes(StandardCharsets.UTF_8)),
                                                            Map.of("main.js", script.getBytes(StandardCharsets.UTF_8)), Map.of());
         ScriptLogOutput logOutput = (level, moduleName, message) -> messages.add(level == LogLevel.INFO ? message : level + " " + message);
-        ScriptRuntime runtime = ScriptRuntime.create(scriptPackage, game, ScriptResources.EMPTY, SEED, ScriptRuntime.INSTRUCTION_BUDGET, logOutput);
+        ScriptRuntime runtime = ScriptRuntime.create(scriptPackage, game, ScriptResources.EMPTY, SEED, budget, logOutput);
 
         runtime.start();
 
@@ -219,11 +290,11 @@ final class ScriptInputPluginTest {
         plugin.onFramePlayed(1);
 
         view.setView(640, 320, 100, 50);
-        view.setScreenGeometry(640, 480, 2000, 1000);
+        view.setScreenGeometry(640, 480, LocalView.calculatePlayViewRows(480), 2000, 1000);
         view.takeWritten();
         game.getInterfaceLink().getLocalInterface().setChatMode(1);
 
-        long stateHash = game.computeStateHash();
+        long stateHash = game.getEngineGame().computeStateHash();
 
         plugin.onFramePlayed(2);
 
@@ -233,7 +304,7 @@ final class ScriptInputPluginTest {
         Assertions.assertEquals(96, view.getScreenX(), "the local screen moved, clamped to the map");
         Assertions.assertEquals(1000, view.getScreenY());
         Assertions.assertTrue(view.takeWritten(), "the client applies the move");
-        Assertions.assertEquals(stateHash, game.computeStateHash(), "the game state did not change");
+        Assertions.assertEquals(stateHash, game.getEngineGame().computeStateHash(), "the game state did not change");
         Assertions.assertEquals(1, submitter.commands.size(), "the hook's send is submitted at once");
         Assertions.assertFalse(runtime.isReadOnly(), "the game is writable again after a local hook");
     }
@@ -268,5 +339,57 @@ final class ScriptInputPluginTest {
         Assertions.assertEquals(List.of("top TypeError, start TypeError, core TypeError, frame TypeError, screen TypeError",
                                         "top TypeError, start TypeError, core TypeError, frame TypeError, screen TypeError, local frame read"),
                                 messages);
+    }
+
+    @Test
+    void local_code_locks_the_camera_input_and_the_lock_stays_after_the_script_stops() throws IOException {
+        List<String> messages = new ArrayList<>();
+        Game game = createGame();
+        ScriptRuntime runtime = startRuntime(messages, game, CAMERA_SCRIPT, STOP_BUDGET);
+        ScriptInputPlugin plugin = new ScriptInputPlugin(() -> runtime, () -> null, game.getInterfaceLink().getLocalView());
+
+        for (ScrCameraInput input : ScrCameraInput.values()) {
+            Assertions.assertFalse(plugin.isCameraInputBlocked(input), input::name);
+        }
+
+        plugin.onFramePlayed(1);
+
+        Assertions.assertTrue(plugin.isCameraInputBlocked(ScrCameraInput.EDGE_SCROLL));
+        Assertions.assertFalse(plugin.isCameraInputBlocked(ScrCameraInput.KEY_SCROLL));
+        Assertions.assertTrue(plugin.isCameraInputBlocked(ScrCameraInput.MINIMAP));
+        Assertions.assertFalse(plugin.isCameraInputBlocked(ScrCameraInput.HOTKEYS));
+        Assertions.assertTrue(plugin.isCameraInputBlocked(ScrCameraInput.ZOOM));
+
+        plugin.onFramePlayed(2);
+
+        Assertions.assertFalse(plugin.isCameraInputBlocked(ScrCameraInput.ZOOM), "released");
+
+        runtime.runFrame(3);
+        plugin.onFramePlayed(3);
+
+        Assertions.assertTrue(runtime.isStopped());
+        Assertions.assertTrue(plugin.isCameraInputBlocked(ScrCameraInput.EDGE_SCROLL), "the lock stays as last set");
+        Assertions.assertTrue(plugin.isCameraInputBlocked(ScrCameraInput.MINIMAP), "the lock stays as last set");
+        Assertions.assertFalse(plugin.isCameraInputBlocked(ScrCameraInput.ZOOM));
+        Assertions.assertEquals(List.of("frame 1 false false", "frame 2 false true"), messages.subList(0, 2));
+        Assertions.assertEquals(3, messages.size(), "the stop is logged, the stopped script runs no local frame");
+        Assertions.assertFalse(new ScriptInputPlugin(() -> null, () -> null, new LocalView()).isCameraInputBlocked(ScrCameraInput.ZOOM),
+                               "a game without a script blocks nothing");
+    }
+
+    @Test
+    void the_camera_lock_works_in_local_code_only_and_checks_its_arguments() throws IOException {
+        List<String> messages = new ArrayList<>();
+        Game game = createGame();
+        ScriptRuntime runtime = startRuntime(messages, game, CAMERA_CHECK_SCRIPT);
+        ScriptInputPlugin plugin = new ScriptInputPlugin(() -> runtime, () -> null, game.getInterfaceLink().getLocalView());
+
+        runtime.runFrame(1);
+        plugin.onFramePlayed(1);
+
+        Assertions.assertEquals(List.of("set TypeError, read TypeError",
+                                        "id RangeError, kind TypeError, enabled TypeError, lock undefined, read false"), messages);
+        Assertions.assertTrue(plugin.isCameraInputBlocked(ScrCameraInput.HOTKEYS));
+        Assertions.assertFalse(plugin.isCameraInputBlocked(ScrCameraInput.ZOOM), "neither the shared call nor a wrong switch locks");
     }
 }

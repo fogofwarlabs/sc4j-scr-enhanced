@@ -1,6 +1,5 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.inspector;
 
-import org.fogofwarlabs.sc4j.scr.core.LcgRandom;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
 import org.fogofwarlabs.sc4j.scr.game.terrain.GameMap;
 import org.fogofwarlabs.sc4j.screnhanced.script.ScriptManifest;
@@ -64,7 +63,7 @@ final class InspectedRuntimeScenario implements AutoCloseable {
     private final int port;
 
     private InspectedRuntimeScenario(@NotNull ScriptPackage scriptPackage, int instructionBudget) throws IOException {
-        this.game      = Game.create(null, new GameMap(MAP_TILE_SIZE, MAP_TILE_SIZE, 0, new int[MAP_TILE_SIZE * MAP_TILE_SIZE]), new LcgRandom(0));
+        this.game      = Game.create(null, new GameMap(MAP_TILE_SIZE, MAP_TILE_SIZE, 0, new int[MAP_TILE_SIZE * MAP_TILE_SIZE]), 0);
         this.inspector = new ScriptInspector();
         this.runtime   = ScriptRuntime.create(scriptPackage, this.game, ScriptResources.EMPTY, SEED, instructionBudget,
                                               this.inspector.createLogOutput(this.game));

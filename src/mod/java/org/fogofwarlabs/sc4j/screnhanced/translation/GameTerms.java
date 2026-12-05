@@ -7,6 +7,7 @@ import org.fogofwarlabs.sc4j.scr.data.format.casc.GameLocaleUtils;
 import org.fogofwarlabs.sc4j.scr.data.format.dat.TechdataDat;
 import org.fogofwarlabs.sc4j.scr.data.format.dat.UnitsDat;
 import org.fogofwarlabs.sc4j.scr.data.format.dat.UpgradesDat;
+import org.fogofwarlabs.sc4j.scr.data.resource.ScrResourceProvider;
 import org.fogofwarlabs.sc4j.scr.data.type.ScrTechTypeView;
 import org.fogofwarlabs.sc4j.scr.data.type.ScrUnitTypeView;
 import org.fogofwarlabs.sc4j.scr.data.type.ScrUpgradeTypeView;
@@ -46,7 +47,7 @@ public final class GameTerms {
      */
     private static final int @NotNull [] RACE_GROUP_FLAGS = {UnitGroupFlags.ZERG, UnitGroupFlags.TERRAN, UnitGroupFlags.PROTOSS};
     /**
-     * The stat_txt identifier of unit type {@code 0}'s name; type {@code n} uses {@code n + 1}.
+     * The stat_txt ID of unit type {@code 0}'s name; type {@code n} uses {@code n + 1}.
      */
     private static final int FIRST_UNIT_NAME = 1;
     /**
@@ -91,6 +92,7 @@ public final class GameTerms {
             }
         }
 
+        ScrResourceProvider resources = ScrResourceProvider.borrow(storage);
         Map<Locale, List<String>> names = new LinkedHashMap<>();
 
         for (String locale : GameLocaleUtils.getAvailableLocales(storage)) {
@@ -98,7 +100,7 @@ public final class GameTerms {
                 continue;
             }
 
-            StatText text = StatText.load(storage, locale);
+            StatText text = StatText.load(resources, locale);
             List<String> strings = new ArrayList<>();
 
             for (int unitType : unitTypes) {

@@ -68,7 +68,7 @@ final class TextTranslationTest {
                 Assertions.assertEquals("gg", request.getText());
                 Assertions.assertEquals(TARGET, request.getTarget());
                 Assertions.assertSame(chatContext, request.getContext());
-                Assertions.assertEquals(TranslationPriority.CHAT, request.getPriority());
+                Assertions.assertEquals(TranslationPriority.INTERACTIVE, request.getPriority());
             }
         }
     }

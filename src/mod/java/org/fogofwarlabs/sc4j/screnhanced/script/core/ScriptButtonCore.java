@@ -1,9 +1,9 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
-import org.fogofwarlabs.sc4j.scr.client.ui.command.ButtonAction;
-import org.fogofwarlabs.sc4j.scr.client.ui.command.ButtonCondition;
-import org.fogofwarlabs.sc4j.scr.client.ui.command.ButtonSetTable;
+import org.fogofwarlabs.sc4j.scr.data.type.button.ButtonAction;
+import org.fogofwarlabs.sc4j.scr.data.type.button.ButtonCondition;
+import org.fogofwarlabs.sc4j.scr.data.type.button.ButtonSetTable;
 import org.fogofwarlabs.sc4j.scr.game.presentation.HostButtonSets;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -654,7 +654,7 @@ final class ScriptButtonCore {
         HostButtonSets.Button[][] arrays = this.installed;
 
         if (arrays == null) {
-            arrays         = ButtonSetTable.createHostButtons();
+            arrays         = HostButtonSets.createDefaultButtons();
             this.installed = arrays;
         }
 

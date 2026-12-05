@@ -17,11 +17,12 @@
   ],
   "website": "https://github.com/fogofwarlabs/sc4j",
   "images": {"icon": "meta/icon.png", "banner": "meta/banner.png"},
+  "engineDefaults": {"gameFrameLimit": 300, "menuFrameLimit": 100},
   "tools": [{"id": "script", "main": "org.fogofwarlabs.sc4j.screnhanced.script.ScriptTool"}],
   "folders": [
     {"id": "maps", "path": "maps", "label": {"en": "Open maps folder", "ko": "맵 폴더 열기"}},
     {"id": "replays", "path": "replays", "label": {"en": "Open replays folder", "ko": "리플레이 폴더 열기"}},
-    {"id": "save", "path": "save", "label": {"en": "Open saved games folder", "ko": "저장 게임 폴더 열기"}}
+    {"id": "saves", "path": "saves", "label": {"en": "Open saved games folder", "ko": "저장 게임 폴더 열기"}}
   ],
   "settings": [
     {
@@ -45,8 +46,8 @@
       "key": "locale",
       "type": "choice",
       "options": ["enUS", "deDE", "esES", "esMX", "frFR", "itIT", "jaJP", "koKR", "plPL", "ptBR", "ruRU", "zhCN", "zhTW"],
+      "localeDefault": true,
       "default": "enUS",
-      "systemDefault": true,
       "label": {"en": "Text language", "ko": "텍스트 언어"}
     },
     {

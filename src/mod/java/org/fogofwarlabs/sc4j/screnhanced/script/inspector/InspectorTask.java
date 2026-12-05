@@ -14,6 +14,7 @@ final class InspectorTask {
     private final long requestId;
     private final @NotNull String method;
     private final @NotNull Map<String, Object> parameters;
+
     private final long createdNanoseconds;
 
     private final @NotNull AtomicBoolean claimed;
@@ -29,10 +30,11 @@ final class InspectorTask {
      */
     InspectorTask(@NotNull InspectorSession session, long requestId, @NotNull String method, @NotNull Map<String, Object> parameters,
                   long createdNanoseconds) {
-        this.session            = session;
-        this.requestId          = requestId;
-        this.method             = method;
-        this.parameters         = parameters;
+        this.session    = session;
+        this.requestId  = requestId;
+        this.method     = method;
+        this.parameters = parameters;
+
         this.createdNanoseconds = createdNanoseconds;
 
         this.claimed = new AtomicBoolean(false);

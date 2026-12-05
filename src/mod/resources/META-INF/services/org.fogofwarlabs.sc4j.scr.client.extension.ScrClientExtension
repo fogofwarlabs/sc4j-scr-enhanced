@@ -1,2 +1,3 @@
 org.fogofwarlabs.sc4j.screnhanced.net.NetworkTextExtension
 org.fogofwarlabs.sc4j.screnhanced.translation.TranslationClientExtension
+org.fogofwarlabs.sc4j.screnhanced.lobby.HumanSlotComputerExtension

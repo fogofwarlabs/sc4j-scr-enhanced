@@ -1,7 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced;
 
-import org.fogofwarlabs.sc4j.runtime.cli.ExitCode;
-import org.fogofwarlabs.sc4j.runtime.cli.RuntimeCommandLine;
+import org.fogofwarlabs.sc4j.runtime.link.RuntimeArguments;
+import org.fogofwarlabs.sc4j.runtime.link.RuntimeExitCode;
 import org.fogofwarlabs.sc4j.runtime.session.RuntimeSession;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -79,8 +79,8 @@ public final class RuntimeTestUtils {
      * @return the exit code of the run
      * @throws IllegalArgumentException if the command line is invalid
      */
-    public static @NotNull ExitCode run(@NotNull String @NotNull [] arguments) {
-        return new RuntimeSession(RuntimeCommandLine.parse(arguments), RUNTIME_CLASS_LOADER).run();
+    public static @NotNull RuntimeExitCode run(@NotNull String @NotNull [] arguments) {
+        return new RuntimeSession(RuntimeArguments.parse(arguments), RUNTIME_CLASS_LOADER).run();
     }
 
     private RuntimeTestUtils() {

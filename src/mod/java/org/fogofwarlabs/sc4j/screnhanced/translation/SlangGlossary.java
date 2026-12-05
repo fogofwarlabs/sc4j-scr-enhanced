@@ -33,12 +33,14 @@ public final class SlangGlossary {
     private static final class Term {
         private final @NotNull Locale source;
         private final @NotNull String term;
+
         private final @NotNull Locale target;
         private final @NotNull String meaning;
 
         private Term(@NotNull Locale source, @NotNull String term, @NotNull Locale target, @NotNull String meaning) {
-            this.source  = source;
-            this.term    = term;
+            this.source = source;
+            this.term   = term;
+
             this.target  = target;
             this.meaning = meaning;
         }

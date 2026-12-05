@@ -52,21 +52,25 @@ final class CooldownPauseRuleTest {
      */
     private static final class TestPauseState implements PauseState {
         private boolean networkGame;
+
         private int humanSlots;
         private int presentHumanSlots;
         private int pausingSlot;
+
         private long turnSteps;
         private int frame;
         private int turnRate;
 
         private TestPauseState(int humanSlots) {
-            this.networkGame       = true;
+            this.networkGame = true;
+
             this.humanSlots        = humanSlots;
             this.presentHumanSlots = humanSlots;
             this.pausingSlot       = NO_SLOT;
-            this.turnSteps         = 0L;
-            this.frame             = START_FRAME;
-            this.turnRate          = TURN_RATE;
+
+            this.turnSteps = 0L;
+            this.frame     = START_FRAME;
+            this.turnRate  = TURN_RATE;
         }
 
         @Override

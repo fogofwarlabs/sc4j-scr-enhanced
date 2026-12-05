@@ -1,7 +1,6 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
 import org.fogofwarlabs.sc4j.scr.content.ScrUnitIds;
-import org.fogofwarlabs.sc4j.scr.core.LcgRandom;
 import org.fogofwarlabs.sc4j.scr.core.test.RequiresInstallation;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
 import org.fogofwarlabs.sc4j.scr.game.terrain.GameMap;
@@ -150,7 +149,7 @@ final class ScriptDatCoreTest {
     private static @NotNull Game createGame(@NotNull InstallationTestResources resources) throws IOException {
         GameMap map = new GameMap(MAP_TILE_SIZE, MAP_TILE_SIZE, MAP_TILESET, new int[MAP_TILE_SIZE * MAP_TILE_SIZE]);
 
-        return Game.create(resources.getGameData(), map, new LcgRandom(0));
+        return Game.create(resources.getGameData(), map, 0);
     }
 
     @Test
@@ -286,6 +285,6 @@ final class ScriptDatCoreTest {
             scenario.stepFrame();
         }
 
-        return scenario.getGame().computeStateHash();
+        return scenario.getGame().getEngineGame().computeStateHash();
     }
 }

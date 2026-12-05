@@ -109,6 +109,7 @@ public final class ScriptProtector {
          */
         private final @Nullable AstNode owner;
         private final boolean ownFunctionName;
+
         private final @NotNull List<Name> uses;
         /**
          * The nodes that declare names between the uses and the owner.
@@ -122,8 +123,9 @@ public final class ScriptProtector {
             this.name            = name;
             this.owner           = owner;
             this.ownFunctionName = ownFunctionName;
-            this.uses            = new ArrayList<>();
-            this.passedOwners    = Collections.newSetFromMap(new IdentityHashMap<>());
+
+            this.uses         = new ArrayList<>();
+            this.passedOwners = Collections.newSetFromMap(new IdentityHashMap<>());
 
             this.renamable = false;
             this.newName   = name;
@@ -140,12 +142,14 @@ public final class ScriptProtector {
     private static final class Span {
         private final int start;
         private final int end;
+
         private final @Nullable String replacement;
         private final boolean comment;
 
         private Span(int start, int end, @Nullable String replacement, boolean comment) {
-            this.start       = start;
-            this.end         = end;
+            this.start = start;
+            this.end   = end;
+
             this.replacement = replacement;
             this.comment     = comment;
         }
@@ -382,22 +386,27 @@ public final class ScriptProtector {
     private final @NotNull Map<AstNode, Map<String, Binding>> bindingsByOwner;
     private final @NotNull List<AstNode> owners;
     private final @NotNull Map<String, Binding> globals;
+
     /**
      * The function of each default value of a parameter.
      */
     private final @NotNull Map<AstNode, FunctionNode> defaultValueFunctions;
+
     /**
      * The nodes in which no name is renamed.
      */
     private final @NotNull Set<AstNode> fixedOwners;
     private final @NotNull Set<String> keptNames;
+    private boolean renamingOff;
+
     private final @NotNull List<Name> names;
     private final @NotNull List<AstNode> withStatements;
     private final @NotNull List<AstNode> evalCalls;
+
     private final @NotNull Map<Name, Binding> bindingsByName;
     private final @NotNull Set<Name> shorthandNames;
+
     private final @NotNull TreeMap<Integer, Span> spans;
-    private boolean renamingOff;
 
     private @NotNull String text;
     private int @NotNull [] lines;
@@ -415,19 +424,24 @@ public final class ScriptProtector {
         this.source     = source;
         this.root       = root;
 
-        this.bindingsByOwner       = new IdentityHashMap<>();
-        this.owners                = new ArrayList<>();
-        this.globals               = new LinkedHashMap<>();
+        this.bindingsByOwner = new IdentityHashMap<>();
+        this.owners          = new ArrayList<>();
+        this.globals         = new LinkedHashMap<>();
+
         this.defaultValueFunctions = new IdentityHashMap<>();
-        this.fixedOwners           = Collections.newSetFromMap(new IdentityHashMap<>());
-        this.keptNames             = new HashSet<>();
-        this.names                 = new ArrayList<>();
-        this.withStatements        = new ArrayList<>();
-        this.evalCalls             = new ArrayList<>();
-        this.bindingsByName        = new IdentityHashMap<>();
-        this.shorthandNames        = Collections.newSetFromMap(new IdentityHashMap<>());
-        this.spans                 = new TreeMap<>();
-        this.renamingOff           = false;
+
+        this.fixedOwners = Collections.newSetFromMap(new IdentityHashMap<>());
+        this.keptNames   = new HashSet<>();
+        this.renamingOff = false;
+
+        this.names          = new ArrayList<>();
+        this.withStatements = new ArrayList<>();
+        this.evalCalls      = new ArrayList<>();
+
+        this.bindingsByName = new IdentityHashMap<>();
+        this.shorthandNames = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        this.spans = new TreeMap<>();
 
         this.text    = source;
         this.lines   = new int[0];

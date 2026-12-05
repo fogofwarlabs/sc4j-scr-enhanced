@@ -1,9 +1,9 @@
 package org.fogofwarlabs.sc4j.screnhanced.script;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
-import org.fogofwarlabs.sc4j.engine.content.type.ImageType;
+import org.fogofwarlabs.sc4j.engine.content.type.ContentId;
 import org.fogofwarlabs.sc4j.engine.content.type.MotionProfile;
-import org.fogofwarlabs.sc4j.engine.content.type.SpriteType;
+import org.fogofwarlabs.sc4j.engine.content.type.VisualType;
 import org.fogofwarlabs.sc4j.scr.content.*;
 import org.fogofwarlabs.sc4j.scr.data.format.dat.FlingyDat;
 import org.fogofwarlabs.sc4j.scr.data.format.dat.ImagesDat;
@@ -98,7 +98,10 @@ public final class ScriptContentExtension implements ScrContentExtension {
     private static final @NotNull String FRAMES_FOLDER = "org/fogofwarlabs/sc4j/screnhanced/images/";
     private static final @NotNull String FRAMES_EXTENSION = ".grp";
     private static final @NotNull String SHADOW_FRAMES_NAME = "shadow";
-    private static final @NotNull String ENTRY_NAME_PREFIX = "SC:R Enhanced ";
+    /**
+     * The content namespace of the reserved entries: the mod's id.
+     */
+    private static final @NotNull String CONTENT_NAMESPACE = ScriptRunner.MOD_ID;
     /**
      * The header type of a native bullet script: Init, Death and GndAttkInit.
      */
@@ -451,8 +454,8 @@ public final class ScriptContentExtension implements ScrContentExtension {
         int firstImage = -1;
 
         for (int index = 0; index < IMAGE_COUNT; index++) {
-            int image = graphics.addImage(new ScrAddedImage.Builder(new ImageType(ENTRY_NAME_PREFIX + "image " + index), baseImage,
-                                                                    installed.getImages())
+            VisualType type = new VisualType(ContentId.of(CONTENT_NAMESPACE, "image-" + index));
+            int image = graphics.addImage(new ScrAddedImage.Builder(type, baseImage, installed.getImages())
                                                   .setValue(ImagesDat.ISCRIPT, stillScript)
                                                   .setGraphics(new ScrModGraphics.Builder(files, FRAMES_FOLDER + index + FRAMES_EXTENSION).build())
                                                   .build());
@@ -460,8 +463,8 @@ public final class ScriptContentExtension implements ScrContentExtension {
             firstImage = index == 0 ? image : firstImage;
         }
 
-        int shadowImage = graphics.addImage(new ScrAddedImage.Builder(new ImageType(ENTRY_NAME_PREFIX + "shadow image"), baseShadow,
-                                                                      installed.getImages())
+        VisualType shadowType = new VisualType(ContentId.of(CONTENT_NAMESPACE, "shadow-image"));
+        int shadowImage = graphics.addImage(new ScrAddedImage.Builder(shadowType, baseShadow, installed.getImages())
                                                     .setValue(ImagesDat.ISCRIPT, shadowScript)
                                                     .setGraphics(new ScrModGraphics.Builder(files, FRAMES_FOLDER + SHADOW_FRAMES_NAME +
                                                                                                    FRAMES_EXTENSION).build())
@@ -478,8 +481,8 @@ public final class ScriptContentExtension implements ScrContentExtension {
         int firstSprite = -1;
 
         for (int index = 0; index < SPRITE_COUNT; index++) {
-            int sprite = graphics.addSprite(new ScrAddedSprite.Builder(new SpriteType(ENTRY_NAME_PREFIX + "sprite " + index), baseSprite,
-                                                                       installed.getSprites())
+            ScrSpriteType type = new ScrSpriteType(ContentId.of(CONTENT_NAMESPACE, "sprite-" + index));
+            int sprite = graphics.addSprite(new ScrAddedSprite.Builder(type, baseSprite, installed.getSprites())
                                                     .setValue(SpritesDat.IMAGE, firstImage + index)
                                                     .build());
 
@@ -489,8 +492,8 @@ public final class ScriptContentExtension implements ScrContentExtension {
         int firstFlingy = -1;
 
         for (int index = 0; index < FLINGY_COUNT; index++) {
-            int flingy = graphics.addFlingy(new ScrAddedFlingy.Builder(new MotionProfile(ENTRY_NAME_PREFIX + "flingy " + index), baseFlingy,
-                                                                       installed.getFlingy())
+            MotionProfile type = new MotionProfile(ContentId.of(CONTENT_NAMESPACE, "flingy-" + index));
+            int flingy = graphics.addFlingy(new ScrAddedFlingy.Builder(type, baseFlingy, installed.getFlingy())
                                                     .setValue(FlingyDat.SPRITE, firstSprite + index)
                                                     .build());
 

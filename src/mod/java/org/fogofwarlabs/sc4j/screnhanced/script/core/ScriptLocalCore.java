@@ -2,6 +2,7 @@ package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.scr.data.type.constant.ButtonSetIds;
+import org.fogofwarlabs.sc4j.scr.game.extension.ScrCameraInput;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrPauseRequester;
 import org.fogofwarlabs.sc4j.scr.game.presentation.*;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.region.LocalView;
@@ -31,6 +32,11 @@ import java.util.List;
  * move of Center View does ({@link LocalView#moveScreen}), and returns {@code false} while the view or its display geometry is unknown; it
  * changes no game state.
  * <p>
+ * The camera lock: {@code setCameraInputEnabled(input, enabled)} lets a kind of the local player's camera input move the camera or blocks it,
+ * and {@code isCameraInputEnabled(input)} tells which, by the ids of {@link ScrCameraInput} ({@code 0} the edge scroll, {@code 1} the key
+ * scroll, {@code 2} the minimap, {@code 3} the camera hotkeys, {@code 4} the zoom). Every input starts enabled, and a blocked input stays
+ * blocked after the script stops ({@link ScriptGame#isCameraInputBlocked}).
+ * <p>
  * {@code getInputEvents()} returns a new array of the records of the local inputs that reached the {@code localInput} entry point before the
  * current local frame ({@link #startLocalFrame()}), read-only after that call ({@link #createInputRecord}).
  * <p>
@@ -44,6 +50,11 @@ import java.util.List;
  * a replay; the pause does nothing while the game is paused, the resume nothing while it runs.
  */
 final class ScriptLocalCore {
+    /**
+     * The kinds of the local player's camera input by their ids.
+     */
+    private static final @NotNull ScrCameraInput @NotNull [] CAMERA_INPUTS = ScrCameraInput.values();
+
     /**
      * Creates the record of a local input: its {@code kind} (the ordinal of {@link ScriptInputKind}); for a key {@code key}, for a mouse
      * button {@code button}, and for both {@code modifiers} and {@code positioned} with the map position {@code x} and {@code y}; for a chat
@@ -220,6 +231,21 @@ final class ScriptLocalCore {
 
             return this.getInterfaceLink().getLocalView().moveScreen(x, y);
         });
+        ScriptCoreUtils.defineFunction(global, namespace, "isCameraInputEnabled", 1, (context, scope, thisObject, arguments) -> {
+            this.scriptGame.checkLocal();
+
+            return !this.scriptGame.isCameraInputBlocked(readCameraInput(arguments));
+        });
+        ScriptCoreUtils.defineFunction(global, namespace, "setCameraInputEnabled", 2, (context, scope, thisObject, arguments) -> {
+            this.scriptGame.checkLocal();
+
+            ScrCameraInput input = readCameraInput(arguments);
+            boolean enabled = ScriptCoreUtils.readBoolean(arguments, 1);
+
+            this.scriptGame.setCameraInputBlocked(input, !enabled);
+
+            return Context.getUndefinedValue();
+        });
         ScriptCoreUtils.defineFunction(global, namespace, "getSelection", 0, (context, scope, thisObject, arguments) -> {
             this.scriptGame.checkLocal();
 
@@ -303,6 +329,13 @@ final class ScriptLocalCore {
 
             return Context.getUndefinedValue();
         });
+    }
+
+    /**
+     * Reads the kind of camera input whose id the first argument holds.
+     */
+    private static @NotNull ScrCameraInput readCameraInput(@NotNull Object @NotNull [] arguments) {
+        return CAMERA_INPUTS[ScriptCoreUtils.requireId("camera input", ScriptCoreUtils.readInteger(arguments, 0), CAMERA_INPUTS.length)];
     }
 
     private @NotNull InterfaceLink getInterfaceLink() {

@@ -110,12 +110,12 @@ final class ScriptTerrainCoreTest {
         GameMap map = scenario.getGame().getMap();
 
         for (int[] tile : SET_TILES) {
-            Assertions.assertEquals(blocked, map.getTerrainTileIdentifier(tile[1] * map.getWidth() + tile[0]));
+            Assertions.assertEquals(blocked, map.getTerrainTileId(tile[1] * map.getWidth() + tile[0]));
             Assertions.assertEquals(0, map.getTileFlags(tile[0], tile[1]) & MapTileFlags.WALKABLE);
         }
 
         for (int[] tile : FILLED_TILES) {
-            Assertions.assertEquals(open, map.getTerrainTileIdentifier(tile[1] * map.getWidth() + tile[0]));
+            Assertions.assertEquals(open, map.getTerrainTileId(tile[1] * map.getWidth() + tile[0]));
             Assertions.assertTrue(scenario.getGame().getTerrain().isBuildable(tile[0], tile[1]));
         }
     }
@@ -161,8 +161,8 @@ final class ScriptTerrainCoreTest {
 
         String[] tiles = messages.get(1).split(" ");
 
-        Assertions.assertEquals(Integer.parseInt(tiles[0]), scenario.getGame().getMap().getTerrainTileIdentifier(0), "a refused change queues nothing");
-        Assertions.assertEquals(Integer.parseInt(tiles[1]), scenario.getGame().getMap().getTerrainTileIdentifier(1));
+        Assertions.assertEquals(Integer.parseInt(tiles[0]), scenario.getGame().getMap().getTerrainTileId(0), "a refused change queues nothing");
+        Assertions.assertEquals(Integer.parseInt(tiles[1]), scenario.getGame().getMap().getTerrainTileId(1));
     }
 
     @Test
@@ -214,11 +214,12 @@ final class ScriptTerrainCoreTest {
         GameMap map = scenario.getGame().getMap();
 
         Assertions.assertTrue(width == LARGE_SIDE || width == map.getWidth());
-        Assertions.assertEquals(second, map.getTerrainTileIdentifier(0));
-        Assertions.assertEquals(first, map.getTerrainTileIdentifier(2));
+        Assertions.assertEquals(second, map.getTerrainTileId(0));
+        Assertions.assertEquals(first, map.getTerrainTileId(2));
+
         int lastTile = (height - 1) * map.getWidth() + width - 1;
 
-        Assertions.assertEquals((width * height - 1) % 2 == 0 ? first : second, map.getTerrainTileIdentifier(lastTile));
+        Assertions.assertEquals((width * height - 1) % 2 == 0 ? first : second, map.getTerrainTileId(lastTile));
     }
 
     @Test
@@ -256,7 +257,7 @@ final class ScriptTerrainCoreTest {
 
         Game game = scenario.getGame();
         TerrainTileset terrain = game.requireGameData().getTerrainTileset(game.getMap().getTileset());
-        int megatile = terrain.getMegatileIdentifier(game.getMap().getTerrainTileIdentifier(0));
+        int megatile = terrain.getMegatileId(game.getMap().getTerrainTileId(0));
         TerrainReplacements replacements = scenario.getRuntime().getTerrainReplacements();
 
         Assertions.assertEquals(List.of("none RangeError", "TypeError"), scenario.getInfoMessages(), scenario.getLines()::toString);

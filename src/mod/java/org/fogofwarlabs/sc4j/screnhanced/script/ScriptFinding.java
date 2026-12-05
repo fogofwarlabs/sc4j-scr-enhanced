@@ -42,6 +42,7 @@ public final class ScriptFinding {
 
     private final @NotNull String file;
     private final int line;
+
     private final @NotNull Severity severity;
     private final @NotNull String message;
 
@@ -54,8 +55,9 @@ public final class ScriptFinding {
      * @param message  the message
      */
     public ScriptFinding(@NotNull String file, int line, @NotNull Severity severity, @NotNull String message) {
-        this.file     = file;
-        this.line     = line;
+        this.file = file;
+        this.line = line;
+
         this.severity = severity;
         this.message  = message;
     }

@@ -72,10 +72,12 @@ final class EmbeddedGrp implements ScrImageSheet {
      * Whether the header was written since the table was read.
      */
     private boolean headerChanged;
+
     /**
      * The end of the observed bytes, as an offset from the pointer.
      */
     private long observedEnd;
+
     /**
      * The decoded frames by frame index, the one asked for least recently first.
      */
@@ -93,8 +95,10 @@ final class EmbeddedGrp implements ScrImageSheet {
 
         this.table         = null;
         this.headerChanged = true;
-        this.observedEnd   = 0;
-        this.frames        = new LinkedHashMap<>();
+
+        this.observedEnd = 0;
+
+        this.frames = new LinkedHashMap<>();
     }
 
     /**

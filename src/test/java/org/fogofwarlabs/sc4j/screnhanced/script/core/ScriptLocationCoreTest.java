@@ -3,7 +3,7 @@ package org.fogofwarlabs.sc4j.screnhanced.script.core;
 import org.fogofwarlabs.sc4j.scr.core.test.RequiresInstallation;
 import org.fogofwarlabs.sc4j.scr.game.test.GameResourcesExtension;
 import org.fogofwarlabs.sc4j.scr.game.test.InstallationTestResources;
-import org.fogofwarlabs.sc4j.scr.game.trigger.TriggerContext;
+import org.fogofwarlabs.sc4j.scr.game.trigger.ScrTriggerContext;
 import org.fogofwarlabs.sc4j.scr.game.trigger.TriggerLocation;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
@@ -44,7 +44,7 @@ final class ScriptLocationCoreTest {
                                         "32 64 97 129 (64, 96)",
                                         "68 68 133 133"), scenario.getInfoMessages(), scenario.getLines()::toString);
 
-        TriggerContext triggers = scenario.getGame().getTriggerContext();
+        ScrTriggerContext triggers = scenario.getGame().getTriggerContext();
 
         Assertions.assertNotNull(triggers);
 
@@ -85,7 +85,7 @@ final class ScriptLocationCoreTest {
         Assertions.assertEquals(List.of("0 false 32", "12 true false", "4", "RangeError", "local TypeError 4"), scenario.getInfoMessages(),
                                 scenario.getLines()::toString);
 
-        TriggerContext triggers = scenario.getGame().getTriggerContext();
+        ScrTriggerContext triggers = scenario.getGame().getTriggerContext();
 
         Assertions.assertNotNull(triggers);
         Assertions.assertEquals(4, triggers.getLocation(CHANGED_LOCATION).getElevationFlags());

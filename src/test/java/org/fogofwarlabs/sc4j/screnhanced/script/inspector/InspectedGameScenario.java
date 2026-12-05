@@ -73,10 +73,10 @@ final class InspectedGameScenario implements AutoCloseable {
                                                                    gameData);
         Game game = playback.getGame();
 
-        playback.start(0, 0);
+        playback.start(0);
 
         while (game.getCurrentFrame() < START_FRAMES) {
-            Assertions.assertTrue(playback.step(0, game.getCurrentFrame() * playback.getFrameDuration()));
+            Assertions.assertTrue(playback.step(0));
         }
 
         return new InspectedGameScenario(playback, null, mainSource);
@@ -85,6 +85,7 @@ final class InspectedGameScenario implements AutoCloseable {
 
     private final @NotNull ReplayRuntime gameRuntime;
     private final @Nullable LiveGame live;
+
     private final @NotNull ScriptInspector inspector;
     private final @NotNull ScriptRuntime runtime;
     private final int port;
@@ -95,10 +96,11 @@ final class InspectedGameScenario implements AutoCloseable {
 
         this.gameRuntime = gameRuntime;
         this.live        = live;
-        this.inspector   = new ScriptInspector();
-        this.runtime     = ScriptRuntime.create(scriptPackage, this.getGame(), ScriptResources.EMPTY, SCRIPT_SEED, ScriptRuntime.INSTRUCTION_BUDGET,
-                                                this.inspector.createLogOutput(this.getGame()));
-        this.port        = this.inspector.start(0);
+
+        this.inspector = new ScriptInspector();
+        this.runtime   = ScriptRuntime.create(scriptPackage, this.getGame(), ScriptResources.EMPTY, SCRIPT_SEED, ScriptRuntime.INSTRUCTION_BUDGET,
+                                              this.inspector.createLogOutput(this.getGame()));
+        this.port      = this.inspector.start(0);
 
         int frame = this.getGame().getCurrentFrame();
 

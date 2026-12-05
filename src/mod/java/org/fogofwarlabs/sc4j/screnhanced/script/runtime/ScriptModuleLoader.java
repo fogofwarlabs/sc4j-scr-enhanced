@@ -108,6 +108,7 @@ final class ScriptModuleLoader {
 
     private final @NotNull Map<String, ScriptModule> modulesByName;
     private final @NotNull List<ScriptModule> modules;
+
     private @Nullable Scriptable loadedRecords;
     private int loadCount;
 
@@ -127,6 +128,7 @@ final class ScriptModuleLoader {
 
         this.modulesByName = new HashMap<>();
         this.modules       = new ArrayList<>();
+
         this.loadedRecords = null;
         this.loadCount     = 0;
 

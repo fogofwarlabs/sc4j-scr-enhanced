@@ -185,7 +185,9 @@ final class EmbeddedAnim {
 
     private final @Nullable EmbeddedMemory memory;
     private final int address;
+
     private final @Nullable Callable<byte @NotNull []> builder;
+
     private final @NotNull Cache cache;
 
     /**
@@ -196,6 +198,7 @@ final class EmbeddedAnim {
      * Whether the bytes were written, or the sheet dropped, since they were read last.
      */
     private boolean changed;
+
     /**
      * The parse of the bytes read last, or {@code null} while none runs.
      */
@@ -205,6 +208,7 @@ final class EmbeddedAnim {
      * The sheet parsed last, or {@code null} before one is ready or when the bytes read last were no anim.
      */
     private @Nullable TextureSheet sheet;
+
     /**
      * The bytes the builder made, {@code null} before; read and written on the worker thread only.
      */
@@ -234,15 +238,19 @@ final class EmbeddedAnim {
     private EmbeddedAnim(@Nullable EmbeddedMemory memory, int address, @Nullable Callable<byte @NotNull []> builder, @NotNull Cache cache) {
         this.memory  = memory;
         this.address = address;
+
         this.builder = builder;
-        this.cache   = cache;
+
+        this.cache = cache;
 
         this.observedEnd = 0;
         this.changed     = true;
-        this.parsing     = null;
-        this.parsedSize  = 0;
-        this.sheet       = null;
-        this.built       = null;
+
+        this.parsing    = null;
+        this.parsedSize = 0;
+        this.sheet      = null;
+
+        this.built = null;
     }
 
     /**

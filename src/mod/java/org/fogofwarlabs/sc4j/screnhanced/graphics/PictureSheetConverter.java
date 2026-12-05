@@ -1,6 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.Palette;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.Picture;
 import org.fogofwarlabs.sc4j.scr.data.format.image.ImageFileWriterUtils;
 import org.fogofwarlabs.sc4j.scr.data.format.terrain.TerrainTileset;
@@ -48,11 +49,6 @@ public final class PictureSheetConverter {
      */
     public static final int LAST_COLOR_INDEX = 247;
 
-    /**
-     * The bytes of one entry of a terrain palette: red, green, blue and one unused byte.
-     */
-    private static final int PALETTE_ENTRY_SIZE = 4;
-    private static final int PALETTE_SIZE = 256 * PALETTE_ENTRY_SIZE;
     /**
      * The bits per channel of the color lookup table.
      */
@@ -215,7 +211,8 @@ public final class PictureSheetConverter {
     }
 
 
-    private final byte @NotNull [] palette;
+    private final @NotNull Palette palette;
+
     /**
      * The palette entry of each color of {@value #LOOKUP_BITS} bits per channel plus one, {@code 0} until it is found.
      */
@@ -224,16 +221,17 @@ public final class PictureSheetConverter {
     /**
      * Creates a {@link PictureSheetConverter} instance over a tileset palette.
      *
-     * @param palette the {@code 1024} bytes of a terrain palette: red, green, blue and an unused byte per entry
+     * @param palette the tileset palette, {@value Palette#MAXIMUM_SIZE} colors
      * @throws IllegalArgumentException if the palette has another size
      */
-    public PictureSheetConverter(byte @NotNull [] palette) {
-        if (palette.length != PALETTE_SIZE) {
-            throw Exceptions.newIllegalArgumentException("A terrain palette holds {0} bytes, not {1}.", PALETTE_SIZE, palette.length);
+    public PictureSheetConverter(@NotNull Palette palette) {
+        if (palette.getSize() != Palette.MAXIMUM_SIZE) {
+            throw Exceptions.newIllegalArgumentException("A tileset palette holds {0} colors, not {1}.", Palette.MAXIMUM_SIZE, palette.getSize());
         }
 
-        this.palette = palette.clone();
-        this.lookup  = new short[1 << LOOKUP_BITS * 3];
+        this.palette = palette;
+
+        this.lookup = new short[1 << LOOKUP_BITS * 3];
     }
 
     /**
@@ -432,10 +430,10 @@ public final class PictureSheetConverter {
         int bestDistance = Integer.MAX_VALUE;
 
         for (int index = FIRST_COLOR_INDEX; index <= LAST_COLOR_INDEX; index++) {
-            int offset = index * PALETTE_ENTRY_SIZE;
-            int redDistance = (this.palette[offset] & BYTE_MASK) - keyRed;
-            int greenDistance = (this.palette[offset + 1] & BYTE_MASK) - keyGreen;
-            int blueDistance = (this.palette[offset + 2] & BYTE_MASK) - keyBlue;
+            int color = this.palette.getColor(index);
+            int redDistance = (color >>> RED_SHIFT & BYTE_MASK) - keyRed;
+            int greenDistance = (color >>> GREEN_SHIFT & BYTE_MASK) - keyGreen;
+            int blueDistance = (color & BYTE_MASK) - keyBlue;
             int distance = redDistance * redDistance + greenDistance * greenDistance + blueDistance * blueDistance;
 
             if (distance < bestDistance) {

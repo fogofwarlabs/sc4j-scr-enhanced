@@ -17,16 +17,17 @@ import org.mozilla.javascript.Scriptable;
  * every peer, local code only the local one. They change no game state.
  * <p>
  * {@code setVisible(visible)} and {@code isVisible()} (the whole console); {@code setMinimapOnly(minimapOnly)} and {@code isMinimapOnly()} (the
- * console shows only the minimap: no console art, and no dialog but the minimap and the text box unless the script showed it);
- * {@code setDialogVisible(dialog, visible)},
- * {@code setDialogPosition(dialog, x, y)} (the top left in the classic {@code 640} by {@code 480} screen), {@code isDialogVisible(dialog)},
+ * console shows only the minimap: no console art, and no dialog but the minimap and the text box and no readout but the message lines unless the
+ * script showed it); {@code setDialogVisible(dialog, visible)} and {@code isDialogVisible(dialog)} for the dialogs of
+ * {@link ScrConsolePlacement.Dialog} in order, then the readouts of {@link ScrConsolePlacement.Readout} in order;
+ * {@code setDialogPosition(dialog, x, y)} (the top left in the classic {@code 640} by {@code 480} screen) and
  * {@code setDialogAnchor(dialog, anchor)} (the interface edge the classic screen of the dialog's positions stands at, the order of
  * {@link ScrConsolePlacement.Anchor}: {@code 0} left, {@code 1} centered, {@code 2} right) for the dialogs of {@link ScrConsolePlacement.Dialog}
  * in order; {@code setMinimapSize(size)} and {@code getMinimapSize()} (the side of the drawn minimap area, {@code 1} to
  * {@value #MAXIMUM_MINIMAP_SIZE} interface units, {@value ScrConsolePlacement#MINIMAP_SIZE} installed);
  * {@code setControlVisible(dialog, control, visible)}, {@code setControlPosition(dialog, control, x, y)} (the top left in the classic screen)
  * and {@code restoreControl(dialog, control)} (forgets both, so that EUD memory drives the control again) for a control of a dialog by its
- * identifier in the dialog's definition, a signed WORD; {@code replaceImage(image, imageId)} (the console art files of
+ * ID in the dialog's definition, a signed WORD; {@code replaceImage(image, imageId)} (the console art files of
  * {@link ScrConsoleArt} in order; {@code -1} for the installed file) and {@code setResourceIcon(icon, imageId)} (the resource icon frames,
  * {@code 0} minerals, {@code 1} to {@code 3} gas and {@code 4} to {@code 6} supply of the Zerg, Terran and Protoss; {@code -1} for the icon of
  * EUD memory or the installed one).
@@ -38,6 +39,7 @@ import org.mozilla.javascript.Scriptable;
  */
 final class ScriptConsoleCore {
     private static final @NotNull ScrConsolePlacement.Dialog @NotNull [] DIALOGS = ScrConsolePlacement.Dialog.values();
+    private static final @NotNull ScrConsolePlacement.Readout @NotNull [] READOUTS = ScrConsolePlacement.Readout.values();
     private static final @NotNull ScrConsolePlacement.Anchor @NotNull [] ANCHORS = ScrConsolePlacement.Anchor.values();
     private static final @NotNull ScrConsoleArt @NotNull [] ARTS = ScrConsoleArt.values();
     /**
@@ -83,12 +85,23 @@ final class ScriptConsoleCore {
         });
         ScriptCoreUtils.defineFunction(global, namespace, "isMinimapOnly", 0, (context, scope, thisObject, arguments) -> this.settings.isMinimapOnly());
         ScriptCoreUtils.defineFunction(global, namespace, "setDialogVisible", 2, (context, scope, thisObject, arguments) -> {
-            this.settings.setDialogVisible(readDialog(arguments), ScriptCoreUtils.readBoolean(arguments, 1));
+            int part = readPart(arguments);
+            boolean visible = ScriptCoreUtils.readBoolean(arguments, 1);
+
+            if (part < DIALOGS.length) {
+                this.settings.setDialogVisible(DIALOGS[part], visible);
+            } else {
+                this.settings.setReadoutVisible(READOUTS[part - DIALOGS.length], visible);
+            }
 
             return Context.getUndefinedValue();
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "isDialogVisible", 1,
-                                       (context, scope, thisObject, arguments) -> this.settings.isDialogVisible(readDialog(arguments)));
+        ScriptCoreUtils.defineFunction(global, namespace, "isDialogVisible", 1, (context, scope, thisObject, arguments) -> {
+            int part = readPart(arguments);
+
+            return part < DIALOGS.length ? this.settings.isDialogVisible(DIALOGS[part])
+                                         : this.settings.isReadoutVisible(READOUTS[part - DIALOGS.length]);
+        });
         ScriptCoreUtils.defineFunction(global, namespace, "setDialogPosition", 3, (context, scope, thisObject, arguments) -> {
             this.settings.setDialogPosition(readDialog(arguments), ScriptCoreUtils.readInteger(arguments, 1), ScriptCoreUtils.readInteger(arguments, 2));
 
@@ -199,9 +212,19 @@ final class ScriptConsoleCore {
     }
 
     /**
-     * Reads the control identifier of the second argument.
+     * Reads the console part of the first argument: a dialog of {@link ScrConsolePlacement.Dialog} by its ordinal, or a readout of
+     * {@link ScrConsolePlacement.Readout} by its ordinal after the dialogs.
      *
-     * @throws EcmaError if the argument is not an integer or is outside the signed WORD of a control identifier
+     * @throws EcmaError if the argument is not an integer or names no console part
+     */
+    private static int readPart(@NotNull Object @NotNull [] arguments) {
+        return ScriptCoreUtils.requireId("console control", ScriptCoreUtils.readInteger(arguments, 0), DIALOGS.length + READOUTS.length);
+    }
+
+    /**
+     * Reads the control ID of the second argument.
+     *
+     * @throws EcmaError if the argument is not an integer or is outside the signed WORD of a control ID
      */
     private static int readControl(@NotNull Object @NotNull [] arguments) {
         int control = ScriptCoreUtils.readInteger(arguments, 1);

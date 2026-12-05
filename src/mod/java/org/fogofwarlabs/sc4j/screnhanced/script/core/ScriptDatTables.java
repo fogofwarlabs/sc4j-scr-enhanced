@@ -185,12 +185,14 @@ public final class ScriptDatTables {
     public static final class Flag {
         private final @NotNull String constantName;
         private final @NotNull String name;
+
         private final int mask;
 
         private Flag(@NotNull String constantName, @NotNull String name, int mask) {
             this.constantName = constantName;
             this.name         = name;
-            this.mask         = mask;
+
+            this.mask = mask;
         }
 
         /**
@@ -222,11 +224,14 @@ public final class ScriptDatTables {
         private final @NotNull String constantName;
         private final @NotNull String name;
         private final @NotNull String fieldName;
+
         private final @NotNull DatType type;
         private final int firstId;
         private final int count;
+
         private final boolean writable;
         private final int limit;
+
         private final @Nullable Reference reference;
         private final @NotNull List<Flag> flags;
 
@@ -235,13 +240,16 @@ public final class ScriptDatTables {
             this.constantName = constantName;
             this.name         = toPascalCase(constantName);
             this.fieldName    = fieldName;
-            this.type         = type;
-            this.firstId      = firstId;
-            this.count        = count;
-            this.writable     = writable;
-            this.limit        = limit;
-            this.reference    = reference;
-            this.flags        = flags;
+
+            this.type    = type;
+            this.firstId = firstId;
+            this.count   = count;
+
+            this.writable = writable;
+            this.limit    = limit;
+
+            this.reference = reference;
+            this.flags     = flags;
         }
 
         /**
@@ -346,8 +354,10 @@ public final class ScriptDatTables {
         private final @NotNull String name;
         private final @NotNull String fileName;
         private final @NotNull String kind;
+
         private final @NotNull Reference type;
         private final int count;
+
         private final @NotNull Function<GameData, DatTable> table;
         private final @NotNull List<Column> columns;
 
@@ -356,10 +366,12 @@ public final class ScriptDatTables {
             this.name     = name;
             this.fileName = fileName;
             this.kind     = kind;
-            this.type     = type;
-            this.count    = count;
-            this.table    = table;
-            this.columns  = columns;
+
+            this.type  = type;
+            this.count = count;
+
+            this.table   = table;
+            this.columns = columns;
         }
 
         /**

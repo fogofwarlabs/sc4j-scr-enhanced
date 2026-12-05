@@ -19,7 +19,7 @@ import java.util.Locale;
  */
 public final class WaitExtension implements ScrGameExtension {
     /**
-     * The control identifier of the Leave button of the mod's {@code timeout} dialog.
+     * The control ID of the Leave button of the mod's {@code timeout} dialog.
      */
     public static final int LEAVE_CONTROL = 3;
 
@@ -66,7 +66,7 @@ public final class WaitExtension implements ScrGameExtension {
         /**
          * Called when the local player presses a control of the waiting-for-players dialog other than its Drop Players button.
          *
-         * @param control   the control identifier
+         * @param control   the control ID
          * @param requester the network actions of the local player
          * @return {@code true} for the Leave button, which leaves the game, {@code false} otherwise
          */

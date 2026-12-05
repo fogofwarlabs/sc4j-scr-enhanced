@@ -23,7 +23,8 @@ import org.junit.jupiter.api.Test;
  * written console transparency shows the console and the pictures only at its shown pixels, a console area owner shows its written picture, and
  * written resource icons replace the installed ones; a map script's console settings, those of the controls included, win over EUD memory for
  * the items they set until the script restores them; a console that shows only the minimap draws no console art and hides the dialogs the script
- * did not show.
+ * did not show; the script's readout settings reach the placement on their own, and a console that shows only the minimap hides the game timer
+ * and the APM the script did not show; a hidden console and a console that shows only the minimap make the play view the whole screen height.
  */
 final class ClassicConsoleGraphicsTest {
     private static final int WIDTH = ClassicMemory.SCREEN_WIDTH;
@@ -47,7 +48,7 @@ final class ClassicConsoleGraphicsTest {
     private static final int PICTURE_WIDTH = 4;
     private static final int PICTURE_HEIGHT = 2;
     /**
-     * The command card's first button: its identifier, its index and its place in the dialog after the move.
+     * The command card's first button: its ID, its index and its place in the dialog after the move.
      */
     private static final int BUTTON = 1;
     private static final int BUTTON_INDEX = 0;
@@ -441,6 +442,66 @@ final class ClassicConsoleGraphicsTest {
 
         Assertions.assertNull(graphics.findConsoleArt(ScrConsoleArt.CONSOLE));
         Assertions.assertFalse(graphics.findConsolePlacement().isDialogHidden(ScrConsolePlacement.Dialog.COMMAND_CARD));
+    }
+
+    @Test
+    void readout_settings_reach_the_placement_and_minimap_only_hides_the_unset_timer_and_apm() {
+        ConsoleSettings settings = new ConsoleSettings();
+        ClassicConsoleGraphics graphics = new ClassicConsoleGraphics(() -> settings);
+
+        Assertions.assertNull(graphics.findConsolePlacement(), "nothing set, the installed console");
+
+        settings.setReadoutVisible(ScrConsolePlacement.Readout.APM, false);
+
+        ScrConsolePlacement placement = graphics.findConsolePlacement();
+
+        Assertions.assertNotNull(placement, "a hidden readout alone places the console");
+        Assertions.assertTrue(placement.isReadoutHidden(ScrConsolePlacement.Readout.APM));
+        Assertions.assertFalse(placement.isReadoutHidden(ScrConsolePlacement.Readout.GAME_TIMER));
+        Assertions.assertFalse(placement.isReadoutHidden(ScrConsolePlacement.Readout.MESSAGES));
+        Assertions.assertFalse(placement.isDialogHidden(ScrConsolePlacement.Dialog.RESOURCES), "a hidden readout hides no dialog");
+
+        settings.setReadoutVisible(ScrConsolePlacement.Readout.APM, true);
+        settings.setMinimapOnly(true);
+        placement = graphics.findConsolePlacement();
+
+        Assertions.assertNotNull(placement);
+        Assertions.assertTrue(placement.isReadoutHidden(ScrConsolePlacement.Readout.GAME_TIMER), "minimap only hides an unset readout");
+        Assertions.assertFalse(placement.isReadoutHidden(ScrConsolePlacement.Readout.APM), "a readout the script showed stays");
+        Assertions.assertFalse(placement.isReadoutHidden(ScrConsolePlacement.Readout.MESSAGES), "the message lines stay");
+        Assertions.assertFalse(settings.isReadoutVisible(ScrConsolePlacement.Readout.GAME_TIMER));
+
+        settings.setMinimapOnly(false);
+        settings.setReadoutVisible(ScrConsolePlacement.Readout.MESSAGES, false);
+        placement = graphics.findConsolePlacement();
+
+        Assertions.assertNotNull(placement);
+        Assertions.assertFalse(placement.isReadoutHidden(ScrConsolePlacement.Readout.GAME_TIMER));
+        Assertions.assertTrue(placement.isReadoutHidden(ScrConsolePlacement.Readout.MESSAGES));
+        Assertions.assertFalse(graphics.isConsoleHidden(), "hiding a readout keeps the console");
+    }
+
+    @Test
+    void is_play_view_full_height_should_follow_a_hidden_console_and_minimap_only() {
+        ConsoleSettings settings = new ConsoleSettings();
+        ClassicConsoleGraphics graphics = new ClassicConsoleGraphics(() -> settings);
+
+        Assertions.assertFalse(new ClassicConsoleGraphics(() -> null).isPlayViewFullHeight(), "a game without a map script keeps the play view");
+        Assertions.assertFalse(graphics.isPlayViewFullHeight(), "the installed console covers the rows below the play view");
+
+        settings.setMinimapOnly(true);
+
+        Assertions.assertTrue(graphics.isPlayViewFullHeight(), "a console that shows only the minimap covers no rows");
+        Assertions.assertFalse(graphics.isConsoleHidden(), "the minimap is still drawn");
+
+        settings.setMinimapOnly(false);
+        settings.setConsoleVisible(false);
+
+        Assertions.assertTrue(graphics.isPlayViewFullHeight());
+
+        settings.setConsoleVisible(true);
+
+        Assertions.assertFalse(graphics.isPlayViewFullHeight());
     }
 
     @Test

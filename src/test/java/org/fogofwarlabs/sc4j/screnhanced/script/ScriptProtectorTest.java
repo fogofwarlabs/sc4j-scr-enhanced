@@ -388,6 +388,6 @@ final class ScriptProtectorTest {
 
         Assertions.assertTrue(original.getPrints().size() > 4, original.getPrints()::toString);
         Assertions.assertEquals(original.getPrints(), protectedGame.getPrints());
-        Assertions.assertEquals(original.getGame().computeStateHash(), protectedGame.getGame().computeStateHash());
+        Assertions.assertEquals(original.getGame().getEngineGame().computeStateHash(), protectedGame.getGame().getEngineGame().computeStateHash());
     }
 }

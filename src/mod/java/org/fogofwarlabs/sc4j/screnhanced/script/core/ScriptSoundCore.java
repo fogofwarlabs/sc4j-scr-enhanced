@@ -1,8 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
-import org.fogofwarlabs.sc4j.scr.content.ScrUnitIds;
 import org.fogofwarlabs.sc4j.scr.data.format.dat.SfxdataDat;
-import org.fogofwarlabs.sc4j.scr.game.presentation.SoundEvents;
+import org.fogofwarlabs.sc4j.scr.game.presentation.UnitSounds;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.mozilla.javascript.Context;
@@ -18,12 +17,12 @@ import java.util.Map;
  * peer, local code only on the local machine. They change no game state.
  * <p>
  * {@code playAt(soundId, x, y)} plays a sound of {@code sfxdata.dat}, from {@code 0} to {@value SfxdataDat#SOUND_COUNT} minus one, at a map
- * position as an animation script plays its sounds ({@link SoundEvents#add}, without a source unit): the interface plays it by its distance from
- * the screen, louder the nearer it is, whether the players see the position or not. {@code playResourceAt(sound, x, y)} plays a sound file of
- * the map's resources, a handle of {@code core.resources.getSound} ({@link ScriptGraphicsCore}), at a map position the same way, on the
- * channels of the map sound files that Play WAV plays on: each sound file takes a sound id past the sound table on its first play, which the
- * game's plugin answers with the file ({@link #findSoundFile}). The game plays the sounds of a game loop iteration after it, so a sound of local
- * code, which runs between the iterations, waits for the next frame start ({@link #playLocalSounds()}).
+ * position without a source ({@link UnitSounds#playAtPosition}): the interface plays it by its distance from the screen, louder the nearer it is,
+ * whether the players see the position or not. {@code playResourceAt(sound, x, y)} plays a sound file of the map's resources, a handle of
+ * {@code core.resources.getSound} ({@link ScriptGraphicsCore}), at a map position the same way, on the channels of the map sound files that
+ * Play WAV plays on: each sound file takes a sound id past the sound table on its first play, which the game's plugin answers with the file
+ * ({@link #findSoundFile}). The game plays the sounds of a game loop iteration after it, so a sound of local code, which runs between the
+ * iterations, waits for the next frame start ({@link #playLocalSounds()}).
  */
 final class ScriptSoundCore {
     /**
@@ -92,10 +91,8 @@ final class ScriptSoundCore {
      * Plays the sounds local code played since the previous call, in order, with the sounds of the current game loop iteration.
      */
     void playLocalSounds() {
-        SoundEvents events = this.getSoundEvents();
-
         for (WaitingSound sound : this.localSounds) {
-            events.add(sound.soundId, sound.positionX, sound.positionY, ScrUnitIds.NONE);
+            this.hold(sound.soundId, sound.positionX, sound.positionY);
         }
 
         this.localSounds.clear();
@@ -135,11 +132,18 @@ final class ScriptSoundCore {
         if (this.scriptGame.isLocal()) {
             this.localSounds.add(new WaitingSound(soundId, positionX, positionY));
         } else {
-            this.getSoundEvents().add(soundId, positionX, positionY, ScrUnitIds.NONE);
+            this.hold(soundId, positionX, positionY);
         }
     }
 
-    private @NotNull SoundEvents getSoundEvents() {
-        return this.scriptGame.getGame().getInterfaceLink().getSoundEvents();
+    /**
+     * Holds a sound at a map position without a source in the game's sounds ({@link UnitSounds#playAtPosition}).
+     *
+     * @param soundId   the sound id
+     * @param positionX the horizontal position in pixels
+     * @param positionY the vertical position in pixels
+     */
+    private void hold(int soundId, int positionX, int positionY) {
+        this.scriptGame.getGame().getUnitSounds().playAtPosition(soundId, positionX, positionY);
     }
 }

@@ -115,6 +115,8 @@ dependencies {
     testImplementation sourceSets.clone.output
     testImplementation files(enhancedClasses)
     testImplementation engineModule('sc4j-runtime')
+    // The runtime's command line and exit codes, which the runs of the install tests use.
+    testImplementation engineModule('sc4j-runtime-link')
     // The SC:R mod's entry, the mod the patch is compared with.
     testImplementation scrModule('scr-client')
     // The SC:R game module, whose types the tests of the mod's own classes use.
@@ -133,7 +135,7 @@ dependencies {
     // The installation input of the integration tier (ExternalInput, RequiresInstallation).
     testImplementation testFixtures(scrModule('scr-data'))
     // The installation records that the install test lays out.
-    testImplementation testFixtures(engineModule('sc4j-mod-manifest'))
+    testImplementation testFixtures(engineModule('sc4j-install'))
 
     scrModuleNames.each { name -> scrModules scrModule(name) }
     scrModJar scrModule('scr')

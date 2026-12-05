@@ -14,7 +14,7 @@ import org.mozilla.javascript.Scriptable;
  * The scripts by kind: {@code 0} orders, {@code 1} technology use, {@code 2} research, {@code 3} upgrades and {@code 4} unit production.
  * {@code getScriptLength(kind)} and {@code getScriptWord(kind, position)} read a script's WORDs, the same array an EUD write changes;
  * {@code setScriptWord(kind, position, word)} writes one in shared code. A script keeps its length. The DAT requirement index columns
- * ({@code core.dat}) keep the start positions their first test built, so a word written in place of an entry's identifier changes no start; a
+ * ({@code core.dat}) keep the start positions their first test built, so a word written in place of an entry's ID changes no start; a
  * column entry set to {@code 0xFFFF} makes the next test of the kind build the column again from the script.
  * <p>
  * {@code checkOrder(unit, order, player)}, {@code checkTechnologyUse(unit, tech, player)}, {@code checkResearch(unit, tech, player)},
@@ -37,7 +37,7 @@ final class ScriptRequirementCore {
      */
     @FunctionalInterface
     private interface RequirementTest {
-        int check(@NotNull ScrRequirementSystem requirements, @NotNull Unit unit, int identifier, int player);
+        int check(@NotNull ScrRequirementSystem requirements, @NotNull Unit unit, int id, int player);
     }
 
     private final @NotNull ScriptGame scriptGame;
@@ -88,15 +88,15 @@ final class ScriptRequirementCore {
     }
 
     /**
-     * Defines a test {@code name(unit, identifier, player)}.
+     * Defines a test {@code name(unit, id, player)}.
      */
     private void defineTest(@NotNull Scriptable namespace, @NotNull Scriptable global, @NotNull String name, @NotNull RequirementTest test) {
         ScriptCoreUtils.defineFunction(global, namespace, name, 3, (context, scope, thisObject, arguments) -> {
             Unit unit = this.unitCore.readUnit(arguments, 0);
-            int identifier = ScriptCoreUtils.readInteger(arguments, 1);
+            int id = ScriptCoreUtils.readInteger(arguments, 1);
             int player = ScriptCoreUtils.requireId("player", ScriptCoreUtils.readInteger(arguments, 2), PlayerTable.PLAYER_SLOTS);
 
-            return (double) test.check(this.scriptGame.getGame().getRequirements(), unit, identifier, player);
+            return (double) test.check(this.scriptGame.getGame().getRequirements(), unit, id, player);
         });
     }
 

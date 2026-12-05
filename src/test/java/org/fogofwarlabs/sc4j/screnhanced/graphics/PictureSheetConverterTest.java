@@ -1,5 +1,6 @@
 package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
+import org.fogofwarlabs.sc4j.engine.resource.graphics.Palette;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.Picture;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.PixelLayer;
 import org.fogofwarlabs.sc4j.scr.data.format.image.AnimFile;
@@ -21,20 +22,20 @@ final class PictureSheetConverterTest {
     private static final int OPAQUE_RED = 0xFFFF0000;
     private static final int OPAQUE_WHITE = 0xFFFFFFFF;
     private static final int TEAM_STRENGTH = 0xFF000000;
-    private static final int PALETTE_ENTRY_SIZE = 4;
-    private static final int PALETTE_ENTRIES = 256;
+    private static final int OPAQUE_BLACK = 0xFF000000;
+    private static final int RED_SHIFT = 16;
 
     /**
      * Creates a palette whose entry {@code n} is red {@code n} and black otherwise.
      */
-    private static byte @NotNull [] createPalette() {
-        byte[] palette = new byte[PALETTE_ENTRIES * PALETTE_ENTRY_SIZE];
+    private static @NotNull Palette createPalette() {
+        int[] colors = new int[Palette.MAXIMUM_SIZE];
 
-        for (int index = 0; index < PALETTE_ENTRIES; index++) {
-            palette[index * PALETTE_ENTRY_SIZE] = (byte) index;
+        for (int index = 0; index < colors.length; index++) {
+            colors[index] = OPAQUE_BLACK | index << RED_SHIFT;
         }
 
-        return palette;
+        return new Palette(colors);
     }
 
     /**
@@ -136,6 +137,6 @@ final class PictureSheetConverterTest {
         PictureSheetConverter converter = new PictureSheetConverter(createPalette());
 
         Assertions.assertThrows(IllegalArgumentException.class, () -> converter.createGrp(createSheet(1), new int[]{2}));
-        Assertions.assertThrows(IllegalArgumentException.class, () -> new PictureSheetConverter(new byte[3]));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> new PictureSheetConverter(new Palette(new int[3])));
     }
 }

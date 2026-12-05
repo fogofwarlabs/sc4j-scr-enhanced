@@ -25,12 +25,14 @@ final class InspectedGame {
     static final class ExecutionContext {
         private final int id;
         private final @NotNull String uniqueId;
+
         private final boolean local;
         private final boolean defaultContext;
 
         private ExecutionContext(int id, @NotNull String uniqueId, boolean local, boolean defaultContext) {
-            this.id             = id;
-            this.uniqueId       = uniqueId;
+            this.id       = id;
+            this.uniqueId = uniqueId;
+
             this.local          = local;
             this.defaultContext = defaultContext;
         }
@@ -82,6 +84,7 @@ final class InspectedGame {
     private final @NotNull Game game;
     private final @NotNull ScriptRuntime runtime;
     private final @NotNull ScriptConsole console;
+
     private final @NotNull List<ExecutionContext> contexts;
 
     private boolean announced;
@@ -98,9 +101,10 @@ final class InspectedGame {
      */
     InspectedGame(@NotNull Game game, @NotNull ScriptRuntime runtime, @NotNull ScriptConsole console, boolean shared, int firstContextId,
                   @NotNull String targetId) {
-        this.game     = game;
-        this.runtime  = runtime;
-        this.console  = console;
+        this.game    = game;
+        this.runtime = runtime;
+        this.console = console;
+
         this.contexts = shared ? List.of(new ExecutionContext(firstContextId, targetId + "." + firstContextId, false, true),
                                          new ExecutionContext(firstContextId + 1, targetId + "." + (firstContextId + 1), true, false))
                                : List.of(new ExecutionContext(firstContextId, targetId + "." + firstContextId, true, true));

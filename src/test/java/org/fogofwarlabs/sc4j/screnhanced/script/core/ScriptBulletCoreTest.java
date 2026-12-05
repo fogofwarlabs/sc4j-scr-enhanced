@@ -183,6 +183,6 @@ final class ScriptBulletCoreTest {
             scenario.stepFrame();
         }
 
-        return scenario.getGame().computeStateHash();
+        return scenario.getGame().getEngineGame().computeStateHash();
     }
 }

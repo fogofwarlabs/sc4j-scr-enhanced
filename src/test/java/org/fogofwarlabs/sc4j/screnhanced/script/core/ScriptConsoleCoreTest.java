@@ -1,6 +1,5 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
-import org.fogofwarlabs.sc4j.scr.core.LcgRandom;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrConsoleArt;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrConsolePlacement;
 import org.fogofwarlabs.sc4j.scr.game.presentation.LocalDisplay;
@@ -21,15 +20,15 @@ import java.util.Map;
 
 /**
  * Tests {@code core.console} and its upper layer ({@code console}, {@code ConsoleControl}, {@code ConsoleImage}, {@code ConsoleAnchor},
- * {@code ConsoleChild}) on a game without game data: the settings they set in shared and in local code, those of the dialogs' controls, anchors
- * and the minimap size included, the resource icons of each resource type, the refusals, the classic console that shows them, the drawn
- * rectangles local code reads and the control names.
+ * {@code ConsoleChild}) on a game without game data: the settings they set in shared and in local code, those of the dialogs' controls, anchors,
+ * the minimap size and the readouts included, the resource icons of each resource type, the refusals, the classic console that shows them, the
+ * drawn rectangles local code reads and the control names.
  */
 final class ScriptConsoleCoreTest {
     private static final int MAP_TILE_SIZE = 4;
     private static final int GAS_ICONS = 3;
     /**
-     * The two control identifiers the control test script sets.
+     * The two control IDs the control test script sets.
      */
     private static final int CONTROL = 12;
     private static final int OTHER_CONTROL = 13;
@@ -53,7 +52,7 @@ final class ScriptConsoleCoreTest {
                                                           """;
 
     private static @NotNull Game createGame() {
-        return Game.create(null, new GameMap(MAP_TILE_SIZE, MAP_TILE_SIZE, 0, new int[MAP_TILE_SIZE * MAP_TILE_SIZE]), new LcgRandom(0));
+        return Game.create(null, new GameMap(MAP_TILE_SIZE, MAP_TILE_SIZE, 0, new int[MAP_TILE_SIZE * MAP_TILE_SIZE]), 0);
     }
 
     private static @NotNull ScriptResources createResources() throws IOException {
@@ -75,7 +74,7 @@ final class ScriptConsoleCoreTest {
                                                                                             log.info(minimap === display.console.getControl(ConsoleControl.Minimap), minimap.getControl() === ConsoleControl.Minimap,
                                                                                                      display.console.getControl(ConsoleControl.CommandCard).isVisible(), minimap.isVisible(), display.console.isVisible());
                                                                                             log.info(error(function () { display.console.setResourceIcon(ResourceType.MineralsAndGas, gas); }),
-                                                                                                     error(function () { display.console.getControl(3); }), error(function () { core.console.setDialogVisible(7, true); }),
+                                                                                                     error(function () { display.console.getControl(3); }), error(function () { core.console.setDialogVisible(10, true); }),
                                                                                                      error(function () { core.console.replaceImage(7, -1); }), error(function () { core.console.setResourceIcon(7, -1); }));
                                                                                             log.info(ConsoleImage.getCount(), ConsoleImage.Console.getId(), ConsoleImage.ConsoleLeft.getId(), ConsoleImage.ConsoleCenter.getId(),
                                                                                                      ConsoleImage.ConsoleRight.getId(), ConsoleImage.ConsoleTime.getId(), ConsoleImage.ConsoleApm.getId(),
@@ -161,6 +160,48 @@ final class ScriptConsoleCoreTest {
         Assertions.assertFalse(placement.isControlHidden(ScrConsolePlacement.Dialog.COMMAND_CARD, OTHER_CONTROL), "local code restores the control");
         Assertions.assertEquals(0, placement.getPlacedControls(ScrConsolePlacement.Dialog.MINIMAP).length);
         Assertions.assertArrayEquals(new int[]{CONTROL}, placement.getPlacedControls(ScrConsolePlacement.Dialog.COMMAND_CARD));
+    }
+
+    @Test
+    void readout_controls_are_only_shown_or_hidden_in_shared_and_local_code() throws IOException {
+        ScriptGameScenario scenario = new ScriptGameScenario(createGame(), ERROR_FUNCTION + """
+                                                                                            var timer = display.console.getControl(ConsoleControl.GameTimer);
+                                                                                            var apm = display.console.getControl(ConsoleControl.Apm);
+                                                                                            var messages = display.console.getControl(ConsoleControl.Messages);
+                                                                                            timer.setVisible(false);
+                                                                                            messages.setVisible(false);
+                                                                                            log.info(ConsoleControl.getCount(), ConsoleControl.GameTimer.getId(), ConsoleControl.Apm.getId(), ConsoleControl.Messages.getId(),
+                                                                                                     timer.isVisible(), apm.isVisible(), messages.isVisible(), core.console.isDialogVisible(7));
+                                                                                            log.info(error(function () { timer.setPosition(1, 2); }), error(function () { apm.setChildVisible(1, false); }),
+                                                                                                     error(function () { messages.setAnchor(ConsoleAnchor.Right); }), error(function () { core.console.isDialogVisible(10); }));
+                                                                                            function onLocalFrame(frame) {
+                                                                                                timer.setVisible(true);
+                                                                                                display.console.setMinimapOnly(true);
+                                                                                                log.info(timer.isVisible(), apm.isVisible(), messages.isVisible(), error(function () { apm.getRectangle(); }));
+                                                                                            }
+                                                                                            """);
+
+        scenario.getRuntime().start();
+
+        ConsoleSettings settings = scenario.getRuntime().getConsoleSettings();
+        ClassicConsoleGraphics graphics = new ClassicConsoleGraphics(() -> settings);
+        ScrConsolePlacement placement = graphics.findConsolePlacement();
+
+        Assertions.assertNotNull(placement);
+        Assertions.assertTrue(placement.isReadoutHidden(ScrConsolePlacement.Readout.GAME_TIMER));
+        Assertions.assertFalse(placement.isReadoutHidden(ScrConsolePlacement.Readout.APM));
+        Assertions.assertTrue(placement.isReadoutHidden(ScrConsolePlacement.Readout.MESSAGES));
+        Assertions.assertFalse(graphics.isConsoleHidden());
+
+        scenario.getRuntime().callLocalFrame(1);
+        placement = graphics.findConsolePlacement();
+
+        Assertions.assertNotNull(placement);
+        Assertions.assertFalse(placement.isReadoutHidden(ScrConsolePlacement.Readout.GAME_TIMER), "local code shows the game timer");
+        Assertions.assertTrue(placement.isReadoutHidden(ScrConsolePlacement.Readout.APM), "minimap only hides the unset APM");
+        Assertions.assertTrue(placement.isReadoutHidden(ScrConsolePlacement.Readout.MESSAGES));
+        Assertions.assertEquals(List.of("10 7 8 9 false true false false", "RangeError RangeError RangeError RangeError", "true false false RangeError"),
+                                scenario.getInfoMessages(), scenario.getLines()::toString);
     }
 
     @Test

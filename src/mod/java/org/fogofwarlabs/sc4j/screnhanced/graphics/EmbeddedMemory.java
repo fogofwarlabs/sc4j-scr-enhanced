@@ -40,6 +40,7 @@ final class EmbeddedMemory {
 
 
     private final @Nullable ClassicMemoryView view;
+
     private final byte @Nullable [] data;
     private final int offset;
     private final int length;
@@ -53,7 +54,8 @@ final class EmbeddedMemory {
      * @param length the size of the range
      */
     private EmbeddedMemory(@Nullable ClassicMemoryView view, byte @Nullable [] data, int offset, int length) {
-        this.view   = view;
+        this.view = view;
+
         this.data   = data;
         this.offset = offset;
         this.length = length;

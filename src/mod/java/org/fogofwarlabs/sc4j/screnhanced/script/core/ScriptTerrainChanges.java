@@ -84,20 +84,20 @@ final class ScriptTerrainChanges {
             return pending[tileIndex];
         }
 
-        return this.game.getMap().getTerrainTileIdentifier(tileIndex);
+        return this.game.getMap().getTerrainTileId(tileIndex);
     }
 
     /**
      * Queues a change of a tile of the map, which the next frame start applies.
      *
-     * @param tileX          the horizontal coordinate in tiles
-     * @param tileY          the vertical coordinate in tiles
-     * @param tileIdentifier the new tile WORD ({@link #isValidTile})
+     * @param tileX  the horizontal coordinate in tiles
+     * @param tileY  the vertical coordinate in tiles
+     * @param tileId the new tile WORD ({@link #isValidTile})
      * @throws IndexOutOfBoundsException if the coordinates are outside the map
      * @throws IllegalArgumentException  if the tile WORD names no tile of the map's tileset
      * @throws IllegalStateException     if the map has no expanded terrain flags or overlays, or the tileset cannot be loaded
      */
-    void setTile(int tileX, int tileY, int tileIdentifier) {
+    void setTile(int tileX, int tileY, int tileId) {
         int tileIndex = this.toTileIndex(tileX, tileY);
         GameMap map = this.game.getMap();
 
@@ -105,8 +105,8 @@ final class ScriptTerrainChanges {
             throw Exceptions.newIllegalStateException("The map tiles of a game without terrain flags do not change.");
         }
 
-        if (!this.isValidTile(tileIdentifier)) {
-            throw Exceptions.newIllegalArgumentException("The tile {0} is not a tile of the tileset of the map.", tileIdentifier);
+        if (!this.isValidTile(tileId)) {
+            throw Exceptions.newIllegalArgumentException("The tile {0} is not a tile of the tileset of the map.", tileId);
         }
 
         int[] pending = this.pendingTiles;
@@ -121,31 +121,31 @@ final class ScriptTerrainChanges {
             this.pendingCount++;
         }
 
-        pending[tileIndex] = tileIdentifier;
+        pending[tileIndex] = tileId;
     }
 
     /**
      * Queues a change of every tile of a rectangle of the map to one tile WORD, which the next frame start applies.
      *
-     * @param left           the left column in tiles
-     * @param top            the top row in tiles
-     * @param width          the width in tiles
-     * @param height         the height in tiles
-     * @param tileIdentifier the new tile WORD ({@link #isValidTile})
+     * @param left   the left column in tiles
+     * @param top    the top row in tiles
+     * @param width  the width in tiles
+     * @param height the height in tiles
+     * @param tileId the new tile WORD ({@link #isValidTile})
      * @throws IndexOutOfBoundsException if the rectangle leaves the map
      * @throws IllegalArgumentException  if the tile WORD names no tile of the map's tileset
      * @throws IllegalStateException     if the map has no expanded terrain flags or overlays, or the tileset cannot be loaded
      */
-    void fillTiles(int left, int top, int width, int height, int tileIdentifier) {
+    void fillTiles(int left, int top, int width, int height, int tileId) {
         this.checkRectangle(left, top, width, height);
 
-        if (!this.isValidTile(tileIdentifier)) {
-            throw Exceptions.newIllegalArgumentException("The tile {0} is not a tile of the tileset of the map.", tileIdentifier);
+        if (!this.isValidTile(tileId)) {
+            throw Exceptions.newIllegalArgumentException("The tile {0} is not a tile of the tileset of the map.", tileId);
         }
 
         for (int row = 0; row < height; row++) {
             for (int column = 0; column < width; column++) {
-                this.setTile(left + column, top + row, tileIdentifier);
+                this.setTile(left + column, top + row, tileId);
             }
         }
     }
@@ -180,31 +180,31 @@ final class ScriptTerrainChanges {
      * Queues a change of every tile of a rectangle of the map, which the next frame start applies; nothing is queued when a tile WORD names no
      * tile of the map's tileset.
      *
-     * @param left            the left column in tiles
-     * @param top             the top row in tiles
-     * @param width           the width in tiles
-     * @param height          the height in tiles
-     * @param tileIdentifiers the new tile WORDs of the rectangle, row by row from the top left tile
+     * @param left    the left column in tiles
+     * @param top     the top row in tiles
+     * @param width   the width in tiles
+     * @param height  the height in tiles
+     * @param tileIds the new tile WORDs of the rectangle, row by row from the top left tile
      * @throws IndexOutOfBoundsException if the rectangle leaves the map
      * @throws IllegalArgumentException  if the number of tile WORDs is not the number of tiles of the rectangle or a tile WORD names no tile of the tileset
      * @throws IllegalStateException     if the map has no expanded terrain flags or overlays, or the tileset cannot be loaded
      */
-    void setTiles(int left, int top, int width, int height, int @NotNull [] tileIdentifiers) {
+    void setTiles(int left, int top, int width, int height, int @NotNull [] tileIds) {
         this.checkRectangle(left, top, width, height);
 
-        if (tileIdentifiers.length != width * height) {
+        if (tileIds.length != width * height) {
             throw Exceptions.newIllegalArgumentException("A rectangle of {0}x{1} tiles takes {2} tiles, not {3}.", width, height, width * height,
-                                                         tileIdentifiers.length);
+                                                         tileIds.length);
         }
 
-        for (int tileIdentifier : tileIdentifiers) {
-            if (!this.isValidTile(tileIdentifier)) {
-                throw Exceptions.newIllegalArgumentException("The tile {0} is not a tile of the tileset of the map.", tileIdentifier);
+        for (int tileId : tileIds) {
+            if (!this.isValidTile(tileId)) {
+                throw Exceptions.newIllegalArgumentException("The tile {0} is not a tile of the tileset of the map.", tileId);
             }
         }
 
-        for (int index = 0; index < tileIdentifiers.length; index++) {
-            this.setTile(left + index % width, top + index / width, tileIdentifiers[index]);
+        for (int index = 0; index < tileIds.length; index++) {
+            this.setTile(left + index % width, top + index / width, tileIds[index]);
         }
     }
 
@@ -218,30 +218,30 @@ final class ScriptTerrainChanges {
     /**
      * Checks whether a tile WORD names a tile of the map's tileset ({@link TerrainTileset#hasTile}).
      *
-     * @param tileIdentifier the tile WORD
+     * @param tileId the tile WORD
      * @return {@code true} if the tile WORD names a tile of the map's tileset, {@code false} otherwise
      * @throws IllegalStateException if the tileset cannot be loaded
      */
-    boolean isValidTile(int tileIdentifier) {
-        return this.requireTileset().hasTile(tileIdentifier);
+    boolean isValidTile(int tileId) {
+        return this.requireTileset().hasTile(tileId);
     }
 
     /**
      * Returns the terrain flags the map loader gives a tile WORD ({@link TerrainTileset#expandTileFlags}), before the bottom border rule.
      *
-     * @param tileIdentifier the tile WORD
+     * @param tileId the tile WORD
      * @return the terrain flags ({@link MapTileFlags})
      * @throws IllegalArgumentException if the tile WORD names no tile of the map's tileset
      * @throws IllegalStateException    if the tileset cannot be loaded
      */
-    int getTerrainFlags(int tileIdentifier) {
+    int getTerrainFlags(int tileId) {
         TerrainTileset terrain = this.requireTileset();
 
-        if (!terrain.hasTile(tileIdentifier)) {
-            throw Exceptions.newIllegalArgumentException("The tile {0} is not a tile of the tileset of the map.", tileIdentifier);
+        if (!terrain.hasTile(tileId)) {
+            throw Exceptions.newIllegalArgumentException("The tile {0} is not a tile of the tileset of the map.", tileId);
         }
 
-        return terrain.expandTileFlags(new int[]{tileIdentifier})[0];
+        return terrain.expandTileFlags(new int[]{tileId})[0];
     }
 
     /**
@@ -264,26 +264,26 @@ final class ScriptTerrainChanges {
         int[] tile = new int[1];
 
         for (int tileIndex = 0; tileIndex < pending.length; tileIndex++) {
-            int tileIdentifier = pending[tileIndex];
+            int tileId = pending[tileIndex];
 
-            if (tileIdentifier == NO_CHANGE) {
+            if (tileId == NO_CHANGE) {
                 continue;
             }
 
             pending[tileIndex] = NO_CHANGE;
-            tile[0]            = map.getTerrainTileIdentifier(tileIndex);
+            tile[0]            = map.getTerrainTileId(tileIndex);
 
             int previousFlags = map.applyTerrainBorder(tileIndex, terrain.expandTileFlags(tile)[0]);
 
-            tile[0] = tileIdentifier;
+            tile[0] = tileId;
 
             int flags = map.applyTerrainBorder(tileIndex, terrain.expandTileFlags(tile)[0]);
-            boolean underCreep = map.getOverlayTileIdentifier(tileIndex) != 0;
+            boolean underCreep = map.getOverlayTileId(tileIndex) != 0;
 
-            map.replaceTerrain(tileIndex, tileIdentifier, previousFlags, flags);
+            map.replaceTerrain(tileIndex, tileId, previousFlags, flags);
 
             if (creep != null && !underCreep) {
-                int graphicsCache = terrain.getMegatileIdentifier(tileIdentifier) | tileIdentifier & CreepField.GRAPHICS_REFRESH_FLAG;
+                int graphicsCache = terrain.getMegatileId(tileId) | tileId & CreepField.GRAPHICS_REFRESH_FLAG;
 
                 creep.updateGraphicsCache(tileIndex, graphicsCache);
             }
@@ -310,13 +310,13 @@ final class ScriptTerrainChanges {
      * empty overlays.
      */
     private @NotNull GameMap createLoadedMap(@NotNull GameMap map, @NotNull TerrainTileset terrain) {
-        int[] tileIdentifiers = new int[map.getTileCount()];
+        int[] tileIds = new int[map.getTileCount()];
 
-        for (int tileIndex = 0; tileIndex < tileIdentifiers.length; tileIndex++) {
-            tileIdentifiers[tileIndex] = map.getTerrainTileIdentifier(tileIndex);
+        for (int tileIndex = 0; tileIndex < tileIds.length; tileIndex++) {
+            tileIds[tileIndex] = map.getTerrainTileId(tileIndex);
         }
 
-        GameMap loaded = new GameMap(map.getWidth(), map.getHeight(), map.getTileset(), tileIdentifiers, terrain.expandTileFlags(tileIdentifiers));
+        GameMap loaded = new GameMap(map.getWidth(), map.getHeight(), map.getTileset(), tileIds, terrain.expandTileFlags(tileIds));
 
         loaded.initializeTerrainBorders();
         loaded.initializeOverlayTiles();

@@ -2,7 +2,7 @@ package org.fogofwarlabs.sc4j.screnhanced.script;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.base.log.Logger;
-import org.fogofwarlabs.sc4j.engine.net.lobby.MapFolders;
+import org.fogofwarlabs.sc4j.engine.map.storage.MapFolders;
 import org.fogofwarlabs.sc4j.scr.data.format.mpq.MpqArchive;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrSimulationExtension;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
@@ -37,13 +37,15 @@ public final class ScriptSimulationExtension implements ScrSimulationExtension {
         private final @NotNull Path file;
         private final long size;
         private final @NotNull FileTime modified;
+
         private final @NotNull ScriptTrailer trailer;
 
         private LoadedMap(@NotNull Path file, long size, @NotNull FileTime modified, @NotNull ScriptTrailer trailer) {
             this.file     = file;
             this.size     = size;
             this.modified = modified;
-            this.trailer  = trailer;
+
+            this.trailer = trailer;
         }
     }
 

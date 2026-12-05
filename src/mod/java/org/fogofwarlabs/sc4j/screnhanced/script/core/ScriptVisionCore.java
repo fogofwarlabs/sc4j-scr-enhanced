@@ -167,7 +167,7 @@ final class ScriptVisionCore {
     }
 
     private @NotNull VisibilitySystem getVisibility() {
-        return this.scriptGame.getGame().getEngineGame().getVisibility();
+        return this.scriptGame.getGame().getEngineGame().getSystem(VisibilitySystem.KEY);
     }
 
     private int readPlayer(@NotNull Object @NotNull [] arguments) {

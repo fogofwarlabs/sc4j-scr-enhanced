@@ -16,7 +16,8 @@ import java.util.function.Supplier;
  * ({@link ScriptRuntime#callLocalInput}), and each frame the local machine plays to {@code onLocalFrame} ({@link ScriptRuntime#callLocalFrame})
  * and {@code onRender} ({@link ScriptRuntime#callRender}), then the script commands that wait to the local player's outgoing turn
  * ({@link ScriptRuntime#submitCommands}). The client draws what {@code onRender} drew last ({@link #findDrawList()}) and the explored tiles at
- * the script's explored brightness ({@link #findExploredFogLevel()}).
+ * the script's explored brightness ({@link #findExploredFogLevel()}), and blocks the camera input that the script locks
+ * ({@link #isCameraInputBlocked}).
  * <p>
  * A key event has the map position under the pointer while the local view is known; a mouse button event has the map position under the
  * pointer. An input that a hook consumes reaches neither the later plugins nor the game; the consumption of a release has no effect.
@@ -174,6 +175,23 @@ public final class ScriptInputPlugin implements ScrGamePlugin {
         ScriptRuntime scriptRuntime = this.runtime.get();
 
         return scriptRuntime == null ? ScriptGame.NATIVE_EXPLORED_FOG_LEVEL : scriptRuntime.getExploredFogLevel();
+    }
+
+    /**
+     * Tells whether the plugin blocks a kind of the local player's camera input, which then does not move the camera; the trigger camera moves
+     * and the plugin's own moves ({@link LocalView#moveScreen}) still do. The client asks at every interface tick and at every input of the
+     * kind, live and in replays; an input is blocked while any plugin of the game blocks it. The player's own scroll settings stay as they are.
+     * <p>
+     * The input is blocked while the script's local code locks it ({@code local.setCameraInputEnabled}), also after the script stopped.
+     *
+     * @param input the kind of camera input
+     * @return {@code true} if the plugin blocks the input, {@code false} otherwise
+     */
+    @Override
+    public boolean isCameraInputBlocked(@NotNull ScrCameraInput input) {
+        ScriptRuntime scriptRuntime = this.runtime.get();
+
+        return scriptRuntime != null && scriptRuntime.isCameraInputBlocked(input);
     }
 
     /**

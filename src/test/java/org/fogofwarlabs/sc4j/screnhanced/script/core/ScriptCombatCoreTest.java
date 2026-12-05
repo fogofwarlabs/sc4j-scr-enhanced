@@ -116,6 +116,6 @@ final class ScriptCombatCoreTest {
             scenario.stepFrame();
         }
 
-        return scenario.getGame().computeStateHash();
+        return scenario.getGame().getEngineGame().computeStateHash();
     }
 }

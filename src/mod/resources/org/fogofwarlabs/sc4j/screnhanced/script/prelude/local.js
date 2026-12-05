@@ -1,6 +1,6 @@
-// The local information of the upper layer: the global local. What only the local machine knows differs from peer to peer, so it is readable
-// only in local code (onLocalFrame, onRender and the local input hooks); elsewhere every function throws a TypeError. The player is null in a
-// replay and for an observer; the screen and pointer positions are null while the client has not supplied them.
+// The local information of the upper layer: the globals local and CameraInput. What only the local machine knows differs from peer to peer, so
+// it is readable only in local code (onLocalFrame, onRender and the local input hooks); elsewhere every function throws a TypeError. The player
+// is null in a replay and for an observer; the screen and pointer positions are null while the client has not supplied them.
 (function (core, prelude) {
     'use strict';
 
@@ -13,9 +13,20 @@
     var buttonStatePrototype = prelude.buttonStatePrototype;
     var getButtonSet = prelude.getButtonSet;
     var readButtonSetId = prelude.readButtonSetId;
+    var typePrototype = prelude.typePrototype;
+    var createConstantTable = prelude.createConstantTable;
 
     // The displayed set of a card that shows none.
     var NO_BUTTON_SET = 0xE4;
+
+    var cameraInputPrototype = Object.create(typePrototype);
+    // The kinds of the local player's camera input that local code may lock: the edge scroll with the client's drag panning, the key scroll,
+    // the minimap camera moves, the camera hotkeys and clicks, and the client's zoom.
+    var CameraInput = createConstantTable(cameraInputPrototype, ['EdgeScroll', 'KeyScroll', 'Minimap', 'Hotkeys', 'Zoom'], 5, 'Camera input ');
+
+    function readCameraInputId(input) {
+        return requireObject(input, cameraInputPrototype, 'A camera input').id;
+    }
 
     var local = Object.freeze({
                                   getPlayer: function () {
@@ -37,6 +48,15 @@
                                       requireObject(position, positionPrototype, 'A position');
 
                                       return core.local.setScreenPosition(position.x, position.y);
+                                  },
+                                  // Whether a kind of the local player's camera input moves the camera; every input starts enabled.
+                                  isCameraInputEnabled: function (input) {
+                                      return core.local.isCameraInputEnabled(readCameraInputId(input));
+                                  },
+                                  // Lets a kind of the local player's camera input move the camera or locks it, on this machine only; the lock stays
+                                  // as last set when the script stops.
+                                  setCameraInputEnabled: function (input, enabled) {
+                                      core.local.setCameraInputEnabled(readCameraInputId(input), enabled);
                                   },
                                   // The map position under the pointer.
                                   getMousePosition: function () {
@@ -90,9 +110,12 @@
                                   }
                               });
 
+    Object.freeze(cameraInputPrototype);
+
     return {
         exports: {
-            local: local
+            local: local,
+            CameraInput: CameraInput
         },
         shared: {}
     };

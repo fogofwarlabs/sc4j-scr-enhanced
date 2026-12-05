@@ -1,12 +1,12 @@
 package org.fogofwarlabs.sc4j.screnhanced.net;
 
+import org.fogofwarlabs.sc4j.beaconlink.api.ParticipantIdentity;
 import org.fogofwarlabs.sc4j.beaconlink.client.BeaconLinkClient;
 import org.fogofwarlabs.sc4j.beaconlink.peer.PeerSocket;
 import org.fogofwarlabs.sc4j.beaconlink.test.client.ClientScenario;
-import org.fogofwarlabs.sc4j.engine.mod.identity.ModIdentity;
-import org.fogofwarlabs.sc4j.engine.net.DatagramEndpoint;
-import org.fogofwarlabs.sc4j.engine.net.UdpDatagramEndpoint;
-import org.fogofwarlabs.sc4j.engine.net.lobby.MapFolders;
+import org.fogofwarlabs.sc4j.engine.map.storage.MapFolders;
+import org.fogofwarlabs.sc4j.net.udp.DatagramEndpoint;
+import org.fogofwarlabs.sc4j.net.udp.UdpDatagramEndpoint;
 import org.fogofwarlabs.sc4j.scr.game.frame.GameSpeed;
 import org.fogofwarlabs.sc4j.scr.net.beaconlink.BeaconLinkProvider;
 import org.fogofwarlabs.sc4j.scr.net.discovery.LanDiscovery;
@@ -53,22 +53,31 @@ final class LinkLobbyLossTest {
      */
     private static final class LossyEndpoint implements DatagramEndpoint {
         private final @NotNull DatagramEndpoint endpoint;
+
         private final @NotNull Random random;
-        private byte @Nullable [] held;
-        private @Nullable InetSocketAddress heldTarget;
         private boolean lossy;
 
+        private byte @Nullable [] held;
+        private @Nullable InetSocketAddress heldTarget;
+
         private LossyEndpoint(@NotNull DatagramEndpoint endpoint, long seed) {
-            this.endpoint   = endpoint;
-            this.random     = new Random(seed);
+            this.endpoint = endpoint;
+
+            this.random = new Random(seed);
+            this.lossy  = false;
+
             this.held       = null;
             this.heldTarget = null;
-            this.lossy      = false;
         }
 
         @Override
         public @NotNull InetSocketAddress getLocalAddress() throws IOException {
             return this.endpoint.getLocalAddress();
+        }
+
+        @Override
+        public int getMaximumDatagramLength() {
+            return this.endpoint.getMaximumDatagramLength();
         }
 
         @Override
@@ -130,7 +139,7 @@ final class LinkLobbyLossTest {
 
             for (LanClient other : clients) {
                 ProviderSession session = other.getSession();
-                int player = session == null ? -1 : session.getLocalIdentifier();
+                int player = session == null ? -1 : session.getLocalId();
 
                 if (lobby.getPlayerSlot(player) < 0 || (lobby == host && lobby.getDownloadPercent(player) != COMPLETE_PERCENT)) {
                     return false;
@@ -175,7 +184,7 @@ final class LinkLobbyLossTest {
         List<LossyEndpoint> endpoints = new ArrayList<>();
 
         try (ClientScenario link = new ClientScenario()) {
-            ModIdentity identity = ClientScenario.createIdentity("1.0.0");
+            ParticipantIdentity identity = ParticipantIdentity.of(ClientScenario.createIdentity("1.0.0"));
             PeerSocket node = link.openNode(ClientScenario.createNodeConfiguration());
             LinkMapExtensionTest.Driver driver = new LinkMapExtensionTest.Driver(link, clients);
 

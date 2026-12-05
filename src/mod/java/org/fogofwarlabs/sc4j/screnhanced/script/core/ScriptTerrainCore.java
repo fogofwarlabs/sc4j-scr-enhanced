@@ -186,7 +186,7 @@ final class ScriptTerrainCore {
                 throw ScriptRuntime.rangeError(exception.getMessage());
             }
 
-            this.scriptGame.getTerrainReplacements().replaceTile(this.requireTileset().getMegatileIdentifier(value), picture, pixels, coverage);
+            this.scriptGame.getTerrainReplacements().replaceTile(this.requireTileset().getMegatileId(value), picture, pixels, coverage);
 
             return Context.getUndefinedValue();
         });

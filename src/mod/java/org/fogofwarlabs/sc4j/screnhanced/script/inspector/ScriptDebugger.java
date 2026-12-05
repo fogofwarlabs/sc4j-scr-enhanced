@@ -60,17 +60,21 @@ final class ScriptDebugger implements Debugger {
      */
     private static final class Breakpoint {
         private final @NotNull InspectorSession session;
+
         private final @Nullable String url;
         private final @Nullable Pattern urlPattern;
         private final int line;
+
         private final @Nullable String condition;
 
         private Breakpoint(@NotNull InspectorSession session, @Nullable String url, @Nullable Pattern urlPattern, int line, @Nullable String condition) {
-            this.session    = session;
+            this.session = session;
+
             this.url        = url;
             this.urlPattern = urlPattern;
             this.line       = line;
-            this.condition  = condition == null || condition.isBlank() ? null : condition;
+
+            this.condition = condition == null || condition.isBlank() ? null : condition;
         }
 
         private boolean matches(@NotNull String scriptName, int line) {
@@ -86,6 +90,7 @@ final class ScriptDebugger implements Debugger {
 
         private @Nullable Scriptable activation;
         private @Nullable Scriptable thisObject;
+
         private int line;
 
         private Frame(@NotNull DebuggableScript script) {
@@ -93,7 +98,8 @@ final class ScriptDebugger implements Debugger {
 
             this.activation = null;
             this.thisObject = null;
-            this.line       = 0;
+
+            this.line = 0;
         }
 
         /**
@@ -169,6 +175,7 @@ final class ScriptDebugger implements Debugger {
 
 
     private final @NotNull ScriptInspector inspector;
+
     private final @NotNull Map<String, Breakpoint> breakpoints;
     private final @NotNull AtomicInteger nextBreakpointId;
 
@@ -177,13 +184,17 @@ final class ScriptDebugger implements Debugger {
     private volatile boolean pauseRequested;
 
     private final @NotNull List<Frame> frames;
+
     private @Nullable InspectedGame game;
     private @NotNull Set<String> scriptNames;
+
     private @NotNull Step step;
     private int stepDepth;
+
     private @Nullable List<Frame> heldFrames;
     private int holdCount;
     private boolean resumed;
+
     private boolean evaluating;
     private @Nullable Throwable lastException;
 
@@ -193,7 +204,8 @@ final class ScriptDebugger implements Debugger {
      * @param inspector the inspector whose sessions the debugger serves
      */
     ScriptDebugger(@NotNull ScriptInspector inspector) {
-        this.inspector        = inspector;
+        this.inspector = inspector;
+
         this.breakpoints      = new ConcurrentHashMap<>();
         this.nextBreakpointId = new AtomicInteger(1);
 
@@ -201,15 +213,20 @@ final class ScriptDebugger implements Debugger {
         this.pauseOnExceptions = false;
         this.pauseRequested    = false;
 
-        this.frames      = new ArrayList<>();
+        this.frames = new ArrayList<>();
+
         this.game        = null;
         this.scriptNames = Set.of();
-        this.step        = Step.NONE;
-        this.stepDepth   = 0;
-        this.heldFrames  = null;
-        this.holdCount   = 0;
-        this.resumed     = false;
-        this.evaluating  = false;
+
+        this.step      = Step.NONE;
+        this.stepDepth = 0;
+
+        this.heldFrames = null;
+        this.holdCount  = 0;
+        this.resumed    = false;
+
+        this.evaluating    = false;
+        this.lastException = null;
     }
 
     /**

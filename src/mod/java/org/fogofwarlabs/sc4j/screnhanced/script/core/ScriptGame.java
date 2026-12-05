@@ -3,6 +3,7 @@ package org.fogofwarlabs.sc4j.screnhanced.script.core;
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.scr.content.ScrImages;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrButtonInput;
+import org.fogofwarlabs.sc4j.scr.game.extension.ScrCameraInput;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrDrawList;
 import org.fogofwarlabs.sc4j.scr.game.extension.simulation.SimulationDecision;
 import org.fogofwarlabs.sc4j.scr.game.extension.simulation.SimulationEvent;
@@ -11,7 +12,7 @@ import org.fogofwarlabs.sc4j.scr.game.map.MapStringSection;
 import org.fogofwarlabs.sc4j.scr.game.player.PlayerTable;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
 import org.fogofwarlabs.sc4j.scr.game.state.GameData;
-import org.fogofwarlabs.sc4j.scr.game.trigger.TriggerContext;
+import org.fogofwarlabs.sc4j.scr.game.trigger.ScrTriggerContext;
 import org.fogofwarlabs.sc4j.scr.game.trigger.TriggerModifiers;
 import org.fogofwarlabs.sc4j.scr.game.unit.Unit;
 import org.fogofwarlabs.sc4j.scr.game.unit.UnitPool;
@@ -30,8 +31,10 @@ import org.jetbrains.annotations.Nullable;
 import org.mozilla.javascript.*;
 
 import java.nio.charset.StandardCharsets;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Binds a script runtime to one SC:R {@link Game}: the {@code core} global, the lower layer of the game API, and the shared, local and
@@ -152,15 +155,20 @@ public final class ScriptGame {
     private final @NotNull TerrainReplacements terrainReplacements;
     private final @NotNull ConsoleSettings consoleSettings;
     private final @NotNull ScriptUnitStats unitStats;
+    private final @NotNull ScriptTerrainChanges terrainChanges;
+
     private final @NotNull ScriptEventCore eventCore;
     private final @NotNull ScriptCommandCore commandCore;
     private final @NotNull ScriptLocalCore localCore;
     private final @NotNull ScriptSoundCore soundCore;
-    private final @NotNull ScriptTerrainChanges terrainChanges;
     private @Nullable ScriptScreenCore screenCore;
     private @Nullable ScriptContentCore contentCore;
 
     private final @NotNull Map<String, Integer> registeredTexts;
+    /**
+     * The kinds of the local player's camera input that local code blocks ({@code core.local}), which stay blocked after the script stops.
+     */
+    private final @NotNull Set<ScrCameraInput> blockedCameraInputs;
 
     /**
      * The fog level the world view draws explored tiles that are not visible at ({@code core.vision}), or
@@ -173,8 +181,8 @@ public final class ScriptGame {
     private boolean typeRegistration;
 
     /**
-     * Creates a {@link ScriptGame} instance without image replacements, unit stats, events, commands and registered texts, with the native
-     * fog level of explored tiles, neither read-only nor local.
+     * Creates a {@link ScriptGame} instance without image replacements, unit stats, events, commands, registered texts and blocked camera input,
+     * with the native fog level of explored tiles, neither read-only nor local.
      *
      * @param game   the game
      * @param global the global scope
@@ -194,15 +202,17 @@ public final class ScriptGame {
         this.terrainReplacements = new TerrainReplacements();
         this.consoleSettings     = new ConsoleSettings();
         this.unitStats           = new ScriptUnitStats(() -> game.getUnitSystem().getUnitPool());
-        this.eventCore           = new ScriptEventCore(this);
-        this.commandCore         = new ScriptCommandCore(this);
-        this.localCore           = new ScriptLocalCore(this);
-        this.soundCore           = new ScriptSoundCore(this);
         this.terrainChanges      = new ScriptTerrainChanges(game);
-        this.screenCore          = null;
-        this.contentCore         = null;
 
-        this.registeredTexts = new HashMap<>();
+        this.eventCore   = new ScriptEventCore(this);
+        this.commandCore = new ScriptCommandCore(this);
+        this.localCore   = new ScriptLocalCore(this);
+        this.soundCore   = new ScriptSoundCore(this);
+        this.screenCore  = null;
+        this.contentCore = null;
+
+        this.registeredTexts     = new HashMap<>();
+        this.blockedCameraInputs = EnumSet.noneOf(ScrCameraInput.class);
 
         this.exploredFogLevel = NATIVE_EXPLORED_FOG_LEVEL;
 
@@ -354,6 +364,28 @@ public final class ScriptGame {
     }
 
     /**
+     * @param input a kind of the local player's camera input
+     * @return {@code true} if {@code core.local.setCameraInputEnabled} blocks the input, also after the script stopped, {@code false} otherwise
+     */
+    public boolean isCameraInputBlocked(@NotNull ScrCameraInput input) {
+        return this.blockedCameraInputs.contains(input);
+    }
+
+    /**
+     * Sets whether a kind of the local player's camera input is blocked; it stays as last set when the script stops.
+     *
+     * @param input   a kind of the local player's camera input
+     * @param blocked {@code true} to block the input, {@code false} to let it move the camera
+     */
+    void setCameraInputBlocked(@NotNull ScrCameraInput input, boolean blocked) {
+        if (blocked) {
+            this.blockedCameraInputs.add(input);
+        } else {
+            this.blockedCameraInputs.remove(input);
+        }
+    }
+
+    /**
      * @return {@code true} while the script may register types ({@code core.imageType.create} and the others), {@code false} otherwise
      */
     public boolean isTypeRegistration() {
@@ -422,8 +454,8 @@ public final class ScriptGame {
      * @return the trigger context of the game
      * @throws EcmaError if the game has no trigger context
      */
-    @NotNull TriggerContext requireTriggerContext() {
-        TriggerContext context = this.game.getTriggerContext();
+    @NotNull ScrTriggerContext requireTriggerContext() {
+        ScrTriggerContext context = this.game.getTriggerContext();
 
         if (context == null) {
             throw ScriptRuntime.typeError("The game has no trigger state.");
@@ -474,7 +506,7 @@ public final class ScriptGame {
      * @return the slot id of the local player, or {@code -1} in a replay, for an observer and in a game without trigger state
      */
     int findLocalPlayer() {
-        TriggerContext context = this.game.getTriggerContext();
+        ScrTriggerContext context = this.game.getTriggerContext();
 
         if (this.game.isReplayPlayback() || context == null) {
             return ScriptCoreUtils.NO_ID;
@@ -695,7 +727,7 @@ public final class ScriptGame {
      * of the trigger clock, which advances one second every sixteen frames, not frames.
      * <p>
      * {@code isPaused()} (the game is paused, by Pause Game or by the Pause command of the game menu); {@code pause()} and {@code resume()} run
-     * Pause Game and Unpause Game without a trigger record at the frame's trigger step ({@link TriggerContext#requestPauseGame()}). They do
+     * Pause Game and Unpause Game without a trigger record at the frame's trigger step ({@link ScrTriggerContext#requestPauseGame()}). They do
      * nothing in a multiplayer session, nor a pause while Pause Game already paused the game, nor a resume while it did not. A game that Pause
      * Game paused runs no frame, but its trigger step, and with it the script's frame entry, keeps running until Unpause Game.
      */

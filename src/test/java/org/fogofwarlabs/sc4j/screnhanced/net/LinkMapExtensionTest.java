@@ -1,11 +1,13 @@
 package org.fogofwarlabs.sc4j.screnhanced.net;
 
+import org.fogofwarlabs.sc4j.beaconlink.api.LinkFailure;
+import org.fogofwarlabs.sc4j.beaconlink.api.ParticipantIdentity;
 import org.fogofwarlabs.sc4j.beaconlink.client.BeaconLinkClient;
 import org.fogofwarlabs.sc4j.beaconlink.peer.PeerSocket;
 import org.fogofwarlabs.sc4j.beaconlink.test.client.ClientScenario;
-import org.fogofwarlabs.sc4j.engine.mod.identity.ModIdentity;
-import org.fogofwarlabs.sc4j.engine.net.DatagramLink;
-import org.fogofwarlabs.sc4j.engine.net.lobby.MapFolders;
+import org.fogofwarlabs.sc4j.engine.map.storage.MapFolders;
+import org.fogofwarlabs.sc4j.net.DatagramLink;
+import org.fogofwarlabs.sc4j.net.udp.UdpDatagramEndpoint;
 import org.fogofwarlabs.sc4j.scr.data.format.chk.ChkFile;
 import org.fogofwarlabs.sc4j.scr.game.frame.GameSpeed;
 import org.fogofwarlabs.sc4j.scr.net.beaconlink.BeaconLinkProvider;
@@ -106,7 +108,7 @@ final class LinkMapExtensionTest {
         }
 
         @Override
-        public @Nullable String getFailureText() {
+        public @Nullable LinkFailure getFailure() {
             return null;
         }
 
@@ -125,6 +127,11 @@ final class LinkMapExtensionTest {
         @Override
         public @NotNull GameProxySocket openGameSocket(int port) {
             return GameProxySocket.open(new DatagramLink<>() {
+                @Override
+                public int getMaximumDatagramLength() {
+                    return UdpDatagramEndpoint.DEFAULT_MAXIMUM_DATAGRAM_LENGTH;
+                }
+
                 @Override
                 public void send(@NotNull ByteBuffer datagram, @NotNull InetSocketAddress target) {
                 }
@@ -160,12 +167,14 @@ final class LinkMapExtensionTest {
     static final class Driver {
         private final @NotNull ClientScenario link;
         private final @NotNull List<@NotNull LanClient> clients;
+
         private final long realStart;
         private final long protocolStart;
 
         Driver(@NotNull ClientScenario link, @NotNull List<@NotNull LanClient> clients) {
-            this.link          = link;
-            this.clients       = clients;
+            this.link    = link;
+            this.clients = clients;
+
             this.realStart     = System.nanoTime();
             this.protocolStart = link.getClock().getEpochMillis();
         }
@@ -238,7 +247,7 @@ final class LinkMapExtensionTest {
     /**
      * Opens a Beacon.Link session on 127.0.0.1, waits until it registers at the node and opens a LAN client of a map folder on it.
      */
-    private static @NotNull LanClient openClient(@NotNull ClientScenario link, @NotNull PeerSocket node, @NotNull ModIdentity identity,
+    private static @NotNull LanClient openClient(@NotNull ClientScenario link, @NotNull PeerSocket node, @NotNull ParticipantIdentity identity,
                                                  @NotNull String name, @NotNull Path maps) throws IOException {
         BeaconLinkClient session = link.openClient(identity, List.of(ClientScenario.listed(node)));
 
@@ -279,7 +288,7 @@ final class LinkMapExtensionTest {
         List<LanClient> clients = new ArrayList<>();
 
         try (ClientScenario link = new ClientScenario()) {
-            ModIdentity identity = ClientScenario.createIdentity("1.0.0");
+            ParticipantIdentity identity = ParticipantIdentity.of(ClientScenario.createIdentity("1.0.0"));
             PeerSocket node = link.openNode(ClientScenario.createNodeConfiguration());
             Driver driver = new Driver(link, clients);
 
@@ -320,7 +329,7 @@ final class LinkMapExtensionTest {
 
                 Assertions.assertNotNull(joinerSession);
 
-                int joinerPlayer = joinerSession.getLocalIdentifier();
+                int joinerPlayer = joinerSession.getLocalId();
                 int packetsBefore = joiner.getPacketsIn();
                 List<Integer> percents = new ArrayList<>();
                 List<Long> sentChats = new ArrayList<>();

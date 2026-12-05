@@ -17,7 +17,7 @@ import org.fogofwarlabs.sc4j.scr.game.test.GameResourcesExtension;
 import org.fogofwarlabs.sc4j.scr.game.test.InstallationTestResources;
 import org.fogofwarlabs.sc4j.scr.game.test.LockstepMapGameScenario;
 import org.fogofwarlabs.sc4j.scr.game.test.RunningGameScenario;
-import org.fogofwarlabs.sc4j.scr.game.trigger.TriggerContext;
+import org.fogofwarlabs.sc4j.scr.game.trigger.ScrTriggerContext;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.region.LocalView;
 import org.fogofwarlabs.sc4j.scr.game.unit.Unit;
 import org.fogofwarlabs.sc4j.scr.game.unit.UnitPool;
@@ -165,17 +165,17 @@ final class ScriptSimulationPluginTest {
         ReplayRuntime playback = RunningGameScenario.createRuntime(ReplayFile.parse(replay), resources.getGameData());
         Game game = playback.getGame();
 
-        playback.start(0, 0);
+        playback.start(0);
 
         while (game.getCurrentFrame() < frames) {
-            Assertions.assertTrue(playback.step(0, game.getCurrentFrame() * playback.getFrameDuration()));
+            Assertions.assertTrue(playback.step(0));
         }
 
         return game;
     }
 
     private static @NotNull String readSwitches(@NotNull Game game) {
-        TriggerContext context = game.getTriggerContext();
+        ScrTriggerContext context = game.getTriggerContext();
         StringBuilder switches = new StringBuilder();
 
         Assertions.assertNotNull(context);
@@ -262,13 +262,13 @@ final class ScriptSimulationPluginTest {
         ReplayRuntime playback = RunningGameScenario.createRuntime(ReplayFile.parse(scenario.writeReplay()), resources.getGameData());
         Game game = playback.getGame();
 
-        playback.start(0, 0);
+        playback.start(0);
 
         while (game.getCurrentFrame() < PAUSE_RESUMED_FRAME) {
-            Assertions.assertTrue(playback.step(0, game.getCurrentFrame() * playback.getFrameDuration()));
+            Assertions.assertTrue(playback.step(0));
         }
 
-        TriggerContext triggers = game.getTriggerContext();
+        ScrTriggerContext triggers = game.getTriggerContext();
 
         Assertions.assertNotNull(triggers);
         Assertions.assertTrue(triggers.isSwitchSet(PAUSED_SWITCH), "the replay pauses and runs the paused frames");
@@ -321,13 +321,13 @@ final class ScriptSimulationPluginTest {
         Assertions.assertEquals(List.of("terrain true true false"), scenario.getPrints(), "the changed tiles move the Marine at the frame start");
 
         Game replayed = playReplay(resources, scenario.writeReplay(), live.getCurrentFrame());
-        TriggerContext triggers = replayed.getTriggerContext();
+        ScrTriggerContext triggers = replayed.getTriggerContext();
 
         Assertions.assertNotNull(triggers);
         Assertions.assertTrue(triggers.isSwitchSet(TERRAIN_SWITCH), "the replay moves the Marine at the same frame");
 
         for (int tileIndex = 0; tileIndex < live.getMap().getTileCount(); tileIndex++) {
-            Assertions.assertEquals(live.getMap().getTerrainTileIdentifier(tileIndex), replayed.getMap().getTerrainTileIdentifier(tileIndex));
+            Assertions.assertEquals(live.getMap().getTerrainTileId(tileIndex), replayed.getMap().getTerrainTileId(tileIndex));
         }
     }
 
@@ -812,10 +812,10 @@ final class ScriptSimulationPluginTest {
         ReplayRuntime playback = RunningGameScenario.createRuntime(ReplayFile.parse(scenario.writeReplay()), resources.getGameData());
         Game game = playback.getGame();
 
-        playback.start(0, 0);
+        playback.start(0);
 
         while (game.getCurrentFrame() < frames) {
-            Assertions.assertTrue(playback.step(0, game.getCurrentFrame() * playback.getFrameDuration()));
+            Assertions.assertTrue(playback.step(0));
         }
 
         Assertions.assertEquals(readSwitches(scenario.getGame()), readSwitches(game), "the replay calls the handler with the recorded commands");
@@ -928,12 +928,13 @@ final class ScriptSimulationPluginTest {
             }
         }
 
-        Assertions.assertEquals(game.computeStateHash(), otherPeer.computeStateHash(), "two peers of one identity have one state");
+        Assertions.assertEquals(game.getEngineGame().computeStateHash(), otherPeer.getEngineGame().computeStateHash(),
+                                "two peers of one identity have one state");
 
         LocalView view = game.getInterfaceLink().getLocalView();
 
         view.setView(0, 0, 0, 0);
-        view.setScreenGeometry(640, 480, 2000, 1000);
+        view.setScreenGeometry(640, 480, LocalView.calculatePlayViewRows(480), 2000, 1000);
         findInputPlugin(game).onFramePlayed(game.getCurrentFrame());
 
         Assertions.assertEquals(64, view.getScreenX(), "a replay calls onLocalFrame without a local player or a local selection");
@@ -1012,7 +1013,7 @@ final class ScriptSimulationPluginTest {
 
         for (ScriptMapGameScenario scenario : scenarios.subList(1, scenarios.size())) {
             Assertions.assertEquals(expected.getPrints(), scenario.getPrints());
-            Assertions.assertEquals(expected.getGame().computeStateHash(), scenario.getGame().computeStateHash());
+            Assertions.assertEquals(expected.getGame().getEngineGame().computeStateHash(), scenario.getGame().getEngineGame().computeStateHash());
         }
     }
 

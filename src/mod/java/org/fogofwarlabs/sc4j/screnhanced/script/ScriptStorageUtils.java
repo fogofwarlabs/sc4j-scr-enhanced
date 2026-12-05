@@ -95,12 +95,14 @@ public final class ScriptStorageUtils {
      */
     private static final class Footer {
         private final int flags;
+
         private final int paddingSize;
         private final int directorySize;
         private final long trailerSize;
 
         private Footer(int flags, int paddingSize, int directorySize, long trailerSize) {
-            this.flags         = flags;
+            this.flags = flags;
+
             this.paddingSize   = paddingSize;
             this.directorySize = directorySize;
             this.trailerSize   = trailerSize;
@@ -119,7 +121,9 @@ public final class ScriptStorageUtils {
      */
     private static final class StoredFile {
         private final byte @NotNull [] nameBytes;
+
         private final byte @Nullable [] data;
+
         private final int originalSize;
         private final byte @NotNull [] digest;
 
@@ -130,8 +134,10 @@ public final class ScriptStorageUtils {
                 throw Exceptions.newIOException("The file name {0} exceeds {1} UTF-8 bytes.", name, MAXIMUM_NAME_SIZE);
             }
 
-            this.nameBytes    = encodedName;
-            this.data         = data;
+            this.nameBytes = encodedName;
+
+            this.data = data;
+
             this.originalSize = originalSize;
             this.digest       = digest;
         }
@@ -254,8 +260,7 @@ public final class ScriptStorageUtils {
      * @return the new map file
      * @throws IOException if the old trailer is not valid, the map holds no MPQ archive the map reader opens, or a size limit is exceeded
      */
-    public static byte @NotNull [] writePackage(byte @NotNull [] mapFile, @NotNull String description,
-                                                @NotNull ScriptPackage scriptPackage) throws IOException {
+    public static byte @NotNull [] writePackage(byte @NotNull [] mapFile, @NotNull String description, @NotNull ScriptPackage scriptPackage) throws IOException {
         return writePackage(mapFile, description, scriptPackage, false);
     }
 
@@ -438,8 +443,7 @@ public final class ScriptStorageUtils {
      * @return the read trailer
      * @throws IOException if the directory, a manifest or script, or the package is not valid
      */
-    private static @NotNull ScriptTrailer readContents(byte @NotNull [] data, @NotNull Footer footer, int dataStart,
-                                                       @NotNull String description) throws IOException {
+    private static @NotNull ScriptTrailer readContents(byte @NotNull [] data, @NotNull Footer footer, int dataStart, @NotNull String description) throws IOException {
         long dataSize = footer.getDataSize();
         ByteBuffer directory = ByteBuffer.wrap(data, (int) (dataStart + dataSize), footer.directorySize).slice();
         boolean referencedResources = (footer.flags & REFERENCED_RESOURCES_FLAG) != 0;

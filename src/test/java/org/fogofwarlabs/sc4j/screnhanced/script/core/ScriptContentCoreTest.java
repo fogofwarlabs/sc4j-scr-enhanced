@@ -265,11 +265,11 @@ final class ScriptContentCoreTest {
             for (int frame = 0; frame < RUN_FRAMES; frame++) {
                 scenario.stepFrame();
 
-                long before = scenario.getGame().computeStateHash();
+                long before = scenario.getGame().getEngineGame().computeStateHash();
 
                 scenario.runLocalFrame();
 
-                Assertions.assertEquals(before, scenario.getGame().computeStateHash(), "local code leaves the game state");
+                Assertions.assertEquals(before, scenario.getGame().getEngineGame().computeStateHash(), "local code leaves the game state");
 
                 hashes.add(before);
             }

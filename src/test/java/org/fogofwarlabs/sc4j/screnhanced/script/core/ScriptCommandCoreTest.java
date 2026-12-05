@@ -1,6 +1,5 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
-import org.fogofwarlabs.sc4j.scr.core.LcgRandom;
 import org.fogofwarlabs.sc4j.scr.data.format.replay.ReplayModCommand;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrModCommandSubmitter;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
@@ -74,14 +73,18 @@ final class ScriptCommandCoreTest {
      */
     private static final class Peer {
         private final int slot;
+
         private final @NotNull Game game;
         private final @NotNull ScriptGameScenario scenario;
+
         private final @NotNull RecordingSubmitter submitter;
 
         private Peer(int slot, @NotNull String mainSource) throws IOException {
-            this.slot      = slot;
-            this.game      = createGame();
-            this.scenario  = new ScriptGameScenario(this.game, mainSource);
+            this.slot = slot;
+
+            this.game     = createGame();
+            this.scenario = new ScriptGameScenario(this.game, mainSource);
+
             this.submitter = new RecordingSubmitter();
 
             this.scenario.getRuntime().start();
@@ -117,7 +120,7 @@ final class ScriptCommandCoreTest {
     }
 
     private static @NotNull Game createGame() {
-        return Game.create(null, new GameMap(MAP_TILE_SIZE, MAP_TILE_SIZE, 0, new int[MAP_TILE_SIZE * MAP_TILE_SIZE]), new LcgRandom(0));
+        return Game.create(null, new GameMap(MAP_TILE_SIZE, MAP_TILE_SIZE, 0, new int[MAP_TILE_SIZE * MAP_TILE_SIZE]), 0);
     }
 
     /**

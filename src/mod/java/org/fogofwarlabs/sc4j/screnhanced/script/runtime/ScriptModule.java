@@ -28,6 +28,7 @@ final class ScriptModule {
 
     private final @NotNull Map<String, Function> definedHooks;
     private @Nullable Scriptable record;
+
     private boolean loaded;
 
     /**
@@ -44,7 +45,8 @@ final class ScriptModule {
 
         this.definedHooks = new LinkedHashMap<>();
         this.record       = null;
-        this.loaded       = false;
+
+        this.loaded = false;
     }
 
     /**

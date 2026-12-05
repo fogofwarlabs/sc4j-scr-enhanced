@@ -1,8 +1,8 @@
 package org.fogofwarlabs.sc4j.screnhanced;
 
+import org.fogofwarlabs.sc4j.base.identity.SessionIdentityMismatch;
 import org.fogofwarlabs.sc4j.engine.mod.identity.ModContentDigestUtils;
 import org.fogofwarlabs.sc4j.engine.mod.identity.ModIdentity;
-import org.fogofwarlabs.sc4j.engine.mod.identity.ModIdentityMismatch;
 import org.fogofwarlabs.sc4j.manifest.ManifestException;
 import org.fogofwarlabs.sc4j.manifest.ModManifest;
 import org.fogofwarlabs.sc4j.manifest.ModManifestReader;
@@ -171,8 +171,8 @@ final class ScrEnhancedJarTest {
     void the_enhanced_manifest_has_its_own_id_and_the_sc_r_mod_entry_and_settings() throws ManifestException {
         ModManifest enhanced = ModManifestReader.read(ScrEnhancedTestResources.getModJar()).getManifest();
         ModManifest scr = ModManifestReader.read(ScrEnhancedTestResources.getScrModJar()).getManifest();
-        SettingDefinition enhancedFolder = enhanced.getSettings().findDefinition(ScrMod.GAME_FOLDER_SETTING);
-        SettingDefinition scrFolder = scr.getSettings().findDefinition(ScrMod.GAME_FOLDER_SETTING);
+        SettingDefinition<?> enhancedFolder = enhanced.getSettings().findDefinition(ScrMod.GAME_FOLDER_SETTING);
+        SettingDefinition<?> scrFolder = scr.getSettings().findDefinition(ScrMod.GAME_FOLDER_SETTING);
 
         Assertions.assertEquals(MOD_ID, enhanced.getId());
         Assertions.assertNotEquals(scr.getId(), enhanced.getId());
@@ -191,7 +191,7 @@ final class ScrEnhancedJarTest {
         ModIdentity enhanced = createIdentity(ScrEnhancedTestResources.getModJar());
         ModIdentity scr = createIdentity(ScrEnhancedTestResources.getScrModJar());
 
-        Assertions.assertEquals(ModIdentityMismatch.MOD_ID, scr.findMismatch(enhanced));
+        Assertions.assertEquals(SessionIdentityMismatch.MOD_ID, scr.findMismatch(enhanced));
         Assertions.assertNotEquals(scr, enhanced);
     }
 }

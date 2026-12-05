@@ -273,7 +273,7 @@ What it does not have:
 |---|---|---|
 | Where | the module top level, `onStart`, `onFrame`, timers, event hooks, decision hooks, channel handlers, `onPressed` of a script button | `onLocalFrame`, `onRender`, the `onLocal*` input hooks, `onLocalPressed` of a script button |
 | Runs | on every player's game and in every replay, the same way | on this player's machine only |
-| May | change the game, add timers, create channels and buttons, draw random numbers, load modules | read the game, use `local`, draw, move the local screen, send over channels |
+| May | change the game, add timers, create channels and buttons, draw random numbers, load modules | read the game, use `local`, draw, move the local screen, lock the local camera input, send over channels |
 | May not | use `local` (throws a `TypeError`) | change the game, add or cancel timers, create channels, draw random numbers, load modules (each throws a `TypeError`) |
 
 A member marked "Shared code only." or "Local code only." in the declarations throws a `TypeError` on the other side; "Only in onRender." throws outside `onRender`.
@@ -386,7 +386,7 @@ The upper API is a set of globals over objects: units, players, types. The lower
 | Global | What it holds | Example |
 |---|---|---|
 | `game` | the game: frame, timers, players, units, map, switches, countdown, leaderboard, settings, vision, combat | `game.units.find({type: UnitType.TerranMarine, owner: player})` |
-| `local` | what only this machine knows: local player, screen, mouse, local selection, command card state. Local code only | `local.getPlayer()` |
+| `local` | what only this machine knows: local player, screen, mouse, camera lock, local selection, command card state. Local code only | `local.getPlayer()` |
 | `display` | presentation: console, stat_txt strings, message lines, sounds, image graphics, command card | `display.messages.clear()` |
 | `sync` | channels between the games | `sync.createChannel(handler)` |
 | `random` | the script random numbers. Shared code only | `random.nextInt(4)` |
@@ -565,7 +565,10 @@ defineHooks({
 - `getRectangle()` of a console control and `getChildRectangle(id)` of one of its controls (a command card button, the minimap area) give what the client last drew, or `null` while hidden. `display.console.getMinimapRectangle()` gives the minimap area.
 - `ConsoleChild` names the controls of the console dialogs for `setChildVisible`, `setChildPosition`, `restoreChild` and `getChildRectangle`: `ConsoleChild.MinimapArea`, `MinimapTerrain`, `CommandCardButton1` to `CommandCardButton9`, `SelectionWireframe`, `ResourcesCountdown`, `MenuButton` and more. The declarations list them all.
 - `setAnchor(ConsoleAnchor.Right)` makes the positions of a control stand at the interface's right edge: a layout made for 640 units stays at the same distance from the right edge at any width. `Left` and `Center` (the default) work the same way.
-- `display.console.setMinimapOnly(true)` shows only the minimap: the console art is not drawn and the map shows through it, and every other dialog is hidden unless the script shows it with `getControl(control).setVisible(true)`. The chat text box stays.
+- `ConsoleControl.GameTimer`, `ConsoleControl.Apm` and `ConsoleControl.Messages` are the game timer, the APM and the message lines. `getControl(control).setVisible(false)` hides one even while the player's option shows it; `setVisible(true)` shows it again as the player's option does. The player's settings do not change. A hidden APM gives no low APM alert. These three are only shown or hidden: their other functions throw a `RangeError`.
+- `display.console.setMinimapOnly(true)` shows only the minimap: the console art is not drawn and the map shows through it, and every other dialog, the game timer and the APM are hidden unless the script shows them with `getControl(control).setVisible(true)`. The chat text box and the message lines stay.
+- `display.console.setVisible(false)` hides the whole console, the message lines and the chat box included.
+- While the console is hidden (`display.console.setVisible(false)`) or shows only the minimap, the map view takes the whole screen height: selection boxes, the pointer, scrolling, camera jumps and Center View reach the bottom edge. A hidden console takes no clicks.
 - `display.console.setMinimapSize(size)` draws the minimap area `size` units wide and high instead of 128; clicks follow it. The minimap dialog grows with it to `10 + size` by `37 + size` units, the area still at 6, 33 from its top left. At its installed place the dialog keeps its bottom left, so the area stays on the screen; a dialog placed with `setPosition` keeps its top left.
 
 ```js
@@ -578,6 +581,13 @@ minimap.setPosition(640 - (10 + SIZE), 480 - (37 + SIZE));
 ```
 
 The minimap stands in the bottom right corner at any interface width.
+
+```js
+display.console.getControl(ConsoleControl.GameTimer).setVisible(false);
+display.console.getControl(ConsoleControl.Apm).setVisible(false);
+```
+
+The game timer and the APM are hidden; the messages and the chat stay.
 
 ### 5.6 Data files
 
@@ -733,6 +743,29 @@ function onFrame() {
 - Shared code sets it for every player, local code only on this machine, like `setFogBrightness`. It changes only the world view: the minimap, the tiles and the game stay the same.
 - `unitType.setSightless(true)` makes units of the type reveal nothing, as the Nuclear Missile, in shared code. Its owner then does not see such a unit outside light or other sight either.
 - A sight range of 0 still reveals the tiles around a unit; use `setSightless` for no sight at all.
+
+### 5.11 Camera lock
+
+A map with a fixed camera can lock the player's camera input and place the screen itself:
+
+```js
+const view = Position.of(1024, 768);
+
+function onLocalFrame() {
+    for (let id = 0; id < CameraInput.getCount(); id++) {
+        local.setCameraInputEnabled(CameraInput.get(id), false);
+    }
+
+    local.setScreenPosition(view);
+}
+```
+
+- `local.setCameraInputEnabled(input, enabled)` lets a kind of camera input move the camera or locks it: `CameraInput.EdgeScroll` (with the drag panning of `/pan`), `KeyScroll`, `Minimap`, `Hotkeys` (stored screen positions, the last alert, the active unit, control groups, the portrait) and `Zoom`. `local.isCameraInputEnabled(input)` tells which.
+- It works in local code only and locks only this machine's camera; a call in every player's local code locks every player.
+- The lock stays as last set when the script stops. It holds in replays too; check `local.isReplay()` to leave the replay camera free.
+- Center View of the triggers and `local.setScreenPosition` still move the camera.
+- Orders, targets and pings on the minimap still work. Shift+F2 to F4 still store screen positions, and control groups are still selected.
+- The player's own scroll settings stay as they are.
 
 ## 6. Map protection
 

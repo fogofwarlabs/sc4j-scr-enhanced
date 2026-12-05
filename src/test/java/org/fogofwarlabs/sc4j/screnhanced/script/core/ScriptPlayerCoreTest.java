@@ -10,7 +10,7 @@ import org.fogofwarlabs.sc4j.scr.game.state.Game;
 import org.fogofwarlabs.sc4j.scr.game.test.GameResourcesExtension;
 import org.fogofwarlabs.sc4j.scr.game.test.InstallationTestResources;
 import org.fogofwarlabs.sc4j.scr.game.test.RunningGameScenario;
-import org.fogofwarlabs.sc4j.scr.game.trigger.TriggerContext;
+import org.fogofwarlabs.sc4j.scr.game.trigger.ScrTriggerContext;
 import org.fogofwarlabs.sc4j.scr.game.trigger.TriggerEvents;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.region.LocalView;
 import org.fogofwarlabs.sc4j.scr.game.unit.Unit;
@@ -186,6 +186,7 @@ final class ScriptPlayerCoreTest {
 
         view.setView(0, 0, 0, 0);
         view.setScreenGeometry(RunningGameScenario.VIEWPORT_WIDTH, RunningGameScenario.VIEWPORT_HEIGHT,
+                               LocalView.calculatePlayViewRows(RunningGameScenario.VIEWPORT_HEIGHT),
                                mapWidth - RunningGameScenario.VIEWPORT_WIDTH, mapHeight - RunningGameScenario.VIEWPORT_HEIGHT);
         scenario.stepFrame();
 
@@ -262,7 +263,7 @@ final class ScriptPlayerCoreTest {
                                         "RangeError",
                                         "1 0 0 0 0"), scenario.getInfoMessages(), scenario.getLines()::toString);
 
-        TriggerContext triggers = scenario.getGame().getTriggerContext();
+        ScrTriggerContext triggers = scenario.getGame().getTriggerContext();
 
         Assertions.assertNotNull(triggers);
         Assertions.assertEquals(6, triggers.getDeaths(0, ScrUnitIds.TERRAN_MARINE));
@@ -319,7 +320,7 @@ final class ScriptPlayerCoreTest {
                                                                                                          }
                                                                                                      }
                                                                                                      """);
-        TriggerContext triggers = scenario.getGame().getTriggerContext();
+        ScrTriggerContext triggers = scenario.getGame().getTriggerContext();
         MapStringSection strings = scenario.getGame().getInterfaceLink().getMessageLines().getMapStringSection();
 
         Assertions.assertNotNull(triggers);
@@ -349,7 +350,7 @@ final class ScriptPlayerCoreTest {
                                                                                                          human.setUnitSpeechMuted(true);
                                                                                                      }
                                                                                                      """);
-        TriggerContext triggers = scenario.getGame().getTriggerContext();
+        ScrTriggerContext triggers = scenario.getGame().getTriggerContext();
 
         Assertions.assertNotNull(triggers);
 
@@ -503,6 +504,6 @@ final class ScriptPlayerCoreTest {
             scenario.stepFrame();
         }
 
-        return scenario.getGame().computeStateHash();
+        return scenario.getGame().getEngineGame().computeStateHash();
     }
 }

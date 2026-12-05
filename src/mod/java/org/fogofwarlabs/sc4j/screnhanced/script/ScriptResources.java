@@ -46,8 +46,10 @@ public final class ScriptResources {
      */
     public static final class Entry {
         private final @NotNull String name;
+
         private final int offset;
         private final int storedSize;
+
         private final int originalSize;
         private final byte @NotNull [] digest;
 
@@ -61,9 +63,11 @@ public final class ScriptResources {
          * @param digest       the SHA-256 digest of the original bytes, not copied
          */
         Entry(@NotNull String name, int offset, int storedSize, int originalSize, byte @NotNull [] digest) {
-            this.name         = name;
-            this.offset       = offset;
-            this.storedSize   = storedSize;
+            this.name = name;
+
+            this.offset     = offset;
+            this.storedSize = storedSize;
+
             this.originalSize = originalSize;
             this.digest       = digest;
         }

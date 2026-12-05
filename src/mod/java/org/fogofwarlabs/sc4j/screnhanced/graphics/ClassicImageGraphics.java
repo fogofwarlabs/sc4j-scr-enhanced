@@ -148,10 +148,10 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
     private @Nullable EmbeddedMemory memory;
 
     /**
-     * Per image type, the generations ({@link SpriteImagePool#getGeneration()}) at the table writes, in write order; a write of the pointer
-     * already in effect is not kept.
+     * Per image type, the numbers of the kept table writes ({@link #tableWriteCount} after each), in write order; a write of the pointer already
+     * in effect is not kept.
      */
-    private final long @Nullable [] @NotNull [] tableGenerations;
+    private final int @Nullable [] @NotNull [] tableWrites;
     /**
      * Per image type, the pointers of the table writes, in write order.
      */
@@ -161,17 +161,33 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
      */
     private final int @NotNull [] tableCounts;
     /**
-     * Per image slot, the generation at the last write to the entry's GRP pointer; {@code -1} before the first.
+     * The number of kept table writes of every image type.
      */
-    private final long @NotNull [] slotGenerations;
+    private int tableWriteCount;
+
+    /**
+     * Per slot of the game's image pool, the slot's generation ({@link SpriteImagePool#getGeneration(int)}) that the last kept table write found.
+     */
+    private int @NotNull [] allocationGenerations;
+    /**
+     * Per slot of the game's image pool, the number of kept table writes before the allocation of the generation in
+     * {@link #allocationGenerations}.
+     */
+    private int @NotNull [] allocationWrites;
+
+    /**
+     * Per image slot, the slot's generation at the last write to the entry's GRP pointer; {@code -1} before the first.
+     */
+    private final int @NotNull [] slotGenerations;
     /**
      * Per image slot, the GRP pointer written last.
      */
     private final int @NotNull [] slotPointers;
+
     /**
-     * Per image slot, the generation at the last frame write; {@code -1} before the first.
+     * Per image slot, the slot's generation at the last frame write; {@code -1} before the first.
      */
-    private final long @NotNull [] frameGenerations;
+    private final int @NotNull [] frameGenerations;
     /**
      * Per image slot, the frame index written last.
      */
@@ -180,10 +196,11 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
      * Per image slot, the image's own drawn frame at the last frame write.
      */
     private final int @NotNull [] ownFrames;
+
     /**
-     * Per image slot, the generation at the last write of a known render function; {@code -1} before the first.
+     * Per image slot, the slot's generation at the last write of a known render function; {@code -1} before the first.
      */
-    private final long @NotNull [] drawGenerations;
+    private final int @NotNull [] drawGenerations;
     /**
      * Per image slot, the draw function of the render function written last.
      */
@@ -218,15 +235,22 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
 
         this.memory = null;
 
-        this.tableGenerations = new long[GRP_TABLE_ENTRIES][];
-        this.tablePointers    = new int[GRP_TABLE_ENTRIES][];
-        this.tableCounts      = new int[GRP_TABLE_ENTRIES];
-        this.slotGenerations  = new long[IMAGE_ENTRIES];
-        this.slotPointers     = new int[IMAGE_ENTRIES];
-        this.frameGenerations = new long[IMAGE_ENTRIES];
+        this.tableWrites     = new int[GRP_TABLE_ENTRIES][];
+        this.tablePointers   = new int[GRP_TABLE_ENTRIES][];
+        this.tableCounts     = new int[GRP_TABLE_ENTRIES];
+        this.tableWriteCount = 0;
+
+        this.allocationGenerations = new int[IMAGE_ENTRIES];
+        this.allocationWrites      = new int[IMAGE_ENTRIES];
+
+        this.slotGenerations = new int[IMAGE_ENTRIES];
+        this.slotPointers    = new int[IMAGE_ENTRIES];
+
+        this.frameGenerations = new int[IMAGE_ENTRIES];
         this.frames           = new int[IMAGE_ENTRIES];
         this.ownFrames        = new int[IMAGE_ENTRIES];
-        this.drawGenerations  = new long[IMAGE_ENTRIES];
+
+        this.drawGenerations  = new int[IMAGE_ENTRIES];
         this.drawFunctions    = new int[IMAGE_ENTRIES];
         this.ownDrawFunctions = new int[IMAGE_ENTRIES];
 
@@ -346,7 +370,7 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
 
         int slot = image.getIndex();
 
-        if (slot < 0 || slot >= IMAGE_ENTRIES || this.frameGenerations[slot] < image.getPool().getGeneration(slot) ||
+        if (!this.isTracked(image) || slot >= IMAGE_ENTRIES || this.frameGenerations[slot] != image.getPool().getGeneration(slot) ||
             this.ownFrames[slot] != image.getDrawnFrameIndex()) {
             return -1;
         }
@@ -383,7 +407,7 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
 
         int slot = image.getIndex();
 
-        if (slot < 0 || slot >= IMAGE_ENTRIES || this.drawGenerations[slot] < image.getPool().getGeneration(slot) ||
+        if (!this.isTracked(image) || slot >= IMAGE_ENTRIES || this.drawGenerations[slot] != image.getPool().getGeneration(slot) ||
             this.ownDrawFunctions[slot] != image.getModifier()) {
             return -1;
         }
@@ -427,9 +451,10 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
      */
     private int findPointer(@NotNull SpriteImage image) {
         int slot = image.getIndex();
-        long generation = image.getPool().getGeneration(slot);
+        int generation = image.getPool().getGeneration(slot);
+        boolean tracked = this.isTracked(image);
 
-        if (slot >= 0 && slot < IMAGE_ENTRIES && this.slotGenerations[slot] >= generation) {
+        if (tracked && slot < IMAGE_ENTRIES && this.slotGenerations[slot] == generation) {
             return this.slotPointers[slot];
         }
 
@@ -439,15 +464,17 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
             return 0;
         }
 
-        long[] generations = this.tableGenerations[type];
+        int[] writes = this.tableWrites[type];
         int[] pointers = this.tablePointers[type];
 
-        if (generations == null || pointers == null) {
+        if (writes == null || pointers == null) {
             return 0;
         }
 
+        int writesBefore = this.findWritesBefore(slot, generation, tracked);
+
         for (int index = this.tableCounts[type] - 1; index >= 0; index--) {
-            if (generations[index] < generation) {
+            if (writes[index] <= writesBefore) {
                 return pointers[index];
             }
         }
@@ -455,34 +482,100 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
         return 0;
     }
 
-    private long getGeneration() {
+    /**
+     * Finds the number of kept table writes before an image was allocated: those before the table write that first found the image's generation
+     * in its slot, else every kept write, as the image was allocated after the last one. An image outside the game's image pool holds no image
+     * array entry and draws the installed graphics.
+     *
+     * @param slot       the image's slot
+     * @param generation the slot's generation
+     * @param tracked    whether the image is of the game's image pool
+     * @return the number of kept table writes before the image was allocated
+     */
+    private int findWritesBefore(int slot, int generation, boolean tracked) {
+        if (!tracked) {
+            return 0;
+        }
+
+        return slot < this.allocationGenerations.length && this.allocationGenerations[slot] == generation ? this.allocationWrites[slot]
+                                                                                                          : this.tableWriteCount;
+    }
+
+    /**
+     * Checks whether an image is of the game's image pool, whose slots are the entries of the image array.
+     *
+     * @param image an image
+     * @return {@code true} if the image is of the game's image pool, {@code false} otherwise
+     */
+    private boolean isTracked(@NotNull SpriteImage image) {
+        return image.getIndex() >= 0 && image.getPool() == this.images.get();
+    }
+
+    /**
+     * Returns the generation of a slot of the game's image pool.
+     *
+     * @param slot the slot
+     * @return the slot's generation, {@code 0} before the game has an image pool or for a slot outside it
+     */
+    private int getGeneration(int slot) {
         SpriteImagePool pool = this.images.get();
 
-        return pool == null ? 0 : pool.getGeneration();
+        return pool == null || slot >= pool.getCapacity() ? 0 : pool.getGeneration(slot);
+    }
+
+    /**
+     * Records, before a kept table write, the slots of the game's image pool allocated since the previous one: each takes the number of kept
+     * table writes so far as the writes before its allocation.
+     */
+    private void recordAllocations() {
+        SpriteImagePool pool = this.images.get();
+
+        if (pool == null) {
+            return;
+        }
+
+        int capacity = pool.getCapacity();
+
+        if (capacity > this.allocationGenerations.length) {
+            this.allocationGenerations = Arrays.copyOf(this.allocationGenerations, capacity);
+            this.allocationWrites      = Arrays.copyOf(this.allocationWrites, capacity);
+        }
+
+        for (int slot = 0; slot < capacity; slot++) {
+            int generation = pool.getGeneration(slot);
+
+            if (generation != this.allocationGenerations[slot]) {
+                this.allocationGenerations[slot] = generation;
+                this.allocationWrites[slot]      = this.tableWriteCount;
+            }
+        }
     }
 
     private void onTableWrite(int address, int value) {
         int type = (address - GRP_TABLE) / Integer.BYTES;
         int count = this.tableCounts[type];
-        long[] generations = this.tableGenerations[type];
+        int[] writes = this.tableWrites[type];
         int[] pointers = this.tablePointers[type];
 
-        if (generations == null || pointers == null) {
-            generations = new long[INITIAL_HISTORY];
-            pointers    = new int[INITIAL_HISTORY];
+        if (writes == null || pointers == null) {
+            writes   = new int[INITIAL_HISTORY];
+            pointers = new int[INITIAL_HISTORY];
         } else if (pointers[count - 1] == value) {
             return;
         } else if (count == pointers.length) {
-            generations = Arrays.copyOf(generations, count * HISTORY_GROWTH);
-            pointers    = Arrays.copyOf(pointers, count * HISTORY_GROWTH);
+            writes   = Arrays.copyOf(writes, count * HISTORY_GROWTH);
+            pointers = Arrays.copyOf(pointers, count * HISTORY_GROWTH);
         }
 
-        generations[count] = this.getGeneration();
-        pointers[count]    = value;
+        this.recordAllocations();
+        this.tableWriteCount++;
 
-        this.tableGenerations[type] = generations;
-        this.tablePointers[type]    = pointers;
-        this.tableCounts[type]      = count + 1;
+        writes[count]   = this.tableWriteCount;
+        pointers[count] = value;
+
+        this.tableWrites[type]   = writes;
+        this.tablePointers[type] = pointers;
+        this.tableCounts[type]   = count + 1;
     }
 
     private void onImageWrite(int address, int value) {
@@ -491,14 +584,14 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
 
         switch (offset % IMAGE_ENTRY_SIZE) {
             case IMAGE_GRP_OFFSET -> {
-                this.slotGenerations[slot] = this.getGeneration();
+                this.slotGenerations[slot] = this.getGeneration(slot);
                 this.slotPointers[slot]    = value;
             }
             case IMAGE_FRAME_OFFSET -> {
                 SpriteImage image = this.findImage(slot);
 
                 if (image != null) {
-                    this.frameGenerations[slot] = this.getGeneration();
+                    this.frameGenerations[slot] = this.getGeneration(slot);
                     this.frames[slot]           = value >>> FRAME_INDEX_SHIFT;
                     this.ownFrames[slot]        = image.getDrawnFrameIndex();
                 }
@@ -508,7 +601,7 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
                 int drawFunction = findDrawFunction(value);
 
                 if (image != null && drawFunction >= 0) {
-                    this.drawGenerations[slot]  = this.getGeneration();
+                    this.drawGenerations[slot]  = this.getGeneration(slot);
                     this.drawFunctions[slot]    = drawFunction;
                     this.ownDrawFunctions[slot] = image.getModifier();
                 }

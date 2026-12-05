@@ -1,6 +1,5 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
-import org.fogofwarlabs.sc4j.scr.core.LcgRandom;
 import org.fogofwarlabs.sc4j.scr.game.extension.simulation.PlayerLeftEvent;
 import org.fogofwarlabs.sc4j.scr.game.extension.simulation.PlayerResultEvent;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
@@ -26,7 +25,7 @@ final class ScriptEventCoreTest {
      * Creates a game without game data and with an empty unit pool.
      */
     private static @NotNull Game createGame() {
-        Game game = Game.create(null, new GameMap(MAP_TILE_SIZE, MAP_TILE_SIZE, 0, new int[MAP_TILE_SIZE * MAP_TILE_SIZE]), new LcgRandom(0));
+        Game game = Game.create(null, new GameMap(MAP_TILE_SIZE, MAP_TILE_SIZE, 0, new int[MAP_TILE_SIZE * MAP_TILE_SIZE]), 0);
 
         game.getUnitSystem().initializeUnitPool(UNIT_CAPACITY);
 

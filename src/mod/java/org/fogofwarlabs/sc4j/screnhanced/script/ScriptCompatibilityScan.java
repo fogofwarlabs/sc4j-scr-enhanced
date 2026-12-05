@@ -54,11 +54,13 @@ public final class ScriptCompatibilityScan {
     public static final class Reason {
         private final @NotNull String file;
         private final int line;
+
         private final @NotNull String text;
 
         private Reason(@NotNull String file, int line, @NotNull String text) {
             this.file = file;
             this.line = line;
+
             this.text = text;
         }
 
@@ -224,6 +226,7 @@ public final class ScriptCompatibilityScan {
     private final @NotNull Map<Variable, List<AstNode>> variableWrites;
     private final @NotNull Map<String, List<AstNode>> propertyWrites;
     private final @NotNull Map<FunctionNode, List<String>> hookParameterTypes;
+
     private final @NotNull Map<Variable, ValueType> variableTypes;
     private final @NotNull Map<String, ValueType> propertyTypes;
     private final @NotNull Set<Object> inferring;
@@ -243,9 +246,10 @@ public final class ScriptCompatibilityScan {
         this.variableWrites     = new HashMap<>();
         this.propertyWrites     = new HashMap<>();
         this.hookParameterTypes = new HashMap<>();
-        this.variableTypes      = new HashMap<>();
-        this.propertyTypes      = new HashMap<>();
-        this.inferring          = new HashSet<>();
+
+        this.variableTypes = new HashMap<>();
+        this.propertyTypes = new HashMap<>();
+        this.inferring     = new HashSet<>();
 
         this.uses     = new LinkedHashMap<>();
         this.warnings = new LinkedHashMap<>();

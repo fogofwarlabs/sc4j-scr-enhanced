@@ -95,11 +95,13 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin {
     private static final class ReplacedPicture {
         private final byte @Nullable [] base;
         private final byte @NotNull [] pixels;
+
         private final byte @NotNull [] picture;
 
         private ReplacedPicture(byte @Nullable [] base, byte @NotNull [] pixels, byte @NotNull [] picture) {
-            this.base    = base;
-            this.pixels  = pixels;
+            this.base   = base;
+            this.pixels = pixels;
+
             this.picture = picture;
         }
     }
@@ -122,6 +124,7 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin {
      * The written megatile entries: their references, installed references with the written WORDs.
      */
     private final @NotNull Map<Integer, int[]> megatiles;
+
     /**
      * The composed pictures of the changed megatiles, as of the last composition.
      */
@@ -157,8 +160,9 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin {
 
         this.minitiles = new HashMap<>();
         this.megatiles = new HashMap<>();
-        this.pictures  = new HashMap<>();
-        this.changed   = false;
+
+        this.pictures = new HashMap<>();
+        this.changed  = false;
 
         this.replacements     = null;
         this.replacedPictures = new HashMap<>();

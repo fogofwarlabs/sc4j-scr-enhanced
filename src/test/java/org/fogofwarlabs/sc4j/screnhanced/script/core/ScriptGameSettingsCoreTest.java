@@ -4,7 +4,7 @@ import org.fogofwarlabs.sc4j.scr.core.test.RequiresInstallation;
 import org.fogofwarlabs.sc4j.scr.game.state.GameCheats;
 import org.fogofwarlabs.sc4j.scr.game.test.GameResourcesExtension;
 import org.fogofwarlabs.sc4j.scr.game.test.InstallationTestResources;
-import org.fogofwarlabs.sc4j.scr.game.trigger.TriggerContext;
+import org.fogofwarlabs.sc4j.scr.game.trigger.ScrTriggerContext;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -327,7 +327,7 @@ final class ScriptGameSettingsCoreTest {
     }
 
     private static boolean isPaused(@NotNull LiveScriptGameScenario scenario) {
-        TriggerContext triggers = scenario.getGame().getTriggerContext();
+        ScrTriggerContext triggers = scenario.getGame().getTriggerContext();
 
         Assertions.assertNotNull(triggers);
 
@@ -356,6 +356,6 @@ final class ScriptGameSettingsCoreTest {
             scenario.stepFrame();
         }
 
-        return scenario.getGame().computeStateHash();
+        return scenario.getGame().getEngineGame().computeStateHash();
     }
 }

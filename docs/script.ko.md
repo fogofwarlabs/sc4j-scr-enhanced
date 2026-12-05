@@ -273,7 +273,7 @@ SC4J.bat tool scr-enhanced script run Map.scx --script my-map --inspect
 |---|---|---|
 | 위치 | 모듈 최상위, `onStart`, `onFrame`, 타이머, 이벤트 훅, 결정 훅, 채널 핸들러, 스크립트 버튼의 `onPressed` | `onLocalFrame`, `onRender`, `onLocal*` 입력 훅, 스크립트 버튼의 `onLocalPressed` |
 | 실행 | 모든 플레이어의 게임과 모든 리플레이에서 똑같이 | 이 플레이어의 컴퓨터에서만 |
-| 할 수 있음 | 게임 변경, 타이머 추가, 채널과 버튼 생성, 난수 뽑기, 모듈 불러오기 | 게임 읽기, `local` 사용, 그리기, 로컬 화면 이동, 채널로 보내기 |
+| 할 수 있음 | 게임 변경, 타이머 추가, 채널과 버튼 생성, 난수 뽑기, 모듈 불러오기 | 게임 읽기, `local` 사용, 그리기, 로컬 화면 이동, 로컬 카메라 입력 잠그기, 채널로 보내기 |
 | 할 수 없음 | `local` 사용(`TypeError`) | 게임 변경, 타이머 추가와 취소, 채널 생성, 난수 뽑기, 모듈 불러오기(모두 `TypeError`) |
 
 선언에 "Shared code only." 또는 "Local code only."가 붙은 멤버는 반대쪽에서 `TypeError`를 던지고, "Only in onRender."는 `onRender` 밖에서 던집니다.
@@ -386,7 +386,7 @@ defineHooks({
 | 전역 | 내용 | 예 |
 |---|---|---|
 | `game` | 게임: 프레임, 타이머, 플레이어, 유닛, 맵, 스위치, 카운트다운, 리더보드, 설정, 시야, 전투 | `game.units.find({type: UnitType.TerranMarine, owner: player})` |
-| `local` | 이 컴퓨터만 아는 것: 로컬 플레이어, 화면, 마우스, 로컬 선택, 커맨드 카드 상태. 로컬 코드 전용 | `local.getPlayer()` |
+| `local` | 이 컴퓨터만 아는 것: 로컬 플레이어, 화면, 마우스, 카메라 잠금, 로컬 선택, 커맨드 카드 상태. 로컬 코드 전용 | `local.getPlayer()` |
 | `display` | 표시: 콘솔, stat_txt 문자열, 메시지 줄, 소리, 이미지 그래픽, 커맨드 카드 | `display.messages.clear()` |
 | `sync` | 게임 사이의 채널 | `sync.createChannel(handler)` |
 | `random` | 스크립트 난수. 공유 코드 전용 | `random.nextInt(4)` |
@@ -565,7 +565,10 @@ defineHooks({
 - 콘솔 컨트롤의 `getRectangle()`과 그 안 컨트롤의 `getChildRectangle(id)`(명령 카드 버튼, 미니맵 영역)는 클라이언트가 마지막으로 그린 사각형을 줍니다. 숨겨져 있으면 `null`입니다. `display.console.getMinimapRectangle()`은 미니맵 영역을 줍니다.
 - `ConsoleChild`는 `setChildVisible`, `setChildPosition`, `restoreChild`, `getChildRectangle`에 쓰는 콘솔 대화 상자 컨트롤의 이름입니다: `ConsoleChild.MinimapArea`, `MinimapTerrain`, `CommandCardButton1`~`CommandCardButton9`, `SelectionWireframe`, `ResourcesCountdown`, `MenuButton` 등. 전체 목록은 선언 파일에 있습니다.
 - `setAnchor(ConsoleAnchor.Right)`를 쓰면 컨트롤의 위치가 인터페이스 오른쪽 가장자리를 기준으로 놓입니다. 640 단위에 맞춘 배치가 어떤 너비에서도 오른쪽 가장자리와 같은 거리에 있습니다. `Left`와 `Center`(기본값)도 같은 방식입니다.
-- `display.console.setMinimapOnly(true)`는 미니맵만 보입니다. 콘솔 그림을 그리지 않아 그 자리로 맵이 보이고, 다른 대화 상자는 스크립트가 `getControl(control).setVisible(true)`로 보이지 않는 한 모두 숨겨집니다. 채팅 입력 상자는 그대로입니다.
+- `ConsoleControl.GameTimer`, `ConsoleControl.Apm`, `ConsoleControl.Messages`는 게임 타이머, APM, 메시지 줄입니다. `getControl(control).setVisible(false)`는 플레이어 옵션이 켜져 있어도 숨기고, `setVisible(true)`는 플레이어 옵션대로 다시 보이게 합니다. 플레이어 설정은 바뀌지 않습니다. 숨긴 APM은 낮은 APM 알림도 내지 않습니다. 이 셋은 보이기와 숨기기만 됩니다. 다른 함수는 `RangeError`를 던집니다.
+- `display.console.setMinimapOnly(true)`는 미니맵만 보입니다. 콘솔 그림을 그리지 않아 그 자리로 맵이 보이고, 다른 대화 상자와 게임 타이머, APM은 스크립트가 `getControl(control).setVisible(true)`로 보이지 않는 한 모두 숨겨집니다. 채팅 입력 상자와 메시지 줄은 그대로입니다.
+- `display.console.setVisible(false)`는 콘솔 전체를 숨깁니다. 메시지 줄과 채팅 입력 상자도 숨겨집니다.
+- 콘솔을 숨기거나(`display.console.setVisible(false)`) 미니맵만 보일 때는 맵 화면이 화면 높이 전체를 씁니다. 드래그 선택 상자, 포인터, 스크롤, 카메라 이동과 Center View가 화면 아래 끝까지 닿습니다. 숨긴 콘솔은 클릭을 받지 않습니다.
 - `display.console.setMinimapSize(size)`는 미니맵 영역을 128 대신 가로세로 `size` 단위로 그립니다. 클릭도 그 크기를 따릅니다. 미니맵 대화 상자도 함께 커져 가로 `10 + size`, 세로 `37 + size` 단위가 되고, 영역은 여전히 대화 상자 왼쪽 위에서 6, 33에 있습니다. 원래 자리에서는 대화 상자의 왼쪽 아래가 유지되어 영역이 화면 안에 남고, `setPosition`으로 놓은 대화 상자는 왼쪽 위가 유지됩니다.
 
 ```js
@@ -578,6 +581,13 @@ minimap.setPosition(640 - (10 + SIZE), 480 - (37 + SIZE));
 ```
 
 미니맵이 어떤 인터페이스 너비에서도 오른쪽 아래 구석에 놓입니다.
+
+```js
+display.console.getControl(ConsoleControl.GameTimer).setVisible(false);
+display.console.getControl(ConsoleControl.Apm).setVisible(false);
+```
+
+게임 타이머와 APM이 숨겨지고, 메시지와 채팅은 그대로입니다.
 
 ### 5.6 데이터 파일
 
@@ -733,6 +743,29 @@ function onFrame() {
 - 공유 코드는 모든 플레이어에게, 로컬 코드는 이 컴퓨터에만 정합니다. `setFogBrightness`와 같습니다. 월드 화면만 바뀌고 미니맵, 타일, 게임은 그대로입니다.
 - `unitType.setSightless(true)`는 공유 코드에서 그 타입의 유닛이 아무것도 밝히지 않게 합니다. 핵미사일과 같습니다. 그러면 주인도 빛이나 다른 시야 밖에서는 그 유닛을 보지 못합니다.
 - 시야 범위 0도 유닛 주변 타일을 밝힙니다. 시야를 아예 없애려면 `setSightless`를 쓰세요.
+
+### 5.11 카메라 잠금
+
+고정 카메라 맵은 플레이어의 카메라 입력을 잠그고 화면을 직접 둘 수 있습니다.
+
+```js
+const view = Position.of(1024, 768);
+
+function onLocalFrame() {
+    for (let id = 0; id < CameraInput.getCount(); id++) {
+        local.setCameraInputEnabled(CameraInput.get(id), false);
+    }
+
+    local.setScreenPosition(view);
+}
+```
+
+- `local.setCameraInputEnabled(input, enabled)`는 카메라 입력의 종류가 카메라를 움직이게 하거나 잠급니다. `CameraInput.EdgeScroll`(`/pan`의 드래그 이동 포함), `KeyScroll`, `Minimap`, `Hotkeys`(저장한 화면 위치, 마지막 알림, 활성 유닛, 부대, 초상화), `Zoom`이 있습니다. `local.isCameraInputEnabled(input)`은 어느 쪽인지 알려 줍니다.
+- 로컬 코드 전용이며 이 컴퓨터의 카메라만 잠급니다. 모든 플레이어의 로컬 코드에서 부르면 모든 플레이어가 잠깁니다.
+- 잠금은 스크립트가 멈춰도 마지막으로 정한 대로 남습니다. 리플레이에서도 잠기므로 리플레이 카메라를 풀어 두려면 `local.isReplay()`를 확인하세요.
+- 트리거의 Center View와 `local.setScreenPosition`은 여전히 카메라를 움직입니다.
+- 미니맵의 명령, 대상 지정, 핑은 그대로 동작합니다. Shift+F2~F4는 여전히 화면 위치를 저장하고, 부대도 여전히 선택됩니다.
+- 플레이어의 스크롤 설정은 그대로입니다.
 
 ## 6. 맵 보호
 

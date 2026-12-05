@@ -64,7 +64,7 @@ final class ScriptTerrainChangesTest {
     private static final int WIDE_BLOCK_RADIUS = 4;
     private static final int STEPPED_FRAMES = 48;
     private static final int HALF_TILE = TerrainTileset.TILE_SIZE / 2;
-    private static final int MAXIMUM_TILE_IDENTIFIER = 0xFFFF;
+    private static final int MAXIMUM_TILE_ID = 0xFFFF;
     private static final int TILES_PER_GROUP = 16;
 
     /**
@@ -74,12 +74,12 @@ final class ScriptTerrainChangesTest {
         GameMap map = game.getMap();
 
         for (int tileIndex = 0; tileIndex < map.getTileCount(); tileIndex++) {
-            int tileIdentifier = map.getTerrainTileIdentifier(tileIndex);
-            int flags = changes.getTerrainFlags(tileIdentifier);
+            int tileId = map.getTerrainTileId(tileIndex);
+            int flags = changes.getTerrainFlags(tileId);
 
             if ((flags & (MapTileFlags.WALKABLE | MapTileFlags.PARTIALLY_WALKABLE | MapTileFlags.HAS_CREEP)) == 0 &&
                 (flags & MapTileFlags.UNBUILDABLE) != 0) {
-                return tileIdentifier;
+                return tileId;
             }
         }
 
@@ -149,12 +149,12 @@ final class ScriptTerrainChangesTest {
     /**
      * Blocks the tiles around a unit's tile with a tile.
      */
-    private static void blockAround(@NotNull ScriptTerrainChanges changes, @NotNull Unit unit, int tileIdentifier, int radius) {
+    private static void blockAround(@NotNull ScriptTerrainChanges changes, @NotNull Unit unit, int tileId, int radius) {
         Sprite sprite = unit.requireSprite();
         int tileX = sprite.getX() / TerrainTileset.TILE_SIZE;
         int tileY = sprite.getY() / TerrainTileset.TILE_SIZE;
 
-        changes.fillTiles(tileX - radius, tileY - radius, radius * 2 + 1, radius * 2 + 1, tileIdentifier);
+        changes.fillTiles(tileX - radius, tileY - radius, radius * 2 + 1, radius * 2 + 1, tileId);
     }
 
     /**
@@ -176,7 +176,7 @@ final class ScriptTerrainChangesTest {
             LiveMapGameScenario.stepFrame(runtime, live);
         }
 
-        return game.computeStateHash();
+        return game.getEngineGame().computeStateHash();
     }
 
 
@@ -193,7 +193,7 @@ final class ScriptTerrainChangesTest {
         int tileIndex = tileY * map.getWidth() + tileX;
         int centerX = tileX * TerrainTileset.TILE_SIZE + HALF_TILE;
         int centerY = tileY * TerrainTileset.TILE_SIZE + HALF_TILE;
-        int previousTile = map.getTerrainTileIdentifier(tileIndex);
+        int previousTile = map.getTerrainTileId(tileIndex);
         int unwalkableTile = findUnwalkableTile(game, changes);
         TerrainContours startContours = game.getPathSystem().requireTerrainContours();
 
@@ -206,14 +206,14 @@ final class ScriptTerrainChangesTest {
 
         Assertions.assertTrue(changes.hasPendingChanges());
         Assertions.assertEquals(unwalkableTile, changes.getTile(tileX, tileY));
-        Assertions.assertEquals(previousTile, map.getTerrainTileIdentifier(tileIndex), "the change waits until it is applied");
+        Assertions.assertEquals(previousTile, map.getTerrainTileId(tileIndex), "the change waits until it is applied");
 
         apply(runtime, changes);
 
         TerrainContours contours = game.getPathSystem().requireTerrainContours();
 
         Assertions.assertFalse(changes.hasPendingChanges());
-        Assertions.assertEquals(unwalkableTile, map.getTerrainTileIdentifier(tileIndex));
+        Assertions.assertEquals(unwalkableTile, map.getTerrainTileId(tileIndex));
         Assertions.assertEquals(MapTileFlags.UNWALKABLE, map.getTileFlags(tileIndex) & (MapTileFlags.WALKABLE | MapTileFlags.UNWALKABLE));
         Assertions.assertFalse(game.getTerrain().isBuildable(tileX, tileY));
         Assertions.assertFalse(game.getTerrain().isWalkable(tileX * TerrainTileset.MINI_TILES_PER_ROW, tileY * TerrainTileset.MINI_TILES_PER_ROW));
@@ -288,11 +288,12 @@ final class ScriptTerrainChangesTest {
         Assertions.assertThrows(IndexOutOfBoundsException.class, () -> changes.fillTiles(game.getMap().getWidth() - 1, 0, 2, 1, first));
         Assertions.assertThrows(IndexOutOfBoundsException.class, () -> changes.copyTiles(0, 0, 1, 1, 0, game.getMap().getHeight()));
         Assertions.assertThrows(IllegalArgumentException.class, () -> changes.setTiles(0, 0, 2, 1, new int[]{first}));
-        Assertions.assertThrows(IllegalArgumentException.class, () -> changes.setTiles(0, 2, 2, 1, new int[]{first, MAXIMUM_TILE_IDENTIFIER + 1}));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> changes.setTiles(0, 2, 2, 1, new int[]{first, MAXIMUM_TILE_ID + 1}));
+
         int lastColumn = game.getMap().getWidth() - 1;
 
-        Assertions.assertEquals(game.getMap().getTerrainTileIdentifier(lastColumn), changes.getTile(lastColumn, 0), "a refused rectangle queues nothing");
-        Assertions.assertEquals(game.getMap().getTerrainTileIdentifier(2 * game.getMap().getWidth()), changes.getTile(0, 2),
+        Assertions.assertEquals(game.getMap().getTerrainTileId(lastColumn), changes.getTile(lastColumn, 0), "a refused rectangle queues nothing");
+        Assertions.assertEquals(game.getMap().getTerrainTileId(2 * game.getMap().getWidth()), changes.getTile(0, 2),
                                 "a rectangle with an invalid tile queues nothing");
     }
 
@@ -311,13 +312,13 @@ final class ScriptTerrainChangesTest {
         ScriptTerrainChanges changes = new ScriptTerrainChanges(game);
         int width = game.getMap().getWidth();
         int height = game.getMap().getHeight();
-        int tile = game.getMap().getTerrainTileIdentifier(0);
+        int tile = game.getMap().getTerrainTileId(0);
         int firstMissingGroupTile = game.requireGameData().getTerrainTileset(game.getMap().getTileset()).getGroupCount() * TILES_PER_GROUP;
 
         Assertions.assertThrows(IndexOutOfBoundsException.class, () -> changes.setTile(-1, 0, tile));
         Assertions.assertThrows(IndexOutOfBoundsException.class, () -> changes.setTile(width, 0, tile));
         Assertions.assertThrows(IndexOutOfBoundsException.class, () -> changes.getTile(0, height));
-        Assertions.assertThrows(IllegalArgumentException.class, () -> changes.setTile(0, 0, MAXIMUM_TILE_IDENTIFIER + 1));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> changes.setTile(0, 0, MAXIMUM_TILE_ID + 1));
         Assertions.assertThrows(IllegalArgumentException.class, () -> changes.setTile(0, 0, firstMissingGroupTile));
         Assertions.assertFalse(changes.isValidTile(-1));
         Assertions.assertTrue(changes.isValidTile(tile));

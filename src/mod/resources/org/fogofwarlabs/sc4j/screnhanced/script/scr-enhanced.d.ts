@@ -5419,6 +5419,25 @@ interface Local {
     /**
      * Local code only.
      *
+     * @param input the kind of camera input
+     * @returns false while local code locks the input, true otherwise; every input starts enabled
+     */
+    isCameraInputEnabled(input: CameraInput): boolean;
+
+    /**
+     * Lets a kind of the local player's camera input move the camera or locks it, on this machine only: a call in every player's local code
+     * locks every player's camera. The lock stays as last set when the script stops and holds in replays too ({@link Local.isReplay}). The
+     * triggers' Center View and {@link Local.setScreenPosition} still move the camera, and the player's own scroll settings stay as they are.
+     * Local code only.
+     *
+     * @param input   the kind of camera input
+     * @param enabled false to lock the input, true to let it move the camera
+     */
+    setCameraInputEnabled(input: CameraInput, enabled: boolean): void;
+
+    /**
+     * Local code only.
+     *
      * @returns the map position under the pointer in pixels, or null while the client has not supplied it
      */
     getMousePosition(): Position | null;
@@ -5517,6 +5536,33 @@ interface ScreenPoint {
      */
     readonly y: number;
 }
+
+/**
+ * A kind of the local player's camera input that local code may lock ({@link Local.setCameraInputEnabled}).
+ */
+interface CameraInput extends GameType {
+}
+
+/**
+ * The kinds of the local player's camera input.
+ */
+interface CameraInputTable extends ConstantTable<CameraInput> {
+    /** The edge scroll, the pointer at an edge of the game screen, and the client's drag panning. */
+    readonly EdgeScroll: CameraInput;
+    /** The key scroll: the held arrow, keypad, Home, End, Page Up and Page Down keys. */
+    readonly KeyScroll: CameraInput;
+    /** The minimap camera moves: a press or a drag on the minimap that moves the screen; minimap orders, targets and pings still work. */
+    readonly Minimap: CameraInput;
+    /** The camera jumps of keys and clicks: stored screen positions, the last alert, the active unit, a control group and the portrait. */
+    readonly Hotkeys: CameraInput;
+    /** The client's zoom: the wheel zoom, the zoom commands and the zoom reset key. */
+    readonly Zoom: CameraInput;
+}
+
+/**
+ * The kinds of the local player's camera input.
+ */
+declare const CameraInput: CameraInputTable;
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
 // Presentation: drawing in onRender, the console and the texts.
@@ -5897,13 +5943,13 @@ interface Screen extends Drawing {
 }
 
 /**
- * A console dialog.
+ * A console part: a console dialog, or a readout the console draws apart from its dialogs (GameTimer, Apm, Messages).
  */
 interface ConsoleControl extends GameType {
 }
 
 /**
- * The console dialogs, by the names of the console parts.
+ * The console parts, by their names: the console dialogs, then the readouts.
  */
 interface ConsoleControlTable extends ConstantTable<ConsoleControl> {
     readonly CommandCard: ConsoleControl;
@@ -5913,10 +5959,25 @@ interface ConsoleControlTable extends ConstantTable<ConsoleControl> {
     readonly Minimap: ConsoleControl;
     readonly Menu: ConsoleControl;
     readonly TextBox: ConsoleControl;
+    /**
+     * The game time of the race console with its plate (ConsoleImage.ConsoleTime), shown by the player's game timer option. A readout: it is
+     * only shown or hidden. The replay observer console keeps its timer.
+     */
+    readonly GameTimer: ConsoleControl;
+    /**
+     * The player's APM with its plate (ConsoleImage.ConsoleApm), shown by the player's APM option. A readout: it is only shown or hidden. While
+     * hidden it gives no low APM alert.
+     */
+    readonly Apm: ConsoleControl;
+    /**
+     * The message lines: the game messages, the chat lines and the status line ({@link Display.messages}). A readout: it is only shown or
+     * hidden. The chat text box is TextBox.
+     */
+    readonly Messages: ConsoleControl;
 }
 
 /**
- * The console dialogs.
+ * The console parts.
  */
 declare const ConsoleControl: ConsoleControlTable;
 
@@ -6088,12 +6149,13 @@ interface ScreenRectangle {
 }
 
 /**
- * One console dialog ({@link Console.getControl}), placed by its top left in the classic 640 by 480 screen, which stands centered in a wider
- * interface or at its anchor's edge. A setting wins over EUD memory.
+ * One console part ({@link Console.getControl}). A dialog is placed by its top left in the classic 640 by 480 screen, which stands centered in a
+ * wider interface or at its anchor's edge; a setting wins over EUD memory. A readout (GameTimer, Apm, Messages) is only shown or hidden: its
+ * other functions throw a RangeError.
  */
 interface ConsoleControlHandle {
     /**
-     * @returns the dialog
+     * @returns the console part
      */
     getControl(): ConsoleControl;
 
@@ -6106,14 +6168,15 @@ interface ConsoleControlHandle {
     setPosition(x: number, y: number): void;
 
     /**
-     * Shows or hides the dialog.
+     * Shows or hides the console part. Hiding a readout hides it even while the player's option shows it; showing it again shows it as the
+     * player's option does, so a readout whose option is off stays hidden. The player's settings never change.
      *
      * @param visible true to show it
      */
     setVisible(visible: boolean): void;
 
     /**
-     * @returns false while the script hides the dialog
+     * @returns false while the script hides the console part
      */
     isVisible(): boolean;
 
@@ -6176,7 +6239,9 @@ interface ConsoleControlHandle {
  */
 interface Console {
     /**
-     * Shows or hides the whole console.
+     * Shows or hides the whole console: every console part, the message lines, the chat box and the APM alert included. While it is hidden, the
+     * map view takes the whole screen height: selection boxes, the pointer, scrolling, camera jumps and Center View reach the bottom edge, and the
+     * hidden console takes no clicks.
      *
      * @param visible true to show it
      */
@@ -6188,8 +6253,9 @@ interface Console {
     isVisible(): boolean;
 
     /**
-     * Shows only the minimap of the console: the console art is not drawn and the map shows through it, and every dialog but the minimap and
-     * the text box is hidden unless the script shows it ({@link ConsoleControlHandle.setVisible}).
+     * Shows only the minimap of the console: the console art is not drawn and the map shows through it, and every console part but the minimap,
+     * the text box and the message lines is hidden unless the script shows it ({@link ConsoleControlHandle.setVisible}). The map view then takes
+     * the whole screen height, as while the console is hidden ({@link Console.setVisible}).
      *
      * @param minimapOnly true to show only the minimap
      */
@@ -6201,8 +6267,8 @@ interface Console {
     isMinimapOnly(): boolean;
 
     /**
-     * @param control the dialog
-     * @returns the object of the dialog, the same for the same dialog
+     * @param control the console part
+     * @returns the object of the console part, the same for the same part
      */
     getControl(control: ConsoleControl): ConsoleControlHandle;
 
@@ -6262,7 +6328,7 @@ interface Strings {
  * The message lines on the screen ({@link Display.messages}), 0 to 12: lines 0 to 10 take the messages in turn from the cursor, line 12 the
  * status texts. A written line keeps the expiry time of the message it held, as an EUD write does, so a line whose message expired is cleared at
  * the next drawn frame. A line outside 0 to 12 throws a RangeError. Shared code changes the lines on every player's game, local code only on
- * this machine.
+ * this machine. The lines are drawn while the console and its ConsoleControl.Messages are shown; hiding them changes no line.
  */
 interface Messages {
     /**

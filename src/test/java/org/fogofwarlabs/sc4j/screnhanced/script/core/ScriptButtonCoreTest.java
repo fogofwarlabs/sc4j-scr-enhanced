@@ -1,9 +1,8 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
-import org.fogofwarlabs.sc4j.scr.client.ui.command.ButtonAction;
-import org.fogofwarlabs.sc4j.scr.client.ui.command.ButtonCondition;
-import org.fogofwarlabs.sc4j.scr.client.ui.command.ButtonSetTable;
-import org.fogofwarlabs.sc4j.scr.core.LcgRandom;
+import org.fogofwarlabs.sc4j.scr.data.type.button.ButtonAction;
+import org.fogofwarlabs.sc4j.scr.data.type.button.ButtonCondition;
+import org.fogofwarlabs.sc4j.scr.data.type.button.ButtonSetTable;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrButtonInput;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrModCommandSubmitter;
 import org.fogofwarlabs.sc4j.scr.game.presentation.HostButtonSets;
@@ -63,15 +62,18 @@ final class ScriptButtonCoreTest {
      */
     private static final class Peer {
         private final int slot;
+
         private final @NotNull Game game;
         private final @NotNull ScriptGameScenario scenario;
+
         private final @NotNull RecordingSubmitter submitter;
 
         private Peer(int slot, @NotNull String mainSource) throws IOException {
-            this.slot      = slot;
-            this.game      = Game.create(null, new GameMap(MAP_TILE_SIZE, MAP_TILE_SIZE, 0, new int[MAP_TILE_SIZE * MAP_TILE_SIZE]),
-                                         new LcgRandom(0));
-            this.scenario  = new ScriptGameScenario(this.game, mainSource);
+            this.slot = slot;
+
+            this.game     = Game.create(null, new GameMap(MAP_TILE_SIZE, MAP_TILE_SIZE, 0, new int[MAP_TILE_SIZE * MAP_TILE_SIZE]), 0);
+            this.scenario = new ScriptGameScenario(this.game, mainSource);
+
             this.submitter = new RecordingSubmitter();
 
             this.scenario.getRuntime().start();
@@ -229,7 +231,7 @@ final class ScriptButtonCoreTest {
                                 }
                                 """);
         HostButtonSets host = peer.game.getGameContext().getHostButtonSets();
-        HostButtonSets.Button[][] committed = ButtonSetTable.createHostButtons();
+        HostButtonSets.Button[][] committed = HostButtonSets.createDefaultButtons();
         int count = committed[MARINE_SET].length;
 
         // A commit of an EUD table write rebuilds every set.

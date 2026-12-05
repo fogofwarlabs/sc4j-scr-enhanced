@@ -13,8 +13,8 @@ import java.util.List;
  * <p>
  * An entry holds the address of the next entry at {@link #NEXT_OFFSET}, its rectangle as four signed WORDs, left, top, right and bottom, both
  * edges included, at {@link #RECTANGLE_OFFSET}, its picture as WORD width and WORD height at {@link #PICTURE_SIZE_OFFSET} and the address of its
- * pixels at {@link #PICTURE_OFFSET}, the address of its text at {@link #TEXT_OFFSET}, its flags at {@link #FLAGS_OFFSET}, its control identifier
- * at {@link #IDENTIFIER_OFFSET} and its control type at {@link #TYPE_OFFSET}. The dialog's rectangle is in the screen, a control's in the dialog;
+ * pixels at {@link #PICTURE_OFFSET}, the address of its text at {@link #TEXT_OFFSET}, its flags at {@link #FLAGS_OFFSET}, its control ID at
+ * {@link #ID_OFFSET} and its control type at {@link #TYPE_OFFSET}. The dialog's rectangle is in the screen, a control's in the dialog;
  * the dialog holds its first control at {@link #FIRST_CONTROL_OFFSET}, a control its dialog at {@link #DIALOG_OFFSET}. The dialog's next entry and
  * picture pixels stay what SC:R serves; every text is an empty string. The controls are the SD dialog definitions' controls in their order, as
  * many as the file size holds.
@@ -49,9 +49,9 @@ public final class ClassicDialogStructure implements ClassicStructure {
      */
     public static final int FLAGS_OFFSET = 0x18;
     /**
-     * The offset of the control identifier WORD in an entry.
+     * The offset of the control ID WORD in an entry.
      */
-    public static final int IDENTIFIER_OFFSET = 0x20;
+    public static final int ID_OFFSET = 0x20;
     /**
      * The offset of the control type WORD in an entry.
      */
@@ -210,11 +210,11 @@ public final class ClassicDialogStructure implements ClassicStructure {
                                                                                          TEXT_BOX);
 
     /**
-     * The values of one control in a control table: type, identifier, left and top in the dialog, width and height.
+     * The values of one control in a control table: type, ID, left and top in the dialog, width and height.
      */
     private static final int CONTROL_VALUES = 6;
     private static final int CONTROL_TYPE = 0;
-    private static final int CONTROL_IDENTIFIER = 1;
+    private static final int CONTROL_ID = 1;
     private static final int CONTROL_LEFT = 2;
     private static final int CONTROL_TOP = 3;
     private static final int CONTROL_WIDTH = 4;
@@ -234,10 +234,12 @@ public final class ClassicDialogStructure implements ClassicStructure {
 
     private final int pointer;
     private final int size;
+
     private final int left;
     private final int top;
     private final int width;
     private final int height;
+
     private final int @NotNull [] controls;
 
     /**
@@ -249,7 +251,7 @@ public final class ClassicDialogStructure implements ClassicStructure {
      * @param top      the screen row of the dialog's top edge
      * @param width    the dialog's width
      * @param height   the dialog's height
-     * @param controls the controls, {@value #CONTROL_VALUES} values each: type, identifier, left and top in the dialog, width and height
+     * @param controls the controls, {@value #CONTROL_VALUES} values each: type, ID, left and top in the dialog, width and height
      * @throws IllegalArgumentException if the entries and a string do not fit the size
      */
     public ClassicDialogStructure(int pointer, int size, int left, int top, int width, int height, int @NotNull [] controls) {
@@ -257,12 +259,14 @@ public final class ClassicDialogStructure implements ClassicStructure {
             throw Exceptions.newIllegalArgumentException("The dialog at 0x{0} does not fit {1} bytes.", Integer.toHexString(pointer), size);
         }
 
-        this.pointer  = pointer;
-        this.size     = size;
-        this.left     = left;
-        this.top      = top;
-        this.width    = width;
-        this.height   = height;
+        this.pointer = pointer;
+        this.size    = size;
+
+        this.left   = left;
+        this.top    = top;
+        this.width  = width;
+        this.height = height;
+
         this.controls = controls.clone();
     }
 
@@ -289,10 +293,10 @@ public final class ClassicDialogStructure implements ClassicStructure {
 
     /**
      * @param control the control index, from {@code 0}
-     * @return the control's identifier
+     * @return the control's ID
      */
-    public int getControlIdentifier(int control) {
-        return this.controls[control * CONTROL_VALUES + CONTROL_IDENTIFIER];
+    public int getControlId(int control) {
+        return this.controls[control * CONTROL_VALUES + CONTROL_ID];
     }
 
     /**
@@ -352,16 +356,14 @@ public final class ClassicDialogStructure implements ClassicStructure {
             writeEntry(image, offset, control + 1 < count ? base + getControlOffset(control + 1) : 0,
                        this.controls[values + CONTROL_LEFT], this.controls[values + CONTROL_TOP],
                        this.controls[values + CONTROL_WIDTH], this.controls[values + CONTROL_HEIGHT],
-                       text, this.controls[values + CONTROL_IDENTIFIER], this.controls[values + CONTROL_TYPE]);
+                       text, this.controls[values + CONTROL_ID], this.controls[values + CONTROL_TYPE]);
             LittleEndianUtils.writeInt32(image, offset + DIALOG_OFFSET, base);
         }
 
         return image;
     }
 
-    private static void writeEntry(byte @NotNull [] image, int offset, int next,
-                                   int left, int top, int width, int height,
-                                   int text, int identifier, int type) {
+    private static void writeEntry(byte @NotNull [] image, int offset, int next, int left, int top, int width, int height, int text, int id, int type) {
         LittleEndianUtils.writeInt32(image, offset + NEXT_OFFSET, next);
         LittleEndianUtils.writeInt16(image, offset + RECTANGLE_OFFSET, left);
         LittleEndianUtils.writeInt16(image, offset + RECTANGLE_OFFSET + Short.BYTES, top);
@@ -369,7 +371,7 @@ public final class ClassicDialogStructure implements ClassicStructure {
         LittleEndianUtils.writeInt16(image, offset + RECTANGLE_OFFSET + 3 * Short.BYTES, top + height - 1);
         LittleEndianUtils.writeInt32(image, offset + TEXT_OFFSET, text);
         LittleEndianUtils.writeInt32(image, offset + FLAGS_OFFSET, VISIBLE_FLAG);
-        LittleEndianUtils.writeInt16(image, offset + IDENTIFIER_OFFSET, identifier);
+        LittleEndianUtils.writeInt16(image, offset + ID_OFFSET, id);
         LittleEndianUtils.writeInt16(image, offset + TYPE_OFFSET, type);
     }
 }

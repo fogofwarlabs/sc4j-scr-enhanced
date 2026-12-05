@@ -1,7 +1,10 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.Palette;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.Picture;
+import org.fogofwarlabs.sc4j.scr.data.resource.ScrResourceKeys;
+import org.fogofwarlabs.sc4j.scr.data.resource.importer.TilesetGraphicsUtils;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrDrawList;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrGamePlugin;
 import org.fogofwarlabs.sc4j.scr.game.presentation.LocalDisplay;
@@ -54,13 +57,6 @@ final class ScriptScreenCore {
     private static final int HD_GRAPHICS = 1;
     private static final int HD2_GRAPHICS = 2;
     private static final int PALETTE_SIZE = 256;
-    private static final int PALETTE_ENTRY_SIZE = 4;
-    private static final int OPAQUE = 0xFF000000;
-    private static final int BYTE_MASK = 0xFF;
-    private static final int RED_SHIFT = 16;
-    private static final int GREEN_SHIFT = 8;
-    private static final int GREEN_OFFSET = 1;
-    private static final int BLUE_OFFSET = 2;
 
     /**
      * Reads a packed {@code 0xAARRGGBB} colour argument.
@@ -104,7 +100,7 @@ final class ScriptScreenCore {
     private @NotNull ScrDrawList shown;
     private boolean rendering;
 
-    private int @Nullable [] paletteColors;
+    private @Nullable Palette palette;
 
     /**
      * Creates a {@link ScriptScreenCore} instance with empty draw lists, not rendering.
@@ -120,7 +116,7 @@ final class ScriptScreenCore {
         this.shown     = new ScrDrawList();
         this.rendering = false;
 
-        this.paletteColors = null;
+        this.palette = null;
     }
 
     /**
@@ -319,7 +315,7 @@ final class ScriptScreenCore {
         ScriptCoreUtils.defineFunction(global, namespace, "getPaletteColor", 1, (context, scope, thisObject, arguments) -> {
             int index = ScriptCoreUtils.requireId("palette index", ScriptCoreUtils.readInteger(arguments, 0), PALETTE_SIZE);
 
-            return (double) Integer.toUnsignedLong(this.getPaletteColors()[index]);
+            return (double) Integer.toUnsignedLong(this.getPalette().getColor(index));
         });
     }
 
@@ -345,16 +341,16 @@ final class ScriptScreenCore {
     }
 
     /**
-     * Reads the colours of the map's tileset palette once.
+     * Reads the map's tileset palette once.
      *
-     * @return the colours, packed {@code 0xAARRGGBB}, opaque
+     * @return the palette, its colours opaque
      * @throws EcmaError if the game has no game data or the palette cannot be read
      */
-    private int @NotNull [] getPaletteColors() {
-        int[] colors = this.paletteColors;
+    private @NotNull Palette getPalette() {
+        Palette current = this.palette;
 
-        if (colors != null) {
-            return colors;
+        if (current != null) {
+            return current;
         }
 
         GameData gameData = this.scriptGame.getGame().getGameData();
@@ -363,25 +359,16 @@ final class ScriptScreenCore {
             throw ScriptRuntime.typeError("The game has no palette.");
         }
 
-        byte[] palette;
+        String palettePath = ScrResourceKeys.getTilesetPalettePath(this.scriptGame.getGame().getMap().getTileset());
 
         try {
-            palette = gameData.loadTerrainPalette(this.scriptGame.getGame().getMap().getTileset());
+            current = TilesetGraphicsUtils.createPalette(gameData.readInstalledFile(palettePath));
         } catch (IOException exception) {
             throw ScriptRuntime.typeError(Exceptions.format("The palette cannot be read: {0}", exception.getMessage()));
         }
 
-        colors = new int[PALETTE_SIZE];
+        this.palette = current;
 
-        for (int index = 0; index < PALETTE_SIZE; index++) {
-            int offset = index * PALETTE_ENTRY_SIZE;
-
-            colors[index] = OPAQUE | (palette[offset] & BYTE_MASK) << RED_SHIFT | (palette[offset + GREEN_OFFSET] & BYTE_MASK) << GREEN_SHIFT |
-                            palette[offset + BLUE_OFFSET] & BYTE_MASK;
-        }
-
-        this.paletteColors = colors;
-
-        return colors;
+        return current;
     }
 }

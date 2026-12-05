@@ -5,7 +5,7 @@ import org.fogofwarlabs.sc4j.base.json.JsonWriterUtils;
 import org.fogofwarlabs.sc4j.base.log.LogLevel;
 import org.fogofwarlabs.sc4j.base.log.Logger;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
-import org.fogofwarlabs.sc4j.scr.game.trigger.TriggerContext;
+import org.fogofwarlabs.sc4j.scr.game.trigger.ScrTriggerContext;
 import org.fogofwarlabs.sc4j.screnhanced.script.runtime.ScriptLogOutput;
 import org.fogofwarlabs.sc4j.screnhanced.script.runtime.ScriptRuntime;
 import org.jetbrains.annotations.NotNull;
@@ -94,15 +94,17 @@ public final class ScriptInspector {
      * @return {@code true} if the game is a live single-player game, {@code false} otherwise
      */
     public static boolean isSharedGame(@NotNull Game game) {
-        TriggerContext triggers = game.getTriggerContext();
+        ScrTriggerContext triggers = game.getTriggerContext();
 
         return !game.isReplayPlayback() && triggers != null && triggers.getMultiplayerSession() == 0;
     }
 
 
     private final @NotNull Object lock;
+
     private final @NotNull List<InspectorSession> sessions;
     private final @NotNull Queue<InspectorTask> tasks;
+
     /**
      * The objects of the log messages, which give no object an id.
      */
@@ -111,20 +113,24 @@ public final class ScriptInspector {
 
     private volatile @Nullable InspectorServer server;
     private volatile @Nullable InspectedGame inspected;
+
     private int nextContextId;
 
     /**
      * Creates a {@link ScriptInspector} instance whose server does not run.
      */
     public ScriptInspector() {
-        this.lock       = new Object();
-        this.sessions   = new CopyOnWriteArrayList<>();
-        this.tasks      = new ConcurrentLinkedQueue<>();
+        this.lock = new Object();
+
+        this.sessions = new CopyOnWriteArrayList<>();
+        this.tasks    = new ConcurrentLinkedQueue<>();
+
         this.logObjects = new InspectorObjects();
         this.debugger   = new ScriptDebugger(this);
 
-        this.server        = null;
-        this.inspected     = null;
+        this.server    = null;
+        this.inspected = null;
+
         this.nextContextId = 1;
     }
 

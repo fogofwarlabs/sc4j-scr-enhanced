@@ -1,6 +1,8 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.engine.movement.MovementSystem;
+import org.fogofwarlabs.sc4j.engine.visibility.VisibilitySystem;
 import org.fogofwarlabs.sc4j.scr.content.*;
 import org.fogofwarlabs.sc4j.scr.data.format.terrain.TerrainTileset;
 import org.fogofwarlabs.sc4j.scr.data.type.ScrUnitTypeView;
@@ -506,7 +508,7 @@ final class ScriptUnitCore {
             unit.setSpeedIncreaseByte(timer);
 
             if ((previous == 0) != (timer == 0)) {
-                this.getGame().getEngineGame().getMovement().recalculateSpeed(unit, this.scriptGame.getInstructionLimit());
+                this.getGame().getEngineGame().getSystem(MovementSystem.KEY).recalculateSpeed(unit);
             }
 
             return Context.getUndefinedValue();
@@ -988,14 +990,14 @@ final class ScriptUnitCore {
             int player = ScriptCoreUtils.requireId("player", ScriptCoreUtils.readInteger(arguments, 1), PlayerTable.PLAYER_SLOTS);
             org.fogofwarlabs.sc4j.engine.game.Game engine = this.getGame().getEngineGame();
 
-            return engine.getVisibility().isUnitVisible(engine.getPlayer(player), unit);
+            return engine.getSystem(VisibilitySystem.KEY).isUnitVisible(engine.getPlayer(player), unit);
         });
         ScriptCoreUtils.defineFunction(global, namespace, "isDetectedBy", 2, (context, scope, thisObject, arguments) -> {
             Unit unit = this.readUnit(arguments, 0);
             int player = ScriptCoreUtils.requireId("player", ScriptCoreUtils.readInteger(arguments, 1), PlayerTable.PLAYER_SLOTS);
             org.fogofwarlabs.sc4j.engine.game.Game engine = this.getGame().getEngineGame();
 
-            return engine.getVisibility().isDetected(engine.getPlayer(player), unit);
+            return engine.getSystem(VisibilitySystem.KEY).isDetected(engine.getPlayer(player), unit);
         });
         this.defineRead(namespace, global, "getAirStrength", Unit::getAirStrength);
         this.defineRead(namespace, global, "getGroundStrength", Unit::getGroundStrength);
@@ -1151,7 +1153,7 @@ final class ScriptUnitCore {
             int percent = this.readValue(arguments, 1, MAXIMUM_SPEED_PERCENT);
 
             stats.setSpeedPercent(unit, percent);
-            this.getGame().getEngineGame().getMovement().recalculateSpeed(unit, this.scriptGame.getInstructionLimit());
+            this.getGame().getEngineGame().getSystem(MovementSystem.KEY).recalculateSpeed(unit);
 
             return Context.getUndefinedValue();
         });

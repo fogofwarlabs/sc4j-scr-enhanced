@@ -4,6 +4,8 @@ import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.engine.client.audio.WaveData;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.Picture;
 import org.fogofwarlabs.sc4j.scr.data.format.image.GrpFile;
+import org.fogofwarlabs.sc4j.scr.data.resource.ScrResourceKeys;
+import org.fogofwarlabs.sc4j.scr.data.resource.importer.TilesetGraphicsUtils;
 import org.fogofwarlabs.sc4j.scr.game.sprite.SpriteImage;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
 import org.fogofwarlabs.sc4j.scr.game.state.GameData;
@@ -194,6 +196,7 @@ final class ScriptGraphicsCore {
      * The handles of the graphics of sheets in the order of frame sets ({@code getSheetFrames}), by sheet handle and frames.
      */
     private final @NotNull Map<String, Integer> sheetFrameIds;
+
     /**
      * The decoded text resources by name.
      */
@@ -207,6 +210,7 @@ final class ScriptGraphicsCore {
      * The bytes the anims of each graphics of sheet frames take ({@link PictureSheetConverter#countAnimBytes}).
      */
     private final @NotNull Map<ImageGraphics, Long> sheetGraphicsBytes;
+
     /**
      * The graphics of sheet frames shared code was given and the bytes their anims take, the same on every peer.
      */
@@ -217,6 +221,7 @@ final class ScriptGraphicsCore {
      */
     private final @NotNull Set<ImageGraphics> countedSheetGraphics;
     private long sheetBytes;
+
     private @Nullable PictureSheetConverter converter;
 
     /**
@@ -241,15 +246,18 @@ final class ScriptGraphicsCore {
         this.soundIds      = new HashMap<>();
         this.sheetIds      = new HashMap<>();
         this.sheetFrameIds = new HashMap<>();
-        this.texts         = new HashMap<>();
 
-        this.sheetGraphics        = new HashMap<>();
-        this.sheetGraphicsBytes   = new HashMap<>();
+        this.texts = new HashMap<>();
+
+        this.sheetGraphics      = new HashMap<>();
+        this.sheetGraphicsBytes = new HashMap<>();
+
         this.sharedSheetGraphics  = new HashSet<>();
         this.sharedSheetBytes     = 0;
         this.countedSheetGraphics = new HashSet<>();
         this.sheetBytes           = 0;
-        this.converter            = null;
+
+        this.converter = null;
     }
 
     /**
@@ -426,8 +434,10 @@ final class ScriptGraphicsCore {
                 throw ScriptRuntime.typeError("The game has no game data to convert a sheet with.");
             }
 
+            String palettePath = ScrResourceKeys.getTilesetPalettePath(game.getMap().getTileset());
+
             try {
-                current = new PictureSheetConverter(gameData.loadTerrainPalette(game.getMap().getTileset()));
+                current = new PictureSheetConverter(TilesetGraphicsUtils.createPalette(gameData.readInstalledFile(palettePath)));
             } catch (IOException exception) {
                 throw ScriptRuntime.constructError(ERROR_NAME, Exceptions.format("The tileset palette cannot be read: {0}", exception.getMessage()));
             }

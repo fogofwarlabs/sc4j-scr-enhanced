@@ -31,7 +31,7 @@ final class ClassicMemoryTest {
     private static final int RESOURCES_LEFT = 220;
     private static final int RESOURCES_RIGHT = 639;
     /**
-     * The identifier of the resource display's first control, its left edge in the dialog and its width.
+     * The ID of the resource display's first control, its left edge in the dialog and its width.
      */
     private static final int FIRST_CONTROL = 1;
     private static final int FIRST_CONTROL_LEFT = 352;
@@ -205,7 +205,7 @@ final class ClassicMemoryTest {
         Assertions.assertEquals(first + ClassicDialogStructure.ENTRY_SIZE, readUnaligned(space, first + ClassicDialogStructure.NEXT_OFFSET));
         Assertions.assertEquals(0, readUnaligned(space, last + ClassicDialogStructure.NEXT_OFFSET));
         Assertions.assertEquals(base, readUnaligned(space, first + ClassicDialogStructure.DIALOG_OFFSET));
-        Assertions.assertEquals(FIRST_CONTROL, readUnaligned(space, first + ClassicDialogStructure.IDENTIFIER_OFFSET) & WORD_MASK);
+        Assertions.assertEquals(FIRST_CONTROL, readUnaligned(space, first + ClassicDialogStructure.ID_OFFSET) & WORD_MASK);
         Assertions.assertEquals(LEFT_TEXT_TYPE, readUnaligned(space, first + ClassicDialogStructure.TYPE_OFFSET) & WORD_MASK);
         Assertions.assertEquals(FIRST_CONTROL_LEFT | FIRST_CONTROL_LEFT + FIRST_CONTROL_WIDTH - 1 << Short.SIZE,
                                 readUnaligned(space, first + ClassicDialogStructure.RECTANGLE_OFFSET) & WORD_MASK |
