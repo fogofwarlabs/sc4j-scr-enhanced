@@ -30,11 +30,12 @@ import java.util.concurrent.TimeUnit;
  * into the map. {@code unpack <map> -o <folder>} writes the package of the map to the folder, which
  * must be absent or hold only hidden entries, and refuses a protected map; {@code trace <source map> --at <script>:<line>} prints the original location of a
  * location of a protected script, and {@code trace <source map> --log <file>} prints the file, such as a player's log, with the original
- * locations; {@code run <map> --script <folder> [--melee] [--watch] [--inspect[=<port>]]
+ * locations; {@code run <map> --script <folder> [--melee] [--lan] [--watch] [--inspect[=<port>]]
  * [--install <folder>]} packs the script folder into a copy of the map and runs SC:R Enhanced of an SC4J install on it until the game ends
- * ({@link ScriptRunner}), as a melee game with {@code --melee}, else as a Use Map Settings game, packing again on every change of the folder
- * with {@code --watch}, with the DevTools console on the port, by default {@value ScriptInspector#DEFAULT_PORT}, with {@code --inspect}. The
- * install is the one {@code --install} names, else {@link ScriptRunner#findInstall()}.
+ * ({@link ScriptRunner}), as a melee game with {@code --melee}, else as a Use Map Settings game, hosted as a LAN game with {@code --lan},
+ * packing again on every change of the folder with {@code --watch}, with the DevTools console on the port, by default
+ * {@value ScriptInspector#DEFAULT_PORT}, with {@code --inspect}. The install is the one {@code --install} names, else
+ * {@link ScriptRunner#findInstall()}.
  * <p>
  * The compatibility mark of {@code pack} ({@link ScriptCompatibility}) is the one of {@code --compatibility}, else that of the manifest;
  * with {@code auto} the scan of the scripts picks it ({@link ScriptCompatibilityScan}). The mark decides the extension of the output file: an
@@ -101,6 +102,10 @@ public final class ScriptTool {
      */
     public static final @NotNull String MELEE_OPTION = "--melee";
     /**
+     * The option of {@value #RUN_COMMAND} that hosts the game as a LAN game, which runs with the rules of a network game.
+     */
+    public static final @NotNull String LAN_OPTION = "--lan";
+    /**
      * The option of {@value #RUN_COMMAND} that packs again on every change of the script folder.
      */
     public static final @NotNull String WATCH_OPTION = "--watch";
@@ -120,7 +125,7 @@ public final class ScriptTool {
                                                 "pack <map> --script <folder> -o <output> [--protect] [--compatibility enhanced-only|compatible|auto] | " +
                                                 "unpack <map> -o <folder> | " +
                                                 "trace <source map> --at <script>:<line> | trace <source map> --log <file> | " +
-                                                "run <map> --script <folder> [--melee] [--watch] [--inspect[=<port>]] [--install <folder>]";
+                                                "run <map> --script <folder> [--melee] [--lan] [--watch] [--inspect[=<port>]] [--install <folder>]";
 
     private static final int COMMAND_ARGUMENT = 0;
     private static final int PATH_ARGUMENT = 1;
@@ -463,24 +468,24 @@ public final class ScriptTool {
     }
 
     /**
-     * Packs the script folder into a copy of the map, starts SC:R Enhanced on it, as a melee game with {@value #MELEE_OPTION} and with the
-     * DevTools console with {@value #INSPECT_OPTION}, and waits for the game to end; with {@value #WATCH_OPTION} it packs again on every change
-     * of the script folder meanwhile.
+     * Packs the script folder into a copy of the map, starts SC:R Enhanced on it, as a melee game with {@value #MELEE_OPTION}, as a LAN game
+     * with {@value #LAN_OPTION} and with the DevTools console with {@value #INSPECT_OPTION}, and waits for the game to end; with
+     * {@value #WATCH_OPTION} it packs again on every change of the script folder meanwhile.
      */
     private static int runGame(@NotNull String @NotNull [] arguments, @NotNull Path map, @NotNull PrintStream output, @NotNull PrintStream errors,
                                @NotNull ScriptRunner.ProcessStarter starter) throws IOException, InterruptedException {
         List<String> remaining = new ArrayList<>(List.of(arguments));
         int inspectPort = readInspectPort(remaining);
         Map<String, String> values = readOptions(remaining.toArray(String[]::new), List.of(SCRIPT_OPTION, INSTALL_OPTION),
-                                                 List.of(MELEE_OPTION, WATCH_OPTION), List.of(SCRIPT_OPTION));
+                                                 List.of(MELEE_OPTION, LAN_OPTION, WATCH_OPTION), List.of(SCRIPT_OPTION));
         Path install = values.containsKey(INSTALL_OPTION) ? Path.of(values.get(INSTALL_OPTION)) : ScriptRunner.findInstall();
 
         if (install == null) {
             throw Exceptions.newIllegalArgumentException("No SC4J install is known: name one with {0}.", INSTALL_OPTION);
         }
 
-        ScriptRunner runner = new ScriptRunner(install, map, Path.of(values.get(SCRIPT_OPTION)), values.containsKey(MELEE_OPTION), inspectPort,
-                                               starter);
+        ScriptRunner runner = new ScriptRunner(install, map, Path.of(values.get(SCRIPT_OPTION)), values.containsKey(MELEE_OPTION),
+                                               values.containsKey(LAN_OPTION), inspectPort, starter);
         boolean watching = values.containsKey(WATCH_OPTION);
 
         printPacked(output, runner.pack(), runner.getPackedMap());

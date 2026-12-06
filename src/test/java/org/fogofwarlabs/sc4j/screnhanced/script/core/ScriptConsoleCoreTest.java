@@ -74,7 +74,7 @@ final class ScriptConsoleCoreTest {
                                                                                             log.info(minimap === display.console.getControl(ConsoleControl.Minimap), minimap.getControl() === ConsoleControl.Minimap,
                                                                                                      display.console.getControl(ConsoleControl.CommandCard).isVisible(), minimap.isVisible(), display.console.isVisible());
                                                                                             log.info(error(function () { display.console.setResourceIcon(ResourceType.MineralsAndGas, gas); }),
-                                                                                                     error(function () { display.console.getControl(3); }), error(function () { core.console.setDialogVisible(10, true); }),
+                                                                                                     error(function () { display.console.getControl(3); }), error(function () { core.console.setDialogVisible(11, true); }),
                                                                                                      error(function () { core.console.replaceImage(7, -1); }), error(function () { core.console.setResourceIcon(7, -1); }));
                                                                                             log.info(ConsoleImage.getCount(), ConsoleImage.Console.getId(), ConsoleImage.ConsoleLeft.getId(), ConsoleImage.ConsoleCenter.getId(),
                                                                                                      ConsoleImage.ConsoleRight.getId(), ConsoleImage.ConsoleTime.getId(), ConsoleImage.ConsoleApm.getId(),
@@ -173,10 +173,10 @@ final class ScriptConsoleCoreTest {
                                                                                             log.info(ConsoleControl.getCount(), ConsoleControl.GameTimer.getId(), ConsoleControl.Apm.getId(), ConsoleControl.Messages.getId(),
                                                                                                      timer.isVisible(), apm.isVisible(), messages.isVisible(), core.console.isDialogVisible(7));
                                                                                             log.info(error(function () { timer.setPosition(1, 2); }), error(function () { apm.setChildVisible(1, false); }),
-                                                                                                     error(function () { messages.setAnchor(ConsoleAnchor.Right); }), error(function () { core.console.isDialogVisible(10); }));
+                                                                                                     error(function () { messages.setAnchor(ConsoleAnchor.Right); }), error(function () { core.console.isDialogVisible(11); }));
                                                                                             function onLocalFrame(frame) {
-                                                                                                timer.setVisible(true);
                                                                                                 display.console.setMinimapOnly(true);
+                                                                                                timer.setVisible(true);
                                                                                                 log.info(timer.isVisible(), apm.isVisible(), messages.isVisible(), error(function () { apm.getRectangle(); }));
                                                                                             }
                                                                                             """);
@@ -198,9 +198,54 @@ final class ScriptConsoleCoreTest {
 
         Assertions.assertNotNull(placement);
         Assertions.assertFalse(placement.isReadoutHidden(ScrConsolePlacement.Readout.GAME_TIMER), "local code shows the game timer");
-        Assertions.assertTrue(placement.isReadoutHidden(ScrConsolePlacement.Readout.APM), "minimap only hides the unset APM");
-        Assertions.assertTrue(placement.isReadoutHidden(ScrConsolePlacement.Readout.MESSAGES));
-        Assertions.assertEquals(List.of("10 7 8 9 false true false false", "RangeError RangeError RangeError RangeError", "true false false RangeError"),
+        Assertions.assertTrue(placement.isReadoutHidden(ScrConsolePlacement.Readout.APM), "minimap only hides the APM");
+        Assertions.assertFalse(placement.isReadoutHidden(ScrConsolePlacement.Readout.MESSAGES), "minimap only shows the message lines");
+        Assertions.assertEquals(List.of("11 7 8 9 false true false false", "RangeError RangeError RangeError RangeError", "true false true RangeError"),
+                                scenario.getInfoMessages(), scenario.getLines()::toString);
+    }
+
+    @Test
+    void the_art_control_is_only_shown_or_hidden_and_the_console_visibility_writes_every_part() throws IOException {
+        ScriptGameScenario scenario = new ScriptGameScenario(createGame(), ERROR_FUNCTION + """
+                                                                                            var art = display.console.getControl(ConsoleControl.Art);
+                                                                                            var minimap = display.console.getControl(ConsoleControl.Minimap);
+                                                                                            art.setVisible(false);
+                                                                                            log.info(ConsoleControl.Art.getId(), art.isVisible(), core.console.isDialogVisible(10), display.console.isVisible(),
+                                                                                                     display.console.isMinimapOnly());
+                                                                                            log.info(error(function () { art.setPosition(1, 2); }), error(function () { art.setAnchor(ConsoleAnchor.Right); }),
+                                                                                                     error(function () { art.setChildVisible(1, false); }));
+                                                                                            display.console.setVisible(false);
+                                                                                            log.info(display.console.isVisible(), art.isVisible(), minimap.isVisible());
+                                                                                            minimap.setVisible(true);
+                                                                                            log.info(display.console.isVisible(), display.console.isMinimapOnly());
+                                                                                            display.console.setMinimapOnly(true);
+                                                                                            log.info(display.console.isMinimapOnly(), display.console.getControl(ConsoleControl.TextBox).isVisible(),
+                                                                                                     display.console.getControl(ConsoleControl.Messages).isVisible());
+                                                                                            function onLocalFrame(frame) {
+                                                                                                display.console.setVisible(true);
+                                                                                                log.info(display.console.isVisible(), art.isVisible(), display.console.isMinimapOnly());
+                                                                                            }
+                                                                                            """);
+
+        scenario.getRuntime().start();
+
+        ConsoleSettings settings = scenario.getRuntime().getConsoleSettings();
+        ClassicConsoleGraphics graphics = new ClassicConsoleGraphics(() -> settings);
+        ScrConsolePlacement placement = graphics.findConsolePlacement();
+
+        Assertions.assertNotNull(placement);
+        Assertions.assertTrue(placement.isArtHidden());
+        Assertions.assertTrue(graphics.isPlayViewFullHeight(), "the hidden art covers no rows");
+        Assertions.assertFalse(graphics.isConsoleHidden(), "the minimap, the text box and the message lines are shown");
+
+        scenario.getRuntime().callLocalFrame(1);
+        placement = graphics.findConsolePlacement();
+
+        Assertions.assertNotNull(placement);
+        Assertions.assertFalse(placement.isArtHidden(), "local code shows every part");
+        Assertions.assertFalse(graphics.isPlayViewFullHeight());
+        Assertions.assertEquals(List.of("10 false false true false", "RangeError RangeError RangeError", "false false false", "true false",
+                                        "true true true", "true true false"),
                                 scenario.getInfoMessages(), scenario.getLines()::toString);
     }
 

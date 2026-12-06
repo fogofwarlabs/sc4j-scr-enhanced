@@ -12,13 +12,13 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * What a map script sets on the console: whether the console is shown, whether it shows only the minimap, the visibility and the top-left
- * corner of each console dialog and of the
- * controls of a dialog in the classic screen, the interface edge the classic screen of a dialog stands at ({@link ScrConsolePlacement.Anchor}),
- * the size of the minimap area, the visibility of each console readout ({@link ScrConsolePlacement.Readout}), the pictures drawn instead of the
- * console art files ({@link ScrConsoleArt}) and the pictures of the resource icons. An item the script never set, or restored, is unset, so that
- * the classic console ({@link ClassicConsoleGraphics}) shows what EUD memory gives for it; an item the script set wins over EUD memory from then
- * on. The change count grows with every change.
+ * What a map script sets on the console: the visibility of each console part, the console art, the console dialogs
+ * ({@link ScrConsolePlacement.Dialog}) and the console readouts ({@link ScrConsolePlacement.Readout}); the top-left corner of each console dialog
+ * and of the controls of a dialog in the classic screen, the interface edge the classic screen of a dialog stands at
+ * ({@link ScrConsolePlacement.Anchor}), the size of the minimap area, the pictures drawn instead of the console art files ({@link ScrConsoleArt})
+ * and the pictures of the resource icons. The console is shown while any part is shown ({@link #isConsoleVisible}). An item the script never set,
+ * or restored, is unset, so that the classic console ({@link ClassicConsoleGraphics}) shows what EUD memory gives for it; an item the script set
+ * wins over EUD memory from then on. The change count grows with every change.
  */
 public final class ConsoleSettings {
     /**
@@ -54,8 +54,7 @@ public final class ConsoleSettings {
         }
     }
 
-    private boolean consoleVisible;
-    private boolean minimapOnly;
+    private boolean artVisible;
 
     private final boolean @NotNull [] visibilitySet;
     private final boolean @NotNull [] visible;
@@ -78,11 +77,10 @@ public final class ConsoleSettings {
     private long changeCount;
 
     /**
-     * Creates a {@link ConsoleSettings} instance with the console shown and nothing else set.
+     * Creates a {@link ConsoleSettings} instance with the console art shown and nothing else set.
      */
     public ConsoleSettings() {
-        this.consoleVisible = true;
-        this.minimapOnly    = false;
+        this.artVisible = true;
 
         this.visibilitySet = new boolean[DIALOG_COUNT];
         this.visible       = new boolean[DIALOG_COUNT];
@@ -115,49 +113,125 @@ public final class ConsoleSettings {
     }
 
     /**
-     * @return {@code true} if the console is shown, {@code false} if the script hid it
+     * @return {@code true} if any console part is shown: the art, a dialog or a readout ({@link #isDialogVisible}, {@link #isReadoutVisible}), {@code false} if the script hid every part
      */
     public boolean isConsoleVisible() {
-        return this.consoleVisible;
+        if (this.artVisible) {
+            return true;
+        }
+
+        for (int index = 0; index < DIALOG_COUNT; index++) {
+            if (!this.visibilitySet[index] || this.visible[index]) {
+                return true;
+            }
+        }
+
+        for (int index = 0; index < READOUT_COUNT; index++) {
+            if (!this.readoutVisibilitySet[index] || this.readoutVisible[index]) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
-     * Sets whether the console is shown.
+     * Shows or hides every console part: the art, every dialog and every readout.
      *
-     * @param consoleVisible whether the console is shown
+     * @param consoleVisible whether every part is shown
      */
     public void setConsoleVisible(boolean consoleVisible) {
-        if (this.consoleVisible != consoleVisible) {
-            this.consoleVisible = consoleVisible;
-            this.changeCount++;
+        this.setArtVisible(consoleVisible);
+
+        for (ScrConsolePlacement.Dialog dialog : ScrConsolePlacement.Dialog.values()) {
+            this.setDialogVisible(dialog, consoleVisible);
+        }
+
+        for (ScrConsolePlacement.Readout readout : ScrConsolePlacement.Readout.values()) {
+            this.setReadoutVisible(readout, consoleVisible);
         }
     }
 
     /**
+     * Tells whether the console shows only the minimap: the art and every part but the minimap, the text box and the message lines are hidden,
+     * and those three are shown. The shorthand of the script's deprecated {@code isMinimapOnly}.
+     *
      * @return {@code true} if the console shows only the minimap, {@code false} otherwise
      */
     public boolean isMinimapOnly() {
-        return this.minimapOnly;
+        if (this.artVisible) {
+            return false;
+        }
+
+        for (ScrConsolePlacement.Dialog dialog : ScrConsolePlacement.Dialog.values()) {
+            if (this.isDialogVisible(dialog) != isMinimapOnlyPart(dialog)) {
+                return false;
+            }
+        }
+
+        for (ScrConsolePlacement.Readout readout : ScrConsolePlacement.Readout.values()) {
+            if (this.isReadoutVisible(readout) != (readout == ScrConsolePlacement.Readout.MESSAGES)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
-     * Sets whether the console shows only the minimap: the console art is not drawn, and every dialog but the minimap and the text box and every
-     * readout but the message lines is hidden unless the script set it shown.
+     * Shows the minimap, the text box and the message lines and hides the art and every other part, or shows those other parts again. The
+     * shorthand of the script's deprecated {@code setMinimapOnly}.
      *
-     * @param minimapOnly whether the console shows only the minimap
+     * @param minimapOnly {@code true} to show only the three parts, {@code false} to show the other parts again
      */
     public void setMinimapOnly(boolean minimapOnly) {
-        if (this.minimapOnly != minimapOnly) {
-            this.minimapOnly = minimapOnly;
+        this.setArtVisible(!minimapOnly);
+
+        for (ScrConsolePlacement.Dialog dialog : ScrConsolePlacement.Dialog.values()) {
+            if (!isMinimapOnlyPart(dialog)) {
+                this.setDialogVisible(dialog, !minimapOnly);
+            } else if (minimapOnly) {
+                this.setDialogVisible(dialog, true);
+            }
+        }
+
+        for (ScrConsolePlacement.Readout readout : ScrConsolePlacement.Readout.values()) {
+            if (readout != ScrConsolePlacement.Readout.MESSAGES) {
+                this.setReadoutVisible(readout, !minimapOnly);
+            } else if (minimapOnly) {
+                this.setReadoutVisible(readout, true);
+            }
+        }
+    }
+
+    private static boolean isMinimapOnlyPart(ScrConsolePlacement.@NotNull Dialog dialog) {
+        return dialog == ScrConsolePlacement.Dialog.MINIMAP || dialog == ScrConsolePlacement.Dialog.TEXT_BOX;
+    }
+
+    /**
+     * @return {@code true} if the console art is shown, {@code false} if the script hid it
+     */
+    public boolean isArtVisible() {
+        return this.artVisible;
+    }
+
+    /**
+     * Sets whether the console art is shown: hidden art is neither drawn nor hit, and the play view takes the whole game screen height.
+     *
+     * @param artVisible whether the console art is shown
+     */
+    public void setArtVisible(boolean artVisible) {
+        if (this.artVisible != artVisible) {
+            this.artVisible = artVisible;
             this.changeCount++;
         }
     }
 
     /**
-     * @return {@code true} if the script set minimap-only, the minimap size or a dialog, control or readout setting, {@code false} otherwise
+     * @return {@code true} if the script hid the art or set the minimap size or a dialog, control or readout setting, {@code false} otherwise
      */
     public boolean hasPlacementSettings() {
-        if (this.minimapOnly || this.minimapSize != ScrConsolePlacement.MINIMAP_SIZE) {
+        if (!this.artVisible || this.minimapSize != ScrConsolePlacement.MINIMAP_SIZE) {
             return true;
         }
 
@@ -192,15 +266,10 @@ public final class ConsoleSettings {
 
     /**
      * @param dialog the dialog
-     * @return {@code true} if the script showed the dialog or never set it, {@code false} if it hid it or, for a dialog but the minimap and the
-     *         text box, never set it while the console shows only the minimap
+     * @return {@code true} if the script showed the dialog or never set it, {@code false} if it hid it
      */
     public boolean isDialogVisible(ScrConsolePlacement.@NotNull Dialog dialog) {
-        if (this.visibilitySet[dialog.ordinal()]) {
-            return this.visible[dialog.ordinal()];
-        }
-
-        return !this.minimapOnly || dialog == ScrConsolePlacement.Dialog.MINIMAP || dialog == ScrConsolePlacement.Dialog.TEXT_BOX;
+        return !this.visibilitySet[dialog.ordinal()] || this.visible[dialog.ordinal()];
     }
 
     /**
@@ -432,18 +501,13 @@ public final class ConsoleSettings {
 
     /**
      * Tells whether the script lets a readout show: a shown readout is drawn as the client shows it, by the player's option where one turns it
-     * on, and a hidden one is not drawn. Of the readouts the script never set, only the message lines show while the console shows only the
-     * minimap.
+     * on, and a hidden one is not drawn.
      *
      * @param readout the readout
-     * @return {@code true} if the script showed the readout, or never set it and minimap-only does not hide it, {@code false} otherwise
+     * @return {@code true} if the script showed the readout or never set it, {@code false} if it hid it
      */
     public boolean isReadoutVisible(ScrConsolePlacement.@NotNull Readout readout) {
-        if (this.readoutVisibilitySet[readout.ordinal()]) {
-            return this.readoutVisible[readout.ordinal()];
-        }
-
-        return !this.minimapOnly || readout == ScrConsolePlacement.Readout.MESSAGES;
+        return !this.readoutVisibilitySet[readout.ordinal()] || this.readoutVisible[readout.ordinal()];
     }
 
     /**

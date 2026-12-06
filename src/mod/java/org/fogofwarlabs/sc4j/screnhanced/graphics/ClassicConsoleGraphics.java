@@ -2,7 +2,6 @@ package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
 import org.fogofwarlabs.sc4j.base.binary.LittleEndianUtils;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.Picture;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.PixelLayer;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteSheet;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrConsoleArt;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrConsolePlacement;
@@ -35,14 +34,13 @@ import java.util.function.Supplier;
  * console draws its frames instead of the installed icons.
  * <p>
  * The console settings of the game's map script ({@link ConsoleSettings}) are merged item by item: what the script set for an item wins over
- * EUD memory, and EUD memory still drives every item the script never set. The items are the console as a whole (the script can hide it), each
- * dialog's visibility (a script setting wins over a dialog that EUD memory hides by its picture size; while the script shows only the minimap,
- * every dialog but the minimap and the text box whose visibility it did not set is hidden), each dialog's position (wins over the
- * dialog's written rectangle), each control's visibility and position (win over the control's flags and rectangle), each console art file
- * ({@link ScrConsoleArt}; a script picture is drawn over the installed file's place, and a replaced frame file of the shown graphics shows the
- * whole frame instead of the transparency-masked art, the transparency still masking the dialogs) and each resource icon (a script picture wins
- * over the frame of the GRP in memory). The dialog pictures and the transparency come from EUD memory alone, the visibility of the readouts
- * ({@link ScrConsolePlacement.Readout}) from the script alone.
+ * EUD memory, and EUD memory still drives every item the script never set. The items are each dialog's visibility (a script setting wins over a
+ * dialog that EUD memory hides by its picture size), each dialog's position (wins over the dialog's written rectangle), each control's
+ * visibility and position (win over the control's flags and rectangle), each console art file ({@link ScrConsoleArt}; a script picture is drawn
+ * over the installed file's place, and a replaced frame file of the shown graphics shows the whole frame instead of the transparency-masked art,
+ * the transparency still masking the dialogs) and each resource icon (a script picture wins over the frame of the GRP in memory). The dialog
+ * pictures and the transparency come from EUD memory alone; the visibility of the console art and of the readouts
+ * ({@link ScrConsolePlacement.Readout}) comes from the script alone. The console is hidden while the script hides every part.
  * <p>
  * The plugin observes the writes through the game's memory view and never changes the game.
  */
@@ -66,11 +64,6 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin {
     private static final int BYTE_MASK = 0xFF;
     private static final int TABLE_ROW_SIZE = 2;
     private static final int TRANSPARENCY_PAIR_SIZE = 2;
-    /**
-     * The console art drawn while the console shows only the minimap: one transparent pixel, stretched over the art's place, which the console is
-     * not hit at.
-     */
-    private static final @NotNull Picture NO_ART = new Picture(1, 1, PixelLayer.ofRgba(new int[1]));
 
     /**
      * One observed dialog or console area owner: its loaded and current bytes, the bytes of its picture buffer and what the map wrote.
@@ -293,7 +286,7 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin {
     }
 
     /**
-     * @return {@code true} if the map script hid the console, {@code false} otherwise
+     * @return {@code true} if the map script hid every console part ({@link ConsoleSettings#isConsoleVisible}), {@code false} otherwise
      */
     @Override
     public boolean isConsoleHidden() {
@@ -303,26 +296,10 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin {
     }
 
     /**
-     * Tells whether the console covers no rows of the game screen, so that the play view is the whole game screen height: the selection box,
-     * the captured pointer, the camera's scroll range and jumps and the Center View centering reach the bottom edge, and the art of a hidden
-     * console takes no press. The client asks every frame.
-     * <p>
-     * The play view is the whole height while the map script hides the console or shows only the minimap.
-     *
-     * @return {@code true} if the play view is the whole game screen height, {@code false} for the play view above the console
-     */
-    @Override
-    public boolean isPlayViewFullHeight() {
-        ConsoleSettings current = this.findSettings();
-
-        return current != null && (!current.isConsoleVisible() || current.isMinimapOnly());
-    }
-
-    /**
      * Finds the picture the console draws instead of an installed art file of the shown race console, over the file's place and size. The same
      * picture is returned while the art is unchanged.
      * <p>
-     * The picture is the one the map script set for the file, else a transparent picture while the console shows only the minimap.
+     * The picture is the one the map script set for the file.
      *
      * @param art the art file
      * @return the picture, or {@code null} for the installed file
@@ -330,9 +307,8 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin {
     @Override
     public @Nullable Picture findConsoleArt(@NotNull ScrConsoleArt art) {
         ConsoleSettings current = this.findSettings();
-        Picture picture = current == null ? null : current.getArt(art);
 
-        return picture == null && current != null && current.isMinimapOnly() ? NO_ART : picture;
+        return current == null ? null : current.getArt(art);
     }
 
     /**
@@ -371,9 +347,10 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin {
     }
 
     /**
-     * Finds how the map placed the console, its map script's dialog and readout settings merged in.
+     * Finds how the map placed the console, its map script's art, dialog and readout settings merged in.
      *
-     * @return the placement, or {@code null} while the map wrote no dialog and no transparency and its script set no dialog and no readout
+     * @return the placement, or {@code null} while the map wrote no dialog and no transparency and its script set no placement setting
+     *         ({@link ConsoleSettings#hasPlacementSettings})
      */
     @Override
     public @Nullable ScrConsolePlacement findConsolePlacement() {
@@ -396,11 +373,11 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin {
     }
 
     /**
-     * Brings the placement to the written dialogs, controls, transparency and pictures and to the script's dialog and readout settings: the
-     * minimap size and the dialog anchors are the script's; a dialog is hidden when the script hid it, or when it did not set its visibility and
-     * the console shows only the minimap (but for the minimap and the text box) or EUD memory gave it a picture; a shown dialog is moved to the
-     * script's position, else to its written rectangle, else restored to its installed place; its controls are placed the same way
-     * ({@link #placeControls}). A readout is hidden while the script does not let it show ({@link ConsoleSettings#isReadoutVisible}).
+     * Brings the placement to the written dialogs, controls, transparency and pictures and to the script's art, dialog and readout settings:
+     * the minimap size and the dialog anchors are the script's; a dialog is hidden when the script hid it, or when it did not set its visibility
+     * and EUD memory gave it a picture; a shown dialog is moved to the script's position, else to its written rectangle, else restored to its
+     * installed place; its controls are placed the same way ({@link #placeControls}). The art is hidden while the script hides it
+     * ({@link ConsoleSettings#isArtVisible}), and a readout while the script does not let it show ({@link ConsoleSettings#isReadoutVisible}).
      *
      * @param current the console settings of the map script, or {@code null} without a script
      */
@@ -414,8 +391,7 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin {
 
             boolean hidden = current != null && current.isDialogVisibilitySet(dialog)
                              ? !current.isDialogVisible(dialog)
-                             : current != null && current.isMinimapOnly() && dialog != ScrConsolePlacement.Dialog.MINIMAP &&
-                               dialog != ScrConsolePlacement.Dialog.TEXT_BOX || observed != null && observed.pictureWritten;
+                             : observed != null && observed.pictureWritten;
 
             if (hidden) {
                 this.placement.hideDialog(dialog);
@@ -428,6 +404,12 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin {
             }
 
             this.placeControls(dialog, observed, current);
+        }
+
+        if (current != null && !current.isArtVisible()) {
+            this.placement.hideArt();
+        } else {
+            this.placement.restoreArt();
         }
 
         for (ScrConsolePlacement.Readout readout : ScrConsolePlacement.Readout.values()) {

@@ -23,7 +23,8 @@ import java.util.stream.Stream;
  *     --install <install> --mod <install>/mods/scr-enhanced.jar -- --ums <packed map>
  *}
  * A melee run ends the command line with {@code --melee <packed map> --computer random} instead: one computer player of a random race against
- * the human of the client's default race, name and slot. A run with a DevTools port puts the system property
+ * the human of the client's default race, name and slot. A LAN run adds {@code --lan}: the client hosts the map as a LAN game and starts it
+ * from the lobby, so it runs with the rules of a network game. A run with a DevTools port puts the system property
  * {@code -D}{@value ScriptInspector#PORT_PROPERTY}{@code =<port>} before the launch file's lines, which starts the client's DevTools server. The runtime takes the settings, storage and log folders of the mod from the install.
  * The packed map is {@code <install>/userdata/mods/scr-enhanced/script-run/<map file name>}, in the mod's storage outside the map folder the
  * client lists; the source map stays as it is.
@@ -68,6 +69,7 @@ public final class ScriptRunner {
     private static final @NotNull String MELEE_OPTION = "--melee";
     private static final @NotNull String COMPUTER_OPTION = "--computer";
     private static final @NotNull String MELEE_COMPUTER_RACES = "random";
+    private static final @NotNull String LAN_OPTION = "--lan";
     private static final @NotNull String SYSTEM_PROPERTY_PREFIX = "-D";
     private static final @NotNull String TEMPORARY_SUFFIX = ".tmp";
     private static final @NotNull String RESOURCE_PREFIX = ScriptPackage.RESOURCE_FOLDER + "/";
@@ -150,6 +152,7 @@ public final class ScriptRunner {
     private final @NotNull Path scriptFolder;
 
     private final boolean melee;
+    private final boolean lan;
     private final int inspectPort;
 
     private final @NotNull ProcessStarter starter;
@@ -164,16 +167,18 @@ public final class ScriptRunner {
      * @param map          the map to pack the scripts into
      * @param scriptFolder the script folder
      * @param melee        whether the packed map starts as a melee game instead of a Use Map Settings game
+     * @param lan          whether the client hosts the game as a LAN game instead of starting it directly
      * @param inspectPort  the port of the client's DevTools console, or {@link #NO_INSPECT_PORT} for none
      * @param starter      starts the runtime process
      */
-    public ScriptRunner(@NotNull Path install, @NotNull Path map, @NotNull Path scriptFolder, boolean melee, int inspectPort,
+    public ScriptRunner(@NotNull Path install, @NotNull Path map, @NotNull Path scriptFolder, boolean melee, boolean lan, int inspectPort,
                         @NotNull ProcessStarter starter) {
         this.install      = install.toAbsolutePath().normalize();
         this.map          = map.toAbsolutePath().normalize();
         this.scriptFolder = scriptFolder.toAbsolutePath().normalize();
 
         this.melee       = melee;
+        this.lan         = lan;
         this.inspectPort = inspectPort;
 
         this.starter = starter;
@@ -257,8 +262,8 @@ public final class ScriptRunner {
     }
 
     /**
-     * Creates the command line that starts SC:R Enhanced on the packed map, as a melee or a Use Map Settings game, with the DevTools console
-     * when the run has a port for it.
+     * Creates the command line that starts SC:R Enhanced on the packed map, as a melee or a Use Map Settings game, hosted as a LAN game for a
+     * LAN run, with the DevTools console when the run has a port for it.
      *
      * @param javaProgram the Java program
      * @return the command line, one argument per element
@@ -297,6 +302,10 @@ public final class ScriptRunner {
             command.addAll(List.of(MELEE_OPTION, this.packedMap.toString(), COMPUTER_OPTION, MELEE_COMPUTER_RACES));
         } else {
             command.addAll(List.of(MAP_SETTINGS_OPTION, this.packedMap.toString()));
+        }
+
+        if (this.lan) {
+            command.add(LAN_OPTION);
         }
 
         return command;

@@ -58,6 +58,25 @@
                                   setCameraInputEnabled: function (input, enabled) {
                                       core.local.setCameraInputEnabled(readCameraInputId(input), enabled);
                                   },
+                                  // Whether key presses reach the local input hooks while the triggers pause the game (game.pause() or a map's
+                                  // Pause Game action); false at the start.
+                                  isKeyInputWhilePaused: function () {
+                                      return core.local.isKeyInputWhilePaused();
+                                  },
+                                  // Lets key presses reach the local input hooks while the triggers pause the game, on this machine only; it stays as
+                                  // last set when the script stops.
+                                  setKeyInputWhilePaused: function (enabled) {
+                                      core.local.setKeyInputWhilePaused(enabled);
+                                  },
+                                  // Whether the pointer moves to the middle of the game screen when the triggers resume the game; true at the start.
+                                  isPointerRecentredAtResume: function () {
+                                      return core.local.isPointerRecentredAtResume();
+                                  },
+                                  // Lets the pointer move to the middle of the game screen when the triggers resume the game, or keeps it where it
+                                  // is, on this machine only; it stays as last set when the script stops.
+                                  setPointerRecentredAtResume: function (enabled) {
+                                      core.local.setPointerRecentredAtResume(enabled);
+                                  },
                                   // The map position under the pointer.
                                   getMousePosition: function () {
                                       return core.local.isViewKnown() ? createPosition(core.local.getMouseX(), core.local.getMouseY()) : null;
@@ -101,7 +120,8 @@
                                       core.local.setButtonState(conditionValue, requireObject(state, buttonStatePrototype, 'A button state').id);
                                   },
                                   // Pauses and resumes the game as the game menu does, with the local player's Pause and Resume commands, which run
-                                  // in a later turn on every peer; a network pause takes one of the player's pauses left. Nothing in a replay.
+                                  // in a later turn on every peer; a network pause takes one of the player's pauses left. Nothing in a replay. The
+                                  // triggers, onFrame and the channel handlers wait until the resume.
                                   requestPause: function () {
                                       core.local.requestPause();
                                   },

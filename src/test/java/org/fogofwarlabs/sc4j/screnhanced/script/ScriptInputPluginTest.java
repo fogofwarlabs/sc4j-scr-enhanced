@@ -20,8 +20,8 @@ import java.util.Map;
 /**
  * Tests how {@link ScriptInputPlugin} hands the local keys, mouse buttons, chat lines and played frames to the local hooks: the event values,
  * the consumption, the script commands the hooks send, the local information and the local screen move of {@code onLocalFrame}, a replay,
- * a game without a submitter or a script, the refusal of the local information in shared code, and the camera lock of local code, which stays
- * after the script stops.
+ * a game without a submitter or a script, the refusal of the local information in shared code, and the camera lock and the pause switches of
+ * local code, which stay after the script stops.
  */
 final class ScriptInputPluginTest {
     private static final int KEY_Q = 0x51;
@@ -169,6 +169,44 @@ final class ScriptInputPluginTest {
                                                                    });
                                                                    attempt('read', function () {
                                                                        return local.isCameraInputEnabled(CameraInput.Hotkeys);
+                                                                   });
+                                                                   log.info(results.splice(0).join(', '));
+                                                               }
+                                                               """;
+
+    /**
+     * Calls the pause switches in shared code, with a wrong switch, and in local code, where it lets the keys reach the hooks in a pause and keeps
+     * the pointer at the resume.
+     */
+    private static final @NotNull String PAUSE_SWITCH_SCRIPT = """
+                                                               var results = [];
+                                                               function attempt(name, call) {
+                                                                   try {
+                                                                       results.push(name + ' ' + call());
+                                                                   } catch (error) {
+                                                                       results.push(name + ' ' + error.name);
+                                                                   }
+                                                               }
+                                                               function onFrame(frame) {
+                                                                   attempt('keys', function () {
+                                                                       return local.setKeyInputWhilePaused(true);
+                                                                   });
+                                                                   attempt('pointer', function () {
+                                                                       return core.local.isPointerRecentredAtResume();
+                                                                   });
+                                                                   log.info(results.splice(0).join(', '));
+                                                               }
+                                                               function onLocalFrame(frame) {
+                                                                   attempt('start', function () {
+                                                                       return local.isKeyInputWhilePaused() + ' ' + local.isPointerRecentredAtResume();
+                                                                   });
+                                                                   attempt('switch', function () {
+                                                                       return local.setPointerRecentredAtResume(0);
+                                                                   });
+                                                                   local.setKeyInputWhilePaused(true);
+                                                                   local.setPointerRecentredAtResume(false);
+                                                                   attempt('set', function () {
+                                                                       return local.isKeyInputWhilePaused() + ' ' + local.isPointerRecentredAtResume();
                                                                    });
                                                                    log.info(results.splice(0).join(', '));
                                                                }
@@ -391,5 +429,26 @@ final class ScriptInputPluginTest {
                                         "id RangeError, kind TypeError, enabled TypeError, lock undefined, read false"), messages);
         Assertions.assertTrue(plugin.isCameraInputBlocked(ScrCameraInput.HOTKEYS));
         Assertions.assertFalse(plugin.isCameraInputBlocked(ScrCameraInput.ZOOM), "neither the shared call nor a wrong switch locks");
+    }
+
+    @Test
+    void the_pause_switches_work_in_local_code_only_and_answer_for_the_plugin() throws IOException {
+        List<String> messages = new ArrayList<>();
+        Game game = createGame();
+        ScriptRuntime runtime = startRuntime(messages, game, PAUSE_SWITCH_SCRIPT);
+        ScriptInputPlugin plugin = new ScriptInputPlugin(() -> runtime, () -> null, game.getInterfaceLink().getLocalView());
+        ScriptInputPlugin withoutScript = new ScriptInputPlugin(() -> null, () -> null, new LocalView());
+
+        Assertions.assertFalse(plugin.isKeyInputTakenWhileTriggerPaused(), "no keys in a trigger pause at the start");
+        Assertions.assertTrue(plugin.isPointerRecentredAtUnpause(), "the pointer moves at the resume at the start");
+
+        runtime.runFrame(1);
+        plugin.onFramePlayed(1);
+
+        Assertions.assertEquals(List.of("keys TypeError, pointer TypeError", "start false true, switch TypeError, set true false"), messages);
+        Assertions.assertTrue(plugin.isKeyInputTakenWhileTriggerPaused());
+        Assertions.assertFalse(plugin.isPointerRecentredAtUnpause());
+        Assertions.assertFalse(withoutScript.isKeyInputTakenWhileTriggerPaused(), "a game without a script takes no keys in a trigger pause");
+        Assertions.assertTrue(withoutScript.isPointerRecentredAtUnpause(), "a game without a script moves the pointer");
     }
 }

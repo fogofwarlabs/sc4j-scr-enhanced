@@ -118,10 +118,10 @@
     var consoleControlPrototype = create(typePrototype);
     var consoleImagePrototype = create(typePrototype);
     var consoleAnchorPrototype = create(typePrototype);
-    // The console parts: the console dialogs, then the readouts the console draws apart from them.
+    // The console parts: the console dialogs, then the readouts the console draws apart from them, then the console art.
     var ConsoleControl = createConstantTable(consoleControlPrototype,
                                              ['CommandCard', 'Selection', 'Resources', 'Portrait', 'Minimap', 'Menu', 'TextBox', 'GameTimer', 'Apm',
-                                              'Messages'], 10, 'Control ');
+                                              'Messages', 'Art'], 11, 'Control ');
     // The console art files of the shown race console: SD frame, HD/HD2 pieces, time and APM plates, portrait overlay.
     var ConsoleImage = createConstantTable(consoleImagePrototype,
                                            ['Console', 'ConsoleLeft', 'ConsoleCenter', 'ConsoleRight', 'ConsoleTime', 'ConsoleApm', 'Conover'], 7,
@@ -160,8 +160,8 @@
         return values === null ? null : freeze({x: values[0], y: values[1], width: values[2], height: values[3]});
     }
 
-    // A console control: one of the console dialogs, placed by its top left in the classic 640 by 480 screen, or one of the readouts, which are
-    // only shown or hidden: the lower layer refuses their other functions.
+    // A console control: one of the console dialogs, placed by its top left in the classic 640 by 480 screen, or one of the readouts or the
+    // console art, which are only shown or hidden: the lower layer refuses their other functions.
     var consoleControlObjectPrototype = {
         getControl: function () {
             return this.control;
@@ -220,14 +220,14 @@
 
     // The console. A setting wins over what EUD memory gives for the same item; EUD memory still drives the items the script never set.
     var gameConsole = freeze({
+                                 // Shows or hides every console part; visible while any part is shown.
                                  setVisible: function (visible) {
                                      core.console.setVisible(visible === true);
                                  },
                                  isVisible: function () {
                                      return core.console.isVisible();
                                  },
-                                 // Shows only the minimap: no console art, no dialog but the minimap and the text box and no readout but the
-                                 // message lines unless the script shows it.
+                                 // Deprecated: shows only the minimap, the text box and the message lines, or the other parts again.
                                  setMinimapOnly: function (minimapOnly) {
                                      core.console.setMinimapOnly(minimapOnly === true);
                                  },

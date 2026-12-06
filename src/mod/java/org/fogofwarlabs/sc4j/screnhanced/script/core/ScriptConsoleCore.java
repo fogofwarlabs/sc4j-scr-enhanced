@@ -16,10 +16,11 @@ import org.mozilla.javascript.Scriptable;
  * memory gives, the script's setting winning for each item it set. The functions run in shared and local code; shared code sets the console of
  * every peer, local code only the local one. They change no game state.
  * <p>
- * {@code setVisible(visible)} and {@code isVisible()} (the whole console); {@code setMinimapOnly(minimapOnly)} and {@code isMinimapOnly()} (the
- * console shows only the minimap: no console art, and no dialog but the minimap and the text box and no readout but the message lines unless the
- * script showed it); {@code setDialogVisible(dialog, visible)} and {@code isDialogVisible(dialog)} for the dialogs of
- * {@link ScrConsolePlacement.Dialog} in order, then the readouts of {@link ScrConsolePlacement.Readout} in order;
+ * {@code setVisible(visible)} (shows or hides every console part) and {@code isVisible()} (any part shown); {@code setMinimapOnly(minimapOnly)}
+ * and {@code isMinimapOnly()} (deprecated: only the minimap, the text box and the message lines shown, or the other parts shown again);
+ * {@code setDialogVisible(part, visible)} and {@code isDialogVisible(part)} for the console parts: the dialogs of
+ * {@link ScrConsolePlacement.Dialog} in order, then the readouts of {@link ScrConsolePlacement.Readout} in order, then the console art
+ * ({@value #ART_PART});
  * {@code setDialogPosition(dialog, x, y)} (the top left in the classic {@code 640} by {@code 480} screen) and
  * {@code setDialogAnchor(dialog, anchor)} (the interface edge the classic screen of the dialog's positions stands at, the order of
  * {@link ScrConsolePlacement.Anchor}: {@code 0} left, {@code 1} centered, {@code 2} right) for the dialogs of {@link ScrConsolePlacement.Dialog}
@@ -47,6 +48,10 @@ final class ScriptConsoleCore {
      */
     private static final int MAXIMUM_MINIMAP_SIZE = LocalDisplay.CLASSIC_HEIGHT;
     private static final int RECTANGLE_VALUES = 4;
+    /**
+     * The console part ID of the console art, after the dialogs and the readouts.
+     */
+    private static final int ART_PART = 10;
 
     private final @NotNull ScriptGame scriptGame;
     private final @NotNull ConsoleSettings settings;
@@ -90,8 +95,10 @@ final class ScriptConsoleCore {
 
             if (part < DIALOGS.length) {
                 this.settings.setDialogVisible(DIALOGS[part], visible);
-            } else {
+            } else if (part < ART_PART) {
                 this.settings.setReadoutVisible(READOUTS[part - DIALOGS.length], visible);
+            } else {
+                this.settings.setArtVisible(visible);
             }
 
             return Context.getUndefinedValue();
@@ -99,8 +106,11 @@ final class ScriptConsoleCore {
         ScriptCoreUtils.defineFunction(global, namespace, "isDialogVisible", 1, (context, scope, thisObject, arguments) -> {
             int part = readPart(arguments);
 
-            return part < DIALOGS.length ? this.settings.isDialogVisible(DIALOGS[part])
-                                         : this.settings.isReadoutVisible(READOUTS[part - DIALOGS.length]);
+            if (part < DIALOGS.length) {
+                return this.settings.isDialogVisible(DIALOGS[part]);
+            }
+
+            return part < ART_PART ? this.settings.isReadoutVisible(READOUTS[part - DIALOGS.length]) : this.settings.isArtVisible();
         });
         ScriptCoreUtils.defineFunction(global, namespace, "setDialogPosition", 3, (context, scope, thisObject, arguments) -> {
             this.settings.setDialogPosition(readDialog(arguments), ScriptCoreUtils.readInteger(arguments, 1), ScriptCoreUtils.readInteger(arguments, 2));
@@ -212,13 +222,13 @@ final class ScriptConsoleCore {
     }
 
     /**
-     * Reads the console part of the first argument: a dialog of {@link ScrConsolePlacement.Dialog} by its ordinal, or a readout of
-     * {@link ScrConsolePlacement.Readout} by its ordinal after the dialogs.
+     * Reads the console part of the first argument: a dialog of {@link ScrConsolePlacement.Dialog} by its ordinal, a readout of
+     * {@link ScrConsolePlacement.Readout} by its ordinal after the dialogs, or the console art ({@value #ART_PART}).
      *
      * @throws EcmaError if the argument is not an integer or names no console part
      */
     private static int readPart(@NotNull Object @NotNull [] arguments) {
-        return ScriptCoreUtils.requireId("console control", ScriptCoreUtils.readInteger(arguments, 0), DIALOGS.length + READOUTS.length);
+        return ScriptCoreUtils.requireId("console control", ScriptCoreUtils.readInteger(arguments, 0), ART_PART + 1);
     }
 
     /**

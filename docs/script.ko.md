@@ -42,7 +42,7 @@ SC4J.bat tool scr-enhanced script <command> [arguments]
 | `init <folder>` | 새 스크립트 폴더를 만듦. 폴더는 없거나 비어 있어야 함 |
 | `init <folder> --ts` | 새 TypeScript 프로젝트를 만듦(2.6절). 폴더는 없거나 비어 있어야 함 |
 | `check <folder>` | 스크립트 폴더의 오류와 경고를 출력 |
-| `run <map> --script <folder> [--melee] [--watch] [--inspect[=<port>]] [--install <folder>]` | 폴더를 맵 복사본에 넣고 그 맵으로 SC:R Enhanced를 시작 |
+| `run <map> --script <folder> [--melee] [--lan] [--watch] [--inspect[=<port>]] [--install <folder>]` | 폴더를 맵 복사본에 넣고 그 맵으로 SC:R Enhanced를 시작 |
 | `pack <map> --script <folder> -o <output>` | 스크립트 패키지를 넣은 맵을 `<output>`에 씀. 이전 패키지는 교체 |
 | `pack <map> --script <folder> -o <output> --protect` | 같은 일을 보호된 맵으로(6장) |
 | `pack <map> --script <folder> -o <output> --compatibility <mark>` | 같은 일을 호환성 표시 `enhanced-only`, `compatible`, `auto` 중 하나로(8장) |
@@ -50,7 +50,7 @@ SC4J.bat tool scr-enhanced script <command> [arguments]
 | `trace <source map> --at <script>:<line>` | 보호된 스크립트의 줄에 해당하는 원래 줄을 출력 |
 | `trace <source map> --log <file>` | 로그 같은 파일을 원래 줄로 바꿔 출력 |
 
-`run`은 맵 설정 사용 게임을, `--melee`를 주면 무작위 종족 컴퓨터 하나와 하는 밀리 게임을 시작합니다. 맵 복사본은 `<install>/userdata/mods/scr-enhanced/script-run/`에 놓이고 원본 맵은 그대로입니다. `--watch`를 주면 폴더가 바뀔 때 다시 넣고, 맵을 다시 시작하면 불러옵니다. `--inspect`를 주면 DevTools로 스크립트를 디버그할 수 있습니다(2.7절). `--install`은 다른 SC4J 설치본을 지정합니다. 명령은 게임이 끝나면 끝납니다.
+`run`은 맵 설정 사용 게임을, `--melee`를 주면 무작위 종족 컴퓨터 하나와 하는 밀리 게임을 시작합니다. `--lan`을 주면 게임을 UDP 6118 포트의 LAN 게임으로 열고 로비에서 저절로 시작하므로, 멀티플레이 게임의 규칙으로 진행됩니다(`game.settings.isMultiplayer()`, 일시 정지, 치트, 저장). 맵 복사본은 `<install>/userdata/mods/scr-enhanced/script-run/`에 놓이고 원본 맵은 그대로입니다. `--watch`를 주면 폴더가 바뀔 때 다시 넣고, 맵을 다시 시작하면 불러옵니다. `--inspect`를 주면 DevTools로 스크립트를 디버그할 수 있습니다(2.7절). `--install`은 다른 SC4J 설치본을 지정합니다. 명령은 게임이 끝나면 끝납니다.
 
 이 저장소를 복제했다면 같은 명령을 Gradle로 실행할 수 있습니다. 경로는 저장소 루트 기준입니다.
 
@@ -238,8 +238,8 @@ SC4J.bat tool scr-enhanced script run Map.scx --script my-map --inspect
 
 | 게임 | 컨텍스트 |
 |---|---|
-| 싱글 플레이, `run`도 | `Shared code`(기본): 게임과 스크립트 변수를 바꿀 수 있음. `Local code` |
-| 멀티 플레이, 리플레이 | `Local code`만: 공유 코드 전용 함수가 예외를 던지므로 콘솔이 게임끼리 달라지게 할 수 없음 |
+| 싱글 플레이, `--lan` 없는 `run`도 | `Shared code`(기본): 게임과 스크립트 변수를 바꿀 수 있음. `Local code` |
+| 멀티 플레이, `run --lan`도, 리플레이 | `Local code`만: 공유 코드 전용 함수가 예외를 던지므로 콘솔이 게임끼리 달라지게 할 수 없음 |
 
 콘솔에 있는 것:
 
@@ -316,7 +316,7 @@ function onStart() {
 | `onFrame(frame)` | 매 프레임, 트리거보다 먼저 |
 | `onUnitCreated`, `onUnitCompleted`, `onUnitDied`, `onUnitDamaged`, `onOrderIssued`, `onTargetAcquired`, `onUnitTrained`, `onResearchCompleted`, `onUpgradeCompleted`, `onSpellCast`, `onBulletCreated`, `onBulletHit`, `onOwnerChanged`, `onUnitLoaded`, `onUnitUnloaded`, `onPlayerLeft`, `onPlayerResult` | 프레임의 이벤트마다 한 번 |
 | `onBeforeDamage`, `onBeforeOrder`, `onBeforeTargetAcquired` | 결정. 게임 루틴 안에서, 게임은 읽기 전용. 결정만 바꿈 |
-| `onLocalKeyDown`, `onLocalKeyUp`, `onLocalMouseDown`, `onLocalMouseUp`, `onLocalChat`, `onLocalButtonPressed`, `onLocalButtonTargeted` | 로컬 플레이어의 입력, 게임이 처리하기 전. 리플레이와 관전자에게는 없음 |
+| `onLocalKeyDown`, `onLocalKeyUp`, `onLocalMouseDown`, `onLocalMouseUp`, `onLocalChat`, `onLocalButtonPressed`, `onLocalButtonTargeted` | 로컬 플레이어의 입력, 게임이 처리하기 전. 리플레이와 관전자에게는 없음. `game.pause()` 중의 키는 `local.setKeyInputWhilePaused(true)`일 때만(5.12절) |
 | `onLocalFrame(frame)` | 이 컴퓨터가 프레임을 진행할 때마다 그 뒤에 |
 | `onRender(screen)` | `onLocalFrame` 뒤, 그리기용 |
 
@@ -386,7 +386,7 @@ defineHooks({
 | 전역 | 내용 | 예 |
 |---|---|---|
 | `game` | 게임: 프레임, 타이머, 플레이어, 유닛, 맵, 스위치, 카운트다운, 리더보드, 설정, 시야, 전투 | `game.units.find({type: UnitType.TerranMarine, owner: player})` |
-| `local` | 이 컴퓨터만 아는 것: 로컬 플레이어, 화면, 마우스, 카메라 잠금, 로컬 선택, 커맨드 카드 상태. 로컬 코드 전용 | `local.getPlayer()` |
+| `local` | 이 컴퓨터만 아는 것: 로컬 플레이어, 화면, 마우스, 카메라 잠금, 일시 정지 설정, 로컬 선택, 커맨드 카드 상태. 로컬 코드 전용 | `local.getPlayer()` |
 | `display` | 표시: 콘솔, stat_txt 문자열, 메시지 줄, 소리, 이미지 그래픽, 커맨드 카드 | `display.messages.clear()` |
 | `sync` | 게임 사이의 채널 | `sync.createChannel(handler)` |
 | `random` | 스크립트 난수. 공유 코드 전용 | `random.nextInt(4)` |
@@ -566,9 +566,10 @@ defineHooks({
 - `ConsoleChild`는 `setChildVisible`, `setChildPosition`, `restoreChild`, `getChildRectangle`에 쓰는 콘솔 대화 상자 컨트롤의 이름입니다: `ConsoleChild.MinimapArea`, `MinimapTerrain`, `CommandCardButton1`~`CommandCardButton9`, `SelectionWireframe`, `ResourcesCountdown`, `MenuButton` 등. 전체 목록은 선언 파일에 있습니다.
 - `setAnchor(ConsoleAnchor.Right)`를 쓰면 컨트롤의 위치가 인터페이스 오른쪽 가장자리를 기준으로 놓입니다. 640 단위에 맞춘 배치가 어떤 너비에서도 오른쪽 가장자리와 같은 거리에 있습니다. `Left`와 `Center`(기본값)도 같은 방식입니다.
 - `ConsoleControl.GameTimer`, `ConsoleControl.Apm`, `ConsoleControl.Messages`는 게임 타이머, APM, 메시지 줄입니다. `getControl(control).setVisible(false)`는 플레이어 옵션이 켜져 있어도 숨기고, `setVisible(true)`는 플레이어 옵션대로 다시 보이게 합니다. 플레이어 설정은 바뀌지 않습니다. 숨긴 APM은 낮은 APM 알림도 내지 않습니다. 이 셋은 보이기와 숨기기만 됩니다. 다른 함수는 `RangeError`를 던집니다.
-- `display.console.setMinimapOnly(true)`는 미니맵만 보입니다. 콘솔 그림을 그리지 않아 그 자리로 맵이 보이고, 다른 대화 상자와 게임 타이머, APM은 스크립트가 `getControl(control).setVisible(true)`로 보이지 않는 한 모두 숨겨집니다. 채팅 입력 상자와 메시지 줄은 그대로입니다.
-- `display.console.setVisible(false)`는 콘솔 전체를 숨깁니다. 메시지 줄과 채팅 입력 상자도 숨겨집니다.
-- 콘솔을 숨기거나(`display.console.setVisible(false)`) 미니맵만 보일 때는 맵 화면이 화면 높이 전체를 씁니다. 드래그 선택 상자, 포인터, 스크롤, 카메라 이동과 Center View가 화면 아래 끝까지 닿습니다. 숨긴 콘솔은 클릭을 받지 않습니다.
+- `ConsoleControl.Art`는 콘솔 그림입니다: 테두리, 시간과 APM 판, 초상화 테두리입니다. 보이기와 숨기기만 됩니다. 숨기면 콘솔 자리로 맵이 보이고 맵 화면이 화면 높이 전체를 씁니다. 드래그 선택 상자, 포인터, 스크롤, 카메라 이동과 Center View가 화면 아래 끝까지 닿습니다. 콘솔 그림이 보이는 동안에는 다른 부분을 숨겨도 맵 화면이 콘솔 위에서 끝납니다.
+- `display.console.setVisible(false)`는 콘솔 그림을 포함한 모든 콘솔 부분을 숨기고, `setVisible(true)`는 모든 부분을 다시 보이게 합니다. 모든 부분이 숨겨지면 콘솔은 메시지 줄과 채팅 입력 상자를 포함해 아무것도 그리지 않고 클릭도 받지 않습니다. `display.console.isVisible()`은 한 부분이라도 보이면 `true`입니다. 일부만 숨기려면 부분마다 숨깁니다.
+- `ConsoleControl.TextBox`가 숨겨져 있으면 Enter를 눌러도 채팅 입력 상자가 열리지 않습니다.
+- `display.console.setMinimapOnly(true)`는 더 이상 권장하지 않으며 0.3.0에서 없어집니다. 미니맵, 채팅 입력 상자, 메시지 줄을 보이게 하고 콘솔 그림과 나머지 부분을 모두 숨기며, `false`는 그 나머지 부분을 다시 보이게 합니다. `isMinimapOnly()`는 부분이 그렇게 설정되어 있는지 알려 줍니다.
 - `display.console.setMinimapSize(size)`는 미니맵 영역을 128 대신 가로세로 `size` 단위로 그립니다. 클릭도 그 크기를 따릅니다. 미니맵 대화 상자도 함께 커져 가로 `10 + size`, 세로 `37 + size` 단위가 되고, 영역은 여전히 대화 상자 왼쪽 위에서 6, 33에 있습니다. 원래 자리에서는 대화 상자의 왼쪽 아래가 유지되어 영역이 화면 안에 남고, `setPosition`으로 놓은 대화 상자는 왼쪽 위가 유지됩니다.
 
 ```js
@@ -588,6 +589,13 @@ display.console.getControl(ConsoleControl.Apm).setVisible(false);
 ```
 
 게임 타이머와 APM이 숨겨지고, 메시지와 채팅은 그대로입니다.
+
+```js
+display.console.setVisible(false);
+display.console.getControl(ConsoleControl.Minimap).setVisible(true);
+```
+
+미니맵만 보이고, 맵 화면이 화면 높이 전체를 씁니다.
 
 ### 5.6 데이터 파일
 
@@ -675,6 +683,9 @@ UnitType.TerranSCV.setFlingyType(FlingyType.create({sprite: drillerSprite, base:
 ```
 
 - `game.createBullet(weapon, source, position, {target, flingy, direction})`은 직접 만든 플링기 타입으로 유닛이나 위치를 향해 총알을 쏩니다. `bullet.detonate()`는 총알이 대상에 닿았을 때처럼 끝내고, 그 Death가 무기를 적용합니다.
+- `bullet.setHeld(true)`는 다음 프레임부터 총알을 붙잡아 둡니다. 애니메이션, 이동, 남은 시간 감소, 명중, 지속 피해가 모두 멈추며, 붙잡힌 사이오닉 스톰은 피해를 주지 않고 끝나지도 않습니다. `bullet.setHeld(false)`는 총알을 다시 움직이게 하고, `bullet.isHeld()`는 어느 쪽인지 알려 줍니다.
+- `setHeld`는 공유 코드 전용입니다. 새 총알은 풀린 상태로 시작합니다. 모든 총알을 붙잡으려면 `game.getBullets()`와 `onBulletCreated`에서 부르세요.
+- 붙잡힌 사이에 대상이 죽으면, 다른 총알과 마찬가지로 총알이 다시 움직일 때 대상이 없습니다.
 
 ### 5.8 소리
 
@@ -766,6 +777,39 @@ function onLocalFrame() {
 - 트리거의 Center View와 `local.setScreenPosition`은 여전히 카메라를 움직입니다.
 - 미니맵의 명령, 대상 지정, 핑은 그대로 동작합니다. Shift+F2~F4는 여전히 화면 위치를 저장하고, 부대도 여전히 선택됩니다.
 - 플레이어의 스크롤 설정은 그대로입니다.
+
+### 5.12 일시 정지
+
+`game.pause()`는 Pause Game 액션처럼 게임을 멈추고, `game.resume()`은 다시 진행합니다. 이 예제에서는 플레이어가 Pause 키로 멈추고 다시 진행합니다.
+
+```js
+const toggle = sync.createChannel(() => {
+    if (game.isPaused()) {
+        game.resume();
+    } else {
+        game.pause();
+    }
+});
+
+function onLocalFrame() {
+    local.setKeyInputWhilePaused(true);
+    local.setPointerRecentredAtResume(false);
+}
+
+function onLocalKeyDown(event) {
+    if (event.getKey() === Key.Pause) {
+        toggle.send(1);
+        event.consume();
+    }
+}
+```
+
+- `game.pause()` 중에는 프레임이 진행되지 않아 프레임 번호, 유닛, 총알이 멈춥니다. `onFrame`, 트리거, 채널 핸들러는 계속 실행되므로 멈춘 동안 보낸 채널 값은 멈춘 동안 처리됩니다.
+- `game.pause()`는 멀티플레이 게임에서는 아무것도 하지 않습니다.
+- 스타크래프트처럼 멈춘 동안에는 `onLocalKeyDown`과 `onLocalKeyUp`에 키가 오지 않습니다. `local.setKeyInputWhilePaused(true)`로 키를 받을 수 있고, 맵의 Pause Game 액션으로 멈춘 동안에도 같습니다. 멈춘 동안에도 동작하는 키(Ctrl+M, Ctrl+S, F5, Alt+Enter, Alt+F1, Ctrl+Alt+F, 편집 키)와 Enter, F10은 게임이 처리합니다. 마우스 버튼은 멈춘 동안에도 `onLocalMouseDown`에 옵니다.
+- 다시 진행할 때 스타크래프트처럼 포인터가 게임 화면 가운데로 옮겨집니다. `local.setPointerRecentredAtResume(false)`는 포인터를 그 자리에 둡니다.
+- 두 설정은 로컬 코드 전용이고 이 컴퓨터에만 적용되며, 스크립트가 멈춰도 마지막으로 정한 대로 남습니다. `local.isKeyInputWhilePaused()`와 `local.isPointerRecentredAtResume()`은 어느 쪽인지 알려 줍니다.
+- `local.requestPause()`는 게임 메뉴의 일시 정지입니다. 화면이 회색이 되고 누가 멈췄는지 보여 주며, 키는 로컬 입력 훅에 오고, 트리거, `onFrame`, 채널 핸들러는 다시 진행할 때까지 기다립니다. 멀티플레이 게임에서도 동작하며 플레이어의 일시 정지 횟수를 하나 씁니다.
 
 ## 6. 맵 보호
 

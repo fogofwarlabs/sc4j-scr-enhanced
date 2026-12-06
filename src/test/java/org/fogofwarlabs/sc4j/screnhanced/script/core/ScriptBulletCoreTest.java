@@ -21,7 +21,7 @@ import java.util.List;
 /**
  * Tests {@code core.bullet}, {@code core.unit.useWeapon}, the {@code Bullet} objects of the prelude and the bullet of the bullet event records
  * in a live melee game: a created bullet and its fields, the writes of its target and time, the end of an object when its bullet is gone and
- * its entry holds another one, the shared and local code checks, and the same game state from the same bullets.
+ * its entry holds another one, a held bullet, the shared and local code checks, and the same game state from the same bullets.
  */
 @RequiresInstallation
 @ExtendWith(GameResourcesExtension.class)
@@ -30,6 +30,14 @@ final class ScriptBulletCoreTest {
      * The weapon of the bullets: the Gauss Rifle of the Marine, whose bullet appears at the target and dies at once.
      */
     private static final int WEAPON = ScrWeaponIds.GAUSS_RIFLE;
+    /**
+     * The weapon of the held bullet: the Gemini Missiles of the Wraith, whose bullet flies to its target.
+     */
+    private static final int FLYING_WEAPON = ScrWeaponIds.GEMINI_MISSILES;
+    /**
+     * The frames the hold test runs: the bullet is held for the first ones and released for the rest.
+     */
+    private static final int HOLD_FRAMES = 8;
     /**
      * The frames the end test runs at most until the bullet is gone.
      */
@@ -159,6 +167,59 @@ final class ScriptBulletCoreTest {
                                         "reused true true true false true",
                                         "local TypeError true",
                                         "local TypeError"), scenario.getInfoMessages(), scenario.getLines()::toString);
+    }
+
+    @Test
+    void a_held_bullet_stays_until_it_is_released(@NotNull InstallationTestResources resources) throws IOException {
+        LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), """
+                                                                                                     var bullet;
+                                                                                                     var start;
+                                                                                                     var frames = 0;
+                                                                                                     function describe() {
+                                                                                                         return bullet.getPosition().getX() + ' ' + bullet.getPosition().getY() + ' ' + bullet.getRemainingTime() + ' ' +
+                                                                                                                bullet.getState().getName();
+                                                                                                     }
+                                                                                                     function onStart() {
+                                                                                                         var human = game.players.getHumans()[0];
+                                                                                                         var commandCenter = game.units.findOne({type: UnitType.TerranCommandCenter, owner: human});
+                                                                                                         var hatchery = game.units.findOne({type: UnitType.ZergHatchery});
+                                                                                                         var wraith = game.units.create(UnitType.TerranWraith, human, commandCenter.getPosition());
+                                                                                                         bullet = game.createBullet(WeaponType.get(%d), wraith, wraith.getPosition(), {target: hatchery});
+                                                                                                         log.info('created ' + bullet.isHeld());
+                                                                                                         bullet.setHeld(true);
+                                                                                                         start = describe();
+                                                                                                         try {
+                                                                                                             core.bullet.setHeld(bullet.getId(), 1);
+                                                                                                         } catch (error) {
+                                                                                                             log.info(error.name);
+                                                                                                         }
+                                                                                                     }
+                                                                                                     function onFrame() {
+                                                                                                         frames++;
+                                                                                                         if (frames === 4) {
+                                                                                                             log.info('held ' + bullet.isHeld() + ' ' + (describe() === start));
+                                                                                                             bullet.setHeld(false);
+                                                                                                         } else if (frames === 7) {
+                                                                                                             log.info('released ' + bullet.isHeld() + ' ' + bullet.exists() + ' ' + (describe() !== start));
+                                                                                                         }
+                                                                                                     }
+                                                                                                     function onLocalFrame() {
+                                                                                                         try {
+                                                                                                             bullet.setHeld(true);
+                                                                                                         } catch (error) {
+                                                                                                             log.info('local ' + error.name + ' ' + bullet.isHeld());
+                                                                                                         }
+                                                                                                     }
+                                                                                                     """.formatted(FLYING_WEAPON));
+
+        for (int frame = 0; frame < HOLD_FRAMES; frame++) {
+            scenario.stepFrame();
+        }
+
+        scenario.runLocalFrame();
+
+        Assertions.assertEquals(List.of("created false", "TypeError", "held true true", "released false true true", "local TypeError false"),
+                                scenario.getInfoMessages(), scenario.getLines()::toString);
     }
 
     @Test

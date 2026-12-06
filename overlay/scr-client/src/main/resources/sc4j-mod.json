@@ -18,7 +18,9 @@
   "website": "https://github.com/fogofwarlabs/sc4j",
   "images": {"icon": "meta/icon.png", "banner": "meta/banner.png"},
   "engineDefaults": {"gameFrameLimit": 300, "menuFrameLimit": 100},
-  "tools": [{"id": "script", "main": "org.fogofwarlabs.sc4j.screnhanced.script.ScriptTool"}],
+  "tools": [
+    {"id": "script", "description": {"en": "Map script tool: init, check, pack, unpack, trace, run.", "ko": "맵 스크립트 도구: init, check, pack, unpack, trace, run."}}
+  ],
   "folders": [
     {"id": "maps", "path": "maps", "label": {"en": "Open maps folder", "ko": "맵 폴더 열기"}},
     {"id": "replays", "path": "replays", "label": {"en": "Open replays folder", "ko": "리플레이 폴더 열기"}},

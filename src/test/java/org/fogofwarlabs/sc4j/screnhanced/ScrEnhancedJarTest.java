@@ -6,9 +6,11 @@ import org.fogofwarlabs.sc4j.engine.mod.identity.ModIdentity;
 import org.fogofwarlabs.sc4j.manifest.ManifestException;
 import org.fogofwarlabs.sc4j.manifest.ModManifest;
 import org.fogofwarlabs.sc4j.manifest.ModManifestReader;
+import org.fogofwarlabs.sc4j.manifest.ModToolEntry;
 import org.fogofwarlabs.sc4j.manifest.settings.SettingDefinition;
 import org.fogofwarlabs.sc4j.manifest.version.EngineVersion;
 import org.fogofwarlabs.sc4j.scr.ScrMod;
+import org.fogofwarlabs.sc4j.scr.extension.ScrToolExtension;
 import org.fogofwarlabs.sc4j.screnhanced.clone.CloneOverlay;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
@@ -30,8 +32,8 @@ import java.util.stream.Stream;
  * (package {@code org.fogofwarlabs.sc4j.screnhanced}), its own resources ({@code src/mod/resources}), the files the overlay adds and the
  * bundled Rhino (its classes without {@code module-info.class}, and its licence text), and of the shared entries exactly the files the
  * overlay replaces differ (a replaced source as its class and nested classes) besides the notice of each build ({@code META-INF/NOTICE});
- * its manifest has its own mod id with the SC:R mod's entry, engine version and settings; and its mod identity differs from the SC:R mod's
- * first in the mod id.
+ * its manifest has its own mod id with the SC:R mod's entry, engine version and settings, and declares exactly the tools of its tool
+ * extensions; and its mod identity differs from the SC:R mod's first in the mod id.
  */
 final class ScrEnhancedJarTest {
     private static final @NotNull String MOD_ID = "scr-enhanced";
@@ -184,6 +186,26 @@ final class ScrEnhancedJarTest {
         Assertions.assertNotNull(scrFolder.getSharedName());
         Assertions.assertEquals(scrFolder.getSharedName(), enhancedFolder.getSharedName());
         Assertions.assertNotNull(enhanced.getSettings().findDefinition(ScrMod.LOCALE_SETTING));
+    }
+
+    @Test
+    void the_enhanced_manifest_declares_exactly_the_tools_of_its_tool_extensions() throws ManifestException {
+        ModManifest enhanced = ModManifestReader.read(ScrEnhancedTestResources.getModJar()).getManifest();
+        Set<String> declared = new TreeSet<>();
+        Set<String> registered = new TreeSet<>();
+
+        for (ModToolEntry tool : enhanced.getTools()) {
+            declared.add(tool.getId());
+
+            Assertions.assertNotNull(tool.getDescription(), tool.getId());
+        }
+
+        for (ScrToolExtension extension : ServiceLoader.load(ScrToolExtension.class)) {
+            registered.add(extension.getToolId());
+        }
+
+        Assertions.assertFalse(declared.isEmpty());
+        Assertions.assertEquals(declared, registered);
     }
 
     @Test

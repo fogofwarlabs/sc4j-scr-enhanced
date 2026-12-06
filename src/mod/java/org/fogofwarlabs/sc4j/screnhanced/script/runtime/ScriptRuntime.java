@@ -362,6 +362,22 @@ public final class ScriptRuntime {
     }
 
     /**
+     * @return {@code true} if {@code core.local.setKeyInputWhilePaused} lets key presses reach the local input hooks while the triggers pause the
+     *         game, also after the script stopped, {@code false} otherwise
+     */
+    public boolean isKeyInputWhilePaused() {
+        return this.scriptGame.isKeyInputWhilePaused();
+    }
+
+    /**
+     * @return {@code true} if the pointer moves to the middle of the game screen when the triggers resume the game, {@code false} if
+     *         {@code core.local.setPointerRecentredAtResume} keeps it where it is, also after the script stopped
+     */
+    public boolean isPointerRecentredAtResume() {
+        return this.scriptGame.isPointerRecentredAtResume();
+    }
+
+    /**
      * Finds what the last completed {@link #callRender} drew.
      *
      * @return the draw list, or {@code null} if it drew nothing

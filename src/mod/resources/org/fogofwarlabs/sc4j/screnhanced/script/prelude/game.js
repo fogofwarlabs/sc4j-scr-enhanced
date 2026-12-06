@@ -1490,6 +1490,14 @@
         setRemainingTime: function (frames) {
             core.bullet.setRemainingTime(bullets.requireId(this), frames);
         },
+        // Whether shared code holds the bullet: a held bullet runs neither its animation nor its state (move, time, bounces, hit) until it is
+        // released. Shared code only for the write.
+        isHeld: function () {
+            return core.bullet.isHeld(bullets.requireId(this));
+        },
+        setHeld: function (held) {
+            core.bullet.setHeld(bullets.requireId(this), held);
+        },
         getRemainingBounces: function () {
             return core.bullet.getRemainingBounces(bullets.requireId(this));
         },

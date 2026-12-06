@@ -16,8 +16,9 @@ import java.util.function.Supplier;
  * ({@link ScriptRuntime#callLocalInput}), and each frame the local machine plays to {@code onLocalFrame} ({@link ScriptRuntime#callLocalFrame})
  * and {@code onRender} ({@link ScriptRuntime#callRender}), then the script commands that wait to the local player's outgoing turn
  * ({@link ScriptRuntime#submitCommands}). The client draws what {@code onRender} drew last ({@link #findDrawList()}) and the explored tiles at
- * the script's explored brightness ({@link #findExploredFogLevel()}), and blocks the camera input that the script locks
- * ({@link #isCameraInputBlocked}).
+ * the script's explored brightness ({@link #findExploredFogLevel()}), blocks the camera input that the script locks
+ * ({@link #isCameraInputBlocked}), and follows the script's pause switches ({@link #isKeyInputTakenWhileTriggerPaused},
+ * {@link #isPointerRecentredAtUnpause}).
  * <p>
  * A key event has the map position under the pointer while the local view is known; a mouse button event has the map position under the
  * pointer. An input that a hook consumes reaches neither the later plugins nor the game; the consumption of a release has no effect.
@@ -49,9 +50,11 @@ public final class ScriptInputPlugin implements ScrGamePlugin {
      * Called when the local player presses or releases a key in a running game, live or replayed, before the game's own keys see the press: the
      * command card hotkeys, the control group and screen position keys, the speed keys and Escape. The plugins see an input in extension order
      * until one consumes it. The client delivers a press only while the game takes play keys: not while the chat box is open, a game menu or
-     * dialog is open, or the triggers pause the game. It does not deliver the keys that open the chat box (Enter) and the game menu (F10), the
+     * dialog is open, or the triggers pause the game; while the triggers pause the game it delivers to the plugins that take keys then
+     * ({@link #isKeyInputTakenWhileTriggerPaused}). It does not deliver the keys that open the chat box (Enter) and the game menu (F10), the
      * presses that run an interface accelerator (the menus and their dialogs, the sound, music and graphics toggles, the chat history), nor the
      * repeats of a held key.
+     * <p>
      * A release is delivered when its press was, also if the chat box opened in between; a release reaches no game key, so its consumption has no
      * effect.
      * <p>
@@ -192,6 +195,41 @@ public final class ScriptInputPlugin implements ScrGamePlugin {
         ScriptRuntime scriptRuntime = this.runtime.get();
 
         return scriptRuntime != null && scriptRuntime.isCameraInputBlocked(input);
+    }
+
+    /**
+     * Tells whether the plugin takes key input while the triggers pause the game (the Pause Game action), when no game menu, dialog or chat box
+     * is open. The client asks at every such press and delivers it ({@link #onKeyInput}) to the plugins that take it, in extension order until
+     * one consumes it; it does not deliver the keys of the popup accelerators that stay with the client (the sound, music and graphics toggles,
+     * the window mode and the edit keys) nor the keys that open the chat box (Enter) and the game menu (F10). A press that no plugin consumes
+     * goes on to the popup accelerators. Its release goes to the same plugins.
+     * <p>
+     * The plugin takes the keys while the script's local code lets them reach the local input hooks ({@code local.setKeyInputWhilePaused}), also
+     * after the script stopped.
+     *
+     * @return {@code true} if the plugin takes key input while the triggers pause the game, {@code false} otherwise
+     */
+    @Override
+    public boolean isKeyInputTakenWhileTriggerPaused() {
+        ScriptRuntime scriptRuntime = this.runtime.get();
+
+        return scriptRuntime != null && scriptRuntime.isKeyInputWhilePaused();
+    }
+
+    /**
+     * Tells whether the client moves the pointer to the middle of the game screen when the triggers resume the game (the Unpause Game action).
+     * The client asks at every such resume; the pointer stays where it is while any plugin of the game returns {@code false}. The cursor and the
+     * accelerators the resume restores are the same either way.
+     * <p>
+     * The pointer stays while the script's local code keeps it ({@code local.setPointerRecentredAtResume}), also after the script stopped.
+     *
+     * @return {@code true} if the pointer moves to the middle of the game screen at the resume, {@code false} if it stays
+     */
+    @Override
+    public boolean isPointerRecentredAtUnpause() {
+        ScriptRuntime scriptRuntime = this.runtime.get();
+
+        return scriptRuntime == null || scriptRuntime.isPointerRecentredAtResume();
     }
 
     /**

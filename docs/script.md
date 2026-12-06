@@ -42,7 +42,7 @@ The examples below use `SC4J.bat` and `.\gradlew.bat`; on Linux and macOS write 
 | `init <folder>` | writes a new script folder; the folder must be absent or empty |
 | `init <folder> --ts` | writes a new TypeScript project (section 2.6); the folder must be absent or empty |
 | `check <folder>` | prints the errors and warnings of a script folder |
-| `run <map> --script <folder> [--melee] [--watch] [--inspect[=<port>]] [--install <folder>]` | packs the folder into a copy of the map and starts SC:R Enhanced on it |
+| `run <map> --script <folder> [--melee] [--lan] [--watch] [--inspect[=<port>]] [--install <folder>]` | packs the folder into a copy of the map and starts SC:R Enhanced on it |
 | `pack <map> --script <folder> -o <output>` | writes the map with the script package to `<output>`; an old package is replaced |
 | `pack <map> --script <folder> -o <output> --protect` | the same, as a protected map (chapter 6) |
 | `pack <map> --script <folder> -o <output> --compatibility <mark>` | the same, with the compatibility mark `enhanced-only`, `compatible` or `auto` (chapter 8) |
@@ -50,7 +50,7 @@ The examples below use `SC4J.bat` and `.\gradlew.bat`; on Linux and macOS write 
 | `trace <source map> --at <script>:<line>` | prints the original line of a line of a protected script |
 | `trace <source map> --log <file>` | prints a file, such as a log, with the original lines |
 
-`run` starts a Use Map Settings game, or with `--melee` a melee game against one computer of a random race. The copy of the map goes to `<install>/userdata/mods/scr-enhanced/script-run/`; the source map stays as it is. With `--watch` a change of the folder is packed again and loads when the map starts again. With `--inspect` DevTools can debug the script (section 2.7). `--install` names another SC4J install. The command ends when the game ends.
+`run` starts a Use Map Settings game, or with `--melee` a melee game against one computer of a random race. With `--lan` the game is hosted as a LAN game on UDP port 6118 and starts from its lobby by itself, so it runs with the rules of a multiplayer game (`game.settings.isMultiplayer()`, pause, cheats, saving). The copy of the map goes to `<install>/userdata/mods/scr-enhanced/script-run/`; the source map stays as it is. With `--watch` a change of the folder is packed again and loads when the map starts again. With `--inspect` DevTools can debug the script (section 2.7). `--install` names another SC4J install. The command ends when the game ends.
 
 In a clone of this repository the same commands run with Gradle, paths relative to the repository root:
 
@@ -238,8 +238,8 @@ Console code runs between frames, at the frame start after `onFrame`. Its contex
 
 | Game | Contexts |
 |---|---|
-| single player, also `run` | `Shared code` (the default): may change the game and the script's variables; `Local code` |
-| multiplayer, replay | `Local code` only: the shared-only functions throw, so the console cannot make the games differ |
+| single player, also `run` without `--lan` | `Shared code` (the default): may change the game and the script's variables; `Local code` |
+| multiplayer, also `run --lan`, replay | `Local code` only: the shared-only functions throw, so the console cannot make the games differ |
 
 What the console has:
 
@@ -316,7 +316,7 @@ Both kinds run the same way: in every module that has the hook, in load order, w
 | `onFrame(frame)` | every frame, before the triggers |
 | `onUnitCreated`, `onUnitCompleted`, `onUnitDied`, `onUnitDamaged`, `onOrderIssued`, `onTargetAcquired`, `onUnitTrained`, `onResearchCompleted`, `onUpgradeCompleted`, `onSpellCast`, `onBulletCreated`, `onBulletHit`, `onOwnerChanged`, `onUnitLoaded`, `onUnitUnloaded`, `onPlayerLeft`, `onPlayerResult` | the events of the frame, one call per event |
 | `onBeforeDamage`, `onBeforeOrder`, `onBeforeTargetAcquired` | decisions: inside the game routine, the game read-only; change only the decision |
-| `onLocalKeyDown`, `onLocalKeyUp`, `onLocalMouseDown`, `onLocalMouseUp`, `onLocalChat`, `onLocalButtonPressed`, `onLocalButtonTargeted` | input of the local player, before the game handles it; not in replays or for observers |
+| `onLocalKeyDown`, `onLocalKeyUp`, `onLocalMouseDown`, `onLocalMouseUp`, `onLocalChat`, `onLocalButtonPressed`, `onLocalButtonTargeted` | input of the local player, before the game handles it; not in replays or for observers; keys while `game.pause()` holds only with `local.setKeyInputWhilePaused(true)` (section 5.12) |
 | `onLocalFrame(frame)` | after each frame this machine plays |
 | `onRender(screen)` | after `onLocalFrame`, to draw |
 
@@ -386,7 +386,7 @@ The upper API is a set of globals over objects: units, players, types. The lower
 | Global | What it holds | Example |
 |---|---|---|
 | `game` | the game: frame, timers, players, units, map, switches, countdown, leaderboard, settings, vision, combat | `game.units.find({type: UnitType.TerranMarine, owner: player})` |
-| `local` | what only this machine knows: local player, screen, mouse, camera lock, local selection, command card state. Local code only | `local.getPlayer()` |
+| `local` | what only this machine knows: local player, screen, mouse, camera lock, pause switches, local selection, command card state. Local code only | `local.getPlayer()` |
 | `display` | presentation: console, stat_txt strings, message lines, sounds, image graphics, command card | `display.messages.clear()` |
 | `sync` | channels between the games | `sync.createChannel(handler)` |
 | `random` | the script random numbers. Shared code only | `random.nextInt(4)` |
@@ -566,9 +566,10 @@ defineHooks({
 - `ConsoleChild` names the controls of the console dialogs for `setChildVisible`, `setChildPosition`, `restoreChild` and `getChildRectangle`: `ConsoleChild.MinimapArea`, `MinimapTerrain`, `CommandCardButton1` to `CommandCardButton9`, `SelectionWireframe`, `ResourcesCountdown`, `MenuButton` and more. The declarations list them all.
 - `setAnchor(ConsoleAnchor.Right)` makes the positions of a control stand at the interface's right edge: a layout made for 640 units stays at the same distance from the right edge at any width. `Left` and `Center` (the default) work the same way.
 - `ConsoleControl.GameTimer`, `ConsoleControl.Apm` and `ConsoleControl.Messages` are the game timer, the APM and the message lines. `getControl(control).setVisible(false)` hides one even while the player's option shows it; `setVisible(true)` shows it again as the player's option does. The player's settings do not change. A hidden APM gives no low APM alert. These three are only shown or hidden: their other functions throw a `RangeError`.
-- `display.console.setMinimapOnly(true)` shows only the minimap: the console art is not drawn and the map shows through it, and every other dialog, the game timer and the APM are hidden unless the script shows them with `getControl(control).setVisible(true)`. The chat text box and the message lines stay.
-- `display.console.setVisible(false)` hides the whole console, the message lines and the chat box included.
-- While the console is hidden (`display.console.setVisible(false)`) or shows only the minimap, the map view takes the whole screen height: selection boxes, the pointer, scrolling, camera jumps and Center View reach the bottom edge. A hidden console takes no clicks.
+- `ConsoleControl.Art` is the console art: the frame, the time and APM plates and the portrait overlay. It is only shown or hidden. While it is hidden, the map shows through the console and the map view takes the whole screen height: selection boxes, the pointer, scrolling, camera jumps and Center View reach the bottom edge. While the art is shown, the map view ends at the console, whichever other parts are hidden.
+- `display.console.setVisible(false)` hides every console part, the art included, and `setVisible(true)` shows every part again. With every part hidden the console draws nothing, the message lines and the chat box included, and takes no clicks. `display.console.isVisible()` is `true` while any part is shown. To hide only some parts, hide them one by one.
+- While `ConsoleControl.TextBox` is hidden, Enter opens no chat box.
+- `display.console.setMinimapOnly(true)` is deprecated and will be removed in 0.3.0: it shows the minimap, the text box and the message lines and hides the art and every other part; `false` shows those other parts again. `isMinimapOnly()` tells whether the parts are set that way.
 - `display.console.setMinimapSize(size)` draws the minimap area `size` units wide and high instead of 128; clicks follow it. The minimap dialog grows with it to `10 + size` by `37 + size` units, the area still at 6, 33 from its top left. At its installed place the dialog keeps its bottom left, so the area stays on the screen; a dialog placed with `setPosition` keeps its top left.
 
 ```js
@@ -588,6 +589,13 @@ display.console.getControl(ConsoleControl.Apm).setVisible(false);
 ```
 
 The game timer and the APM are hidden; the messages and the chat stay.
+
+```js
+display.console.setVisible(false);
+display.console.getControl(ConsoleControl.Minimap).setVisible(true);
+```
+
+Only the minimap shows, and the map view takes the whole screen height.
 
 ### 5.6 Data files
 
@@ -675,6 +683,9 @@ UnitType.TerranSCV.setFlingyType(FlingyType.create({sprite: drillerSprite, base:
 ```
 
 - `game.createBullet(weapon, source, position, {target, flingy, direction})` fires a bullet at a unit or a position with a flingy type of your own; `bullet.detonate()` ends it as it ends at its target, and its Death applies the weapon.
+- `bullet.setHeld(true)` holds a bullet from the next frame: no animation, no movement, no countdown, no hit and no damage over time; a held Psionic Storm deals no damage and does not end. `bullet.setHeld(false)` lets it go on, and `bullet.isHeld()` tells which.
+- `setHeld` works in shared code only. A new bullet starts released; to hold every bullet, call it on `game.getBullets()` and in `onBulletCreated`.
+- A target that dies while the bullet is held is gone when the bullet goes on, as for every bullet.
 
 ### 5.8 Sounds
 
@@ -766,6 +777,39 @@ function onLocalFrame() {
 - Center View of the triggers and `local.setScreenPosition` still move the camera.
 - Orders, targets and pings on the minimap still work. Shift+F2 to F4 still store screen positions, and control groups are still selected.
 - The player's own scroll settings stay as they are.
+
+### 5.12 Pause
+
+`game.pause()` pauses the game as the Pause Game action does, and `game.resume()` resumes it. In this example the player pauses and resumes with the Pause key:
+
+```js
+const toggle = sync.createChannel(() => {
+    if (game.isPaused()) {
+        game.resume();
+    } else {
+        game.pause();
+    }
+});
+
+function onLocalFrame() {
+    local.setKeyInputWhilePaused(true);
+    local.setPointerRecentredAtResume(false);
+}
+
+function onLocalKeyDown(event) {
+    if (event.getKey() === Key.Pause) {
+        toggle.send(1);
+        event.consume();
+    }
+}
+```
+
+- While `game.pause()` holds, no frame runs: the frame number, units and bullets stop. `onFrame`, the triggers and the channel handlers still run, so a channel value sent in the pause is handled in the pause.
+- `game.pause()` does nothing in a multiplayer game.
+- No key reaches `onLocalKeyDown` and `onLocalKeyUp` in the pause, as in StarCraft. `local.setKeyInputWhilePaused(true)` lets the keys reach them, also in the pause of a map's Pause Game action. The keys that work in the pause (Ctrl+M, Ctrl+S, F5, Alt+Enter, Alt+F1, Ctrl+Alt+F and the edit keys), Enter and F10 stay with the game. Mouse buttons reach `onLocalMouseDown` in the pause anyway.
+- At the resume the pointer moves to the middle of the game screen, as in StarCraft. `local.setPointerRecentredAtResume(false)` leaves it where it is.
+- Both switches are local code only, work only on this machine and stay as last set when the script stops. `local.isKeyInputWhilePaused()` and `local.isPointerRecentredAtResume()` tell which.
+- `local.requestPause()` is the pause of the game menu instead: the game turns grey and shows who paused it, keys reach the local input hooks, and the triggers, `onFrame` and the channel handlers wait until the resume. It works in multiplayer games and takes one of the player's pauses.
 
 ## 6. Map protection
 

@@ -37,6 +37,12 @@ import java.util.List;
  * scroll, {@code 2} the minimap, {@code 3} the camera hotkeys, {@code 4} the zoom). Every input starts enabled, and a blocked input stays
  * blocked after the script stops ({@link ScriptGame#isCameraInputBlocked}).
  * <p>
+ * The pause switches: {@code setKeyInputWhilePaused(enabled)} lets key presses reach the local input hooks while the triggers pause the game
+ * (the Pause Game action), {@code false} at the start ({@link ScriptGame#isKeyInputWhilePaused}); {@code setPointerRecentredAtResume(enabled)}
+ * lets the pointer move to the middle of the game screen when the triggers resume the game or keeps it where it is, {@code true} at the start
+ * ({@link ScriptGame#isPointerRecentredAtResume}). {@code isKeyInputWhilePaused()} and {@code isPointerRecentredAtResume()} tell which; both stay
+ * as last set after the script stops.
+ * <p>
  * {@code getInputEvents()} returns a new array of the records of the local inputs that reached the {@code localInput} entry point before the
  * current local frame ({@link #startLocalFrame()}), read-only after that call ({@link #createInputRecord}).
  * <p>
@@ -243,6 +249,30 @@ final class ScriptLocalCore {
             boolean enabled = ScriptCoreUtils.readBoolean(arguments, 1);
 
             this.scriptGame.setCameraInputBlocked(input, !enabled);
+
+            return Context.getUndefinedValue();
+        });
+        ScriptCoreUtils.defineFunction(global, namespace, "isKeyInputWhilePaused", 0, (context, scope, thisObject, arguments) -> {
+            this.scriptGame.checkLocal();
+
+            return this.scriptGame.isKeyInputWhilePaused();
+        });
+        ScriptCoreUtils.defineFunction(global, namespace, "setKeyInputWhilePaused", 1, (context, scope, thisObject, arguments) -> {
+            this.scriptGame.checkLocal();
+
+            this.scriptGame.setKeyInputWhilePaused(ScriptCoreUtils.readBoolean(arguments, 0));
+
+            return Context.getUndefinedValue();
+        });
+        ScriptCoreUtils.defineFunction(global, namespace, "isPointerRecentredAtResume", 0, (context, scope, thisObject, arguments) -> {
+            this.scriptGame.checkLocal();
+
+            return this.scriptGame.isPointerRecentredAtResume();
+        });
+        ScriptCoreUtils.defineFunction(global, namespace, "setPointerRecentredAtResume", 1, (context, scope, thisObject, arguments) -> {
+            this.scriptGame.checkLocal();
+
+            this.scriptGame.setPointerRecentredAtResume(ScriptCoreUtils.readBoolean(arguments, 0));
 
             return Context.getUndefinedValue();
         });

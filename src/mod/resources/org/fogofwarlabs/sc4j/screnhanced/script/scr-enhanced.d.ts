@@ -1072,7 +1072,8 @@ interface Hooks {
     onLocalChat?(event: LocalChatEvent): void;
 
     /**
-     * Local code: called for a key the local player pressed while the game takes play keys, before the game's own keys.
+     * Local code: called for a key the local player pressed while the game takes play keys, before the game's own keys; while the triggers pause
+     * the game ({@link Game.pause} or Pause Game) only with {@link Local.setKeyInputWhilePaused}.
      */
     onLocalKeyDown?(event: LocalKeyEvent): void;
 
@@ -3939,14 +3940,16 @@ interface Game {
 
     /**
      * Pauses the game as the Pause Game action does, at this frame's trigger step: nothing in a multiplayer session or while it is paused so
-     * already. The paused game runs no frame, but onFrame keeps running at every trigger step with the frame number unchanged, so that it can
-     * call {@link Game.resume}. Shared code only.
+     * already. The paused game runs no frame, but onFrame and the channel handlers keep running at every trigger step with the frame number
+     * unchanged, so that they can call {@link Game.resume}. No key reaches onLocalKeyDown while it is paused unless
+     * {@link Local.setKeyInputWhilePaused} lets them. Shared code only.
      */
     pause(): void;
 
     /**
      * Resumes the game that {@link Game.pause} or Pause Game paused, as the Unpause Game action does, at this frame's trigger step: nothing in a
-     * multiplayer session. Shared code only.
+     * multiplayer session. The pointer moves to the middle of the game screen unless {@link Local.setPointerRecentredAtResume} keeps it. Shared
+     * code only.
      */
     resume(): void;
 
@@ -4358,6 +4361,19 @@ interface Bullet {
      * @throws RangeError if the frames are outside 0 to 255
      */
     setRemainingTime(frames: number): void;
+
+    /**
+     * @returns true while shared code holds the bullet ({@link Bullet.setHeld})
+     */
+    isHeld(): boolean;
+
+    /**
+     * Holds the bullet or releases it. A held bullet stays where it is from the next frame on: its animation stops, it does not move, its
+     * remaining time does not count down, and it neither hits nor damages over time (a held Psionic Storm deals no damage and does not end).
+     * Released, it goes on from where it stopped; a target that died meanwhile is gone as for every bullet. A created bullet starts released.
+     * Shared code only.
+     */
+    setHeld(held: boolean): void;
 
     /**
      * @returns the bounces left of a bouncing bullet
@@ -5438,6 +5454,38 @@ interface Local {
     /**
      * Local code only.
      *
+     * @returns true while key presses reach the local input hooks while the triggers pause the game; false at the start
+     */
+    isKeyInputWhilePaused(): boolean;
+
+    /**
+     * Lets key presses reach {@link Hooks.onLocalKeyDown} and {@link Hooks.onLocalKeyUp} while the triggers pause the game ({@link Game.pause}
+     * or a map's Pause Game action), on this machine only. The keys that still work in the pause (the sound, music and graphics toggles, the
+     * window mode, the edit keys), Enter and F10 do not reach the hooks; a key the hooks do not consume goes on to the game. It stays as last set
+     * when the script stops. Local code only.
+     *
+     * @param enabled true to let the key presses reach the hooks, false for none
+     */
+    setKeyInputWhilePaused(enabled: boolean): void;
+
+    /**
+     * Local code only.
+     *
+     * @returns true unless the pointer stays where it is when the triggers resume the game; true at the start
+     */
+    isPointerRecentredAtResume(): boolean;
+
+    /**
+     * Lets the pointer move to the middle of the game screen when the triggers resume the game ({@link Game.resume} or a map's Unpause Game
+     * action), as the game does, or keeps it where it is, on this machine only. It stays as last set when the script stops. Local code only.
+     *
+     * @param enabled true to move the pointer, false to leave it where it is
+     */
+    setPointerRecentredAtResume(enabled: boolean): void;
+
+    /**
+     * Local code only.
+     *
      * @returns the map position under the pointer in pixels, or null while the client has not supplied it
      */
     getMousePosition(): Position | null;
@@ -5506,8 +5554,9 @@ interface Local {
 
     /**
      * Pauses the game as the game menu does: the local player's Pause command runs in a later turn on every player's game, and a network
-     * pause takes one of the player's pauses left ({@link Player.getPausesLeft}). Nothing in a replay or while the game is paused. Local code
-     * only.
+     * pause takes one of the player's pauses left ({@link Player.getPausesLeft}). The game turns grey and shows who paused it; the triggers,
+     * onFrame and the channel handlers wait until the resume, while the keys still reach the local input hooks. Nothing in a replay or while the
+     * game is paused. Local code only.
      */
     requestPause(): void;
 
@@ -5943,13 +5992,13 @@ interface Screen extends Drawing {
 }
 
 /**
- * A console part: a console dialog, or a readout the console draws apart from its dialogs (GameTimer, Apm, Messages).
+ * A console part: a console dialog, a readout the console draws apart from its dialogs (GameTimer, Apm, Messages), or the console art (Art).
  */
 interface ConsoleControl extends GameType {
 }
 
 /**
- * The console parts, by their names: the console dialogs, then the readouts.
+ * The console parts, by their names: the console dialogs, then the readouts, then the console art.
  */
 interface ConsoleControlTable extends ConstantTable<ConsoleControl> {
     readonly CommandCard: ConsoleControl;
@@ -5958,6 +6007,9 @@ interface ConsoleControlTable extends ConstantTable<ConsoleControl> {
     readonly Portrait: ConsoleControl;
     readonly Minimap: ConsoleControl;
     readonly Menu: ConsoleControl;
+    /**
+     * The chat text box. While it is hidden, Enter opens no chat box.
+     */
     readonly TextBox: ConsoleControl;
     /**
      * The game time of the race console with its plate (ConsoleImage.ConsoleTime), shown by the player's game timer option. A readout: it is
@@ -5974,6 +6026,12 @@ interface ConsoleControlTable extends ConstantTable<ConsoleControl> {
      * hidden. The chat text box is TextBox.
      */
     readonly Messages: ConsoleControl;
+    /**
+     * The console art: the frame, the time and APM plates and the portrait overlay, replaced images included ({@link ConsoleImage}). It is only
+     * shown or hidden. While it is hidden, the map shows through the console and the map view takes the whole screen height: selection boxes,
+     * the pointer, scrolling, camera jumps and Center View reach the bottom edge. The other parts keep their own settings.
+     */
+    readonly Art: ConsoleControl;
 }
 
 /**
@@ -6150,8 +6208,8 @@ interface ScreenRectangle {
 
 /**
  * One console part ({@link Console.getControl}). A dialog is placed by its top left in the classic 640 by 480 screen, which stands centered in a
- * wider interface or at its anchor's edge; a setting wins over EUD memory. A readout (GameTimer, Apm, Messages) is only shown or hidden: its
- * other functions throw a RangeError.
+ * wider interface or at its anchor's edge; a setting wins over EUD memory. A readout (GameTimer, Apm, Messages) and the console art (Art) are
+ * only shown or hidden: their other functions throw a RangeError.
  */
 interface ConsoleControlHandle {
     /**
@@ -6239,30 +6297,32 @@ interface ConsoleControlHandle {
  */
 interface Console {
     /**
-     * Shows or hides the whole console: every console part, the message lines, the chat box and the APM alert included. While it is hidden, the
-     * map view takes the whole screen height: selection boxes, the pointer, scrolling, camera jumps and Center View reach the bottom edge, and the
-     * hidden console takes no clicks.
+     * Shows or hides every console part ({@link ConsoleControl}), the art included; showing it again shows every part. With every part hidden
+     * the console draws nothing, the message lines, the chat box and the APM alert included, and takes no clicks. To hide only some parts, hide
+     * them one by one ({@link ConsoleControlHandle.setVisible}).
      *
-     * @param visible true to show it
+     * @param visible true to show every part
      */
     setVisible(visible: boolean): void;
 
     /**
-     * @returns false while the script hides the console
+     * @returns true while any console part is shown, false while the script hides every part
      */
     isVisible(): boolean;
 
     /**
-     * Shows only the minimap of the console: the console art is not drawn and the map shows through it, and every console part but the minimap,
-     * the text box and the message lines is hidden unless the script shows it ({@link ConsoleControlHandle.setVisible}). The map view then takes
-     * the whole screen height, as while the console is hidden ({@link Console.setVisible}).
+     * Shows the minimap, the text box and the message lines and hides the console art and every other part (true), or shows those other parts
+     * again (false).
      *
-     * @param minimapOnly true to show only the minimap
+     * @param minimapOnly true to show only the three parts
+     * @deprecated hide the parts one by one ({@link ConsoleControlHandle.setVisible}); removed in 0.3.0
      */
     setMinimapOnly(minimapOnly: boolean): void;
 
     /**
-     * @returns true while the console shows only the minimap
+     * @returns true while the console art and every part but the minimap, the text box and the message lines are hidden and those three are
+     * shown
+     * @deprecated read the parts one by one ({@link ConsoleControlHandle.isVisible}); removed in 0.3.0
      */
     isMinimapOnly(): boolean;
 

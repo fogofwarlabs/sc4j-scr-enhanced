@@ -18,8 +18,8 @@ import java.util.Map;
 
 /**
  * Tests that {@link ScriptRunner} packs into the mod's storage of the install, builds the runtime command line of the launcher with the
- * packed map as a Use Map Settings or a melee game, starts it through its starter and packs again after a change of the script folder; no
- * process is started.
+ * packed map as a Use Map Settings or a melee game, hosted as a LAN game for a LAN run, starts it through its starter and packs again after a
+ * change of the script folder; no process is started.
  */
 final class ScriptRunnerTest {
     private static final byte @NotNull [] VERSION_PAYLOAD = {(byte) 0xCD, 0x00};
@@ -128,7 +128,7 @@ final class ScriptRunnerTest {
 
         ScriptMapScenario.writeFolder(scriptFolder, SCRIPT_FOLDER);
 
-        ScriptRunner runner = new ScriptRunner(install, map, scriptFolder, false, ScriptRunner.NO_INSPECT_PORT, new RecordingStarter(0));
+        ScriptRunner runner = new ScriptRunner(install, map, scriptFolder, false, false, ScriptRunner.NO_INSPECT_PORT, new RecordingStarter(0));
         ScriptPackage packed = runner.pack();
         ScriptPackage read = readPackedPackage(runner.getPackedMap());
 
@@ -148,7 +148,7 @@ final class ScriptRunnerTest {
 
         ScriptMapScenario.writeFolder(scriptFolder, SCRIPT_FOLDER);
 
-        ScriptRunner runner = new ScriptRunner(install, map, scriptFolder, false, ScriptRunner.NO_INSPECT_PORT, starter);
+        ScriptRunner runner = new ScriptRunner(install, map, scriptFolder, false, false, ScriptRunner.NO_INSPECT_PORT, starter);
 
         runner.pack();
         runner.start(java);
@@ -171,7 +171,7 @@ final class ScriptRunnerTest {
 
         ScriptMapScenario.writeFolder(scriptFolder, SCRIPT_FOLDER);
 
-        ScriptRunner runner = new ScriptRunner(install, writeMap(folder), scriptFolder, true, ScriptRunner.NO_INSPECT_PORT, starter);
+        ScriptRunner runner = new ScriptRunner(install, writeMap(folder), scriptFolder, true, false, ScriptRunner.NO_INSPECT_PORT, starter);
 
         runner.pack();
         runner.start(Path.of("java"));
@@ -186,7 +186,7 @@ final class ScriptRunnerTest {
     @Test
     void create_command_should_switch_the_devtools_console_on_with_a_port(@TempDir @NotNull Path folder) throws IOException {
         Path install = writeInstall(folder);
-        ScriptRunner runner = new ScriptRunner(install, writeMap(folder), folder.resolve("script"), false, 9340, new RecordingStarter(0));
+        ScriptRunner runner = new ScriptRunner(install, writeMap(folder), folder.resolve("script"), false, false, 9340, new RecordingStarter(0));
         List<String> command = runner.createCommand(Path.of("java"));
 
         Assertions.assertEquals(List.of("java", "-Dsc4j.scr-enhanced.inspect=9340"), command.subList(0, 2));
@@ -194,9 +194,25 @@ final class ScriptRunnerTest {
     }
 
     @Test
+    void create_command_should_host_a_lan_run_as_a_lan_game(@TempDir @NotNull Path folder) throws IOException {
+        Path install = writeInstall(folder);
+        Path map = writeMap(folder);
+        Path scriptFolder = folder.resolve("script");
+        ScriptRunner ums = new ScriptRunner(install, map, scriptFolder, false, true, ScriptRunner.NO_INSPECT_PORT, new RecordingStarter(0));
+        ScriptRunner melee = new ScriptRunner(install, map, scriptFolder, true, true, ScriptRunner.NO_INSPECT_PORT, new RecordingStarter(0));
+        List<String> umsCommand = ums.createCommand(Path.of("java"));
+        List<String> meleeCommand = melee.createCommand(Path.of("java"));
+
+        Assertions.assertEquals(List.of("--", "--ums", ums.getPackedMap().toString(), "--lan"),
+                                umsCommand.subList(umsCommand.size() - 4, umsCommand.size()));
+        Assertions.assertEquals(List.of("--", "--melee", melee.getPackedMap().toString(), "--computer", "random", "--lan"),
+                                meleeCommand.subList(meleeCommand.size() - 6, meleeCommand.size()));
+    }
+
+    @Test
     void create_command_should_fail_without_runtime_or_mod(@TempDir @NotNull Path folder) throws IOException {
         Path install = writeInstall(folder);
-        ScriptRunner runner = new ScriptRunner(install, writeMap(folder), folder.resolve("script"), false, ScriptRunner.NO_INSPECT_PORT,
+        ScriptRunner runner = new ScriptRunner(install, writeMap(folder), folder.resolve("script"), false, false, ScriptRunner.NO_INSPECT_PORT,
                                                new RecordingStarter(0));
 
         Files.delete(install.resolve("mods/scr-enhanced.jar"));
@@ -215,7 +231,7 @@ final class ScriptRunnerTest {
         ScriptMapScenario.writeFolder(scriptFolder, SCRIPT_FOLDER);
         Files.setLastModifiedTime(main, FileTime.fromMillis(MODIFIED_TIME));
 
-        ScriptRunner runner = new ScriptRunner(install, writeMap(folder), scriptFolder, false, ScriptRunner.NO_INSPECT_PORT,
+        ScriptRunner runner = new ScriptRunner(install, writeMap(folder), scriptFolder, false, false, ScriptRunner.NO_INSPECT_PORT,
                                                new RecordingStarter(0));
 
         runner.pack();

@@ -1,23 +1,26 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
 import org.fogofwarlabs.sc4j.scr.core.test.RequiresInstallation;
+import org.fogofwarlabs.sc4j.scr.game.extension.ScrKeyInput;
 import org.fogofwarlabs.sc4j.scr.game.state.GameCheats;
 import org.fogofwarlabs.sc4j.scr.game.test.GameResourcesExtension;
 import org.fogofwarlabs.sc4j.scr.game.test.InstallationTestResources;
 import org.fogofwarlabs.sc4j.scr.game.trigger.ScrTriggerContext;
+import org.fogofwarlabs.sc4j.screnhanced.script.ScriptInputPlugin;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Tests the speed, settings and cheat functions of {@code core.game}, the {@code GameSpeed}, {@code GameMode} and {@code Cheat} constants,
  * {@code game.settings} and the one-shot timers of {@code game.after} in live games: the frame duration table, the settings of a melee and a
- * Use Map Settings game, the stored cheat flags and the cheat routine, the pause of Pause Game and of the game menu, the shared and local code
- * checks, and the same game state from the same writes.
+ * Use Map Settings game, the stored cheat flags and the cheat routine, the pause of Pause Game and of the game menu, a key of the local player
+ * in the pause of Pause Game, the shared and local code checks, and the same game state from the same writes.
  */
 @RequiresInstallation
 @ExtendWith(GameResourcesExtension.class)
@@ -35,6 +38,11 @@ final class ScriptGameSettingsCoreTest {
      */
     private static final int PAUSE_STEPS = 6;
     private static final int PAUSED_STEPS = 3;
+    /**
+     * The Windows virtual-key code of Q and the slot of the local human player.
+     */
+    private static final int KEY_Q = 0x51;
+    private static final int HUMAN_SLOT = 0;
     /**
      * The frames the determinism test runs after its start.
      */
@@ -262,6 +270,49 @@ final class ScriptGameSettingsCoreTest {
         Assertions.assertEquals(List.of("false", "false", "resume true true", "running 3 true", "local TypeError"), scenario.getInfoMessages(),
                                 scenario.getLines()::toString);
         Assertions.assertEquals(start + PAUSE_STEPS - PAUSED_STEPS, scenario.getGame().getCurrentFrame(), "a paused step runs no frame");
+    }
+
+    @Test
+    void a_key_in_the_pause_game_rule_reaches_local_code_that_takes_it_and_its_channel_resumes(@NotNull InstallationTestResources resources) throws IOException {
+        LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), """
+                                                                                                     var resume = sync.createChannel(function () {
+                                                                                                         log.info('channel ' + game.isPaused());
+                                                                                                         game.resume();
+                                                                                                     });
+                                                                                                     function onStart() {
+                                                                                                         game.pause();
+                                                                                                     }
+                                                                                                     function onLocalFrame() {
+                                                                                                         local.setKeyInputWhilePaused(true);
+                                                                                                         local.setPointerRecentredAtResume(false);
+                                                                                                     }
+                                                                                                     function onLocalKeyDown(event) {
+                                                                                                         log.info('key ' + event.getKey().getName() + ' ' + game.isPaused());
+                                                                                                         resume.send(1);
+                                                                                                         event.consume();
+                                                                                                     }
+                                                                                                     """);
+        List<byte[]> commands = new ArrayList<>();
+        ScriptInputPlugin plugin = new ScriptInputPlugin(scenario::getRuntime, () -> data -> commands.add(data.clone()),
+                                                         scenario.getGame().getInterfaceLink().getLocalView());
+
+        stepWhilePaused(scenario, false);
+
+        Assertions.assertTrue(isPaused(scenario), "the Pause Game rule pauses the game");
+        Assertions.assertFalse(plugin.isKeyInputTakenWhileTriggerPaused(), "no keys in the pause before local code lets them");
+
+        scenario.runLocalFrame();
+
+        Assertions.assertTrue(plugin.isKeyInputTakenWhileTriggerPaused());
+        Assertions.assertFalse(plugin.isPointerRecentredAtUnpause());
+        Assertions.assertTrue(plugin.onKeyInput(new ScrKeyInput(KEY_Q, true, 0)));
+        Assertions.assertEquals(1, commands.size(), "the hook's send is submitted at once");
+
+        scenario.runModCommand(HUMAN_SLOT, commands.getFirst());
+        stepWhilePaused(scenario, true);
+
+        Assertions.assertFalse(isPaused(scenario), "the channel handler resumes the game in the pause");
+        Assertions.assertEquals(List.of("key Q true", "channel true"), scenario.getInfoMessages(), scenario.getLines()::toString);
     }
 
     @Test

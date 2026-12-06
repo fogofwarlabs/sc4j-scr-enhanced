@@ -29,13 +29,14 @@ import java.util.function.ToIntFunction;
  * Reads of the bullet's fields: {@code getWeapon}, {@code getFlingyType}, {@code getX}, {@code getY}, {@code getPlayer}, {@code getSource}
  * (the unit that fired, {@code -1} once it is gone), {@code getTarget} ({@code -1} for none), {@code getTargetX}, {@code getTargetY} (the
  * center of the hit), {@code getState} ({@code 0} init, {@code 1} move, {@code 2} follow, {@code 3} bounce, {@code 4} damage over time,
- * {@code 5} dying, {@code 6} hit near the target), {@code getRemainingTime}, {@code getRemainingBounces}, {@code getDirection} and
- * {@code getSprite} ({@code -1} once its last image ended).
+ * {@code 5} dying, {@code 6} hit near the target), {@code getRemainingTime}, {@code getRemainingBounces}, {@code getDirection},
+ * {@code getSprite} ({@code -1} once its last image ended) and {@code isHeld}.
  * <p>
  * Writes of the fields, as an EUD write stores them, in shared code only: {@code setTarget(id, unit)} ({@code -1} for none; the follow, bounce
  * and hit-near-target states move toward the new target from the next frame and the hit damages it, the move state keeps its move target),
- * {@code setTargetPosition(id, x, y)} (the center of the hit; the move target does not change) and {@code setRemainingTime(id, frames)} (a BYTE
- * that the move and damage-over-time states count down). {@code create(weapon, source, x, y)} runs the bullet creation of the game at a map
+ * {@code setTargetPosition(id, x, y)} (the center of the hit; the move target does not change), {@code setRemainingTime(id, frames)} (a BYTE
+ * that the move and damage-over-time states count down) and {@code setHeld(id, held)} (a held bullet runs neither its image script nor its
+ * state, {@link ProjectilePhase.Bullet#setHeld}). {@code create(weapon, source, x, y)} runs the bullet creation of the game at a map
  * position for a live unit, which aims the bullet at its order target ({@link ProjectilePhase#create}): the new bullet, or {@code -1} when
  * the game creates none (no free entry, no sprite, an attack the unit cannot make). {@code create(weapon, source, x, y, targetUnit, targetX,
  * targetY, flingy, direction)} gives the inputs the bullet takes from its source otherwise: a target unit, else a target position when
@@ -123,6 +124,8 @@ final class ScriptBulletCore {
         this.defineRead(namespace, global, "getRemainingBounces", ProjectilePhase.Bullet::getRemainingBounces);
         this.defineRead(namespace, global, "getDirection", ProjectilePhase.Bullet::getHeading);
         this.defineRead(namespace, global, "getSprite", bullet -> this.spriteCore.toSpriteId(bullet.getSprite()));
+        ScriptCoreUtils.defineFunction(global, namespace, "isHeld", 1,
+                                       (context, scope, thisObject, arguments) -> this.readBullet(arguments, 0).isHeld());
 
         this.defineWrites(namespace, global);
     }
@@ -156,6 +159,16 @@ final class ScriptBulletCore {
             int frames = ScriptCoreUtils.requireId("remaining time", ScriptCoreUtils.readInteger(arguments, 1), MAXIMUM_REMAINING_TIME + 1);
 
             bullet.setRemainingTime(frames);
+
+            return Context.getUndefinedValue();
+        });
+        ScriptCoreUtils.defineFunction(global, namespace, "setHeld", 2, (context, scope, thisObject, arguments) -> {
+            this.scriptGame.checkWritable();
+
+            ProjectilePhase.Bullet bullet = this.readBullet(arguments, 0);
+            boolean held = ScriptCoreUtils.readBoolean(arguments, 1);
+
+            bullet.setHeld(held);
 
             return Context.getUndefinedValue();
         });

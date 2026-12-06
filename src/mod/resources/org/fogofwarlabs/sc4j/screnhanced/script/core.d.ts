@@ -3105,6 +3105,19 @@ interface CoreBullet {
     setRemainingTime(bullet: number, frames: number): void;
 
     /**
+     * @returns true if shared code holds the bullet
+     */
+    isHeld(bullet: number): boolean;
+
+    /**
+     * Holds the bullet or releases it. A held bullet runs neither its image script nor its state from the next frame on: it does not move, its
+     * remaining time does not count down, and it neither hits nor damages over time. A created bullet starts released. Shared code only.
+     *
+     * @param held true to hold the bullet, false to release it
+     */
+    setHeld(bullet: number, held: boolean): void;
+
+    /**
      * Runs the bullet creation of the game at the map position for a live unit, which aims the bullet at its order target unit, else its order
      * target position, with the weapon's flingy type and the unit's direction; the optional arguments, all or none, give them instead. Shared
      * code only.
@@ -3867,6 +3880,38 @@ interface CoreLocal {
     setCameraInputEnabled(input: number, enabled: boolean): void;
 
     /**
+     * Returns whether key presses reach the local input hooks while the triggers pause the game (the Pause Game action). Local code only.
+     *
+     * @returns true while local code lets them, false otherwise; false at the start
+     */
+    isKeyInputWhilePaused(): boolean;
+
+    /**
+     * Lets key presses reach the local input hooks while the triggers pause the game (the Pause Game action), on this machine only; the
+     * accelerators that stay in a pause (the sound, music and graphics toggles, the window mode, the edit keys), Enter and F10 do not reach them.
+     * It stays as last set when the script stops. Local code only.
+     *
+     * @param enabled true to let the key presses reach the hooks, false for none
+     */
+    setKeyInputWhilePaused(enabled: boolean): void;
+
+    /**
+     * Returns whether the pointer moves to the middle of the game screen when the triggers resume the game (the Unpause Game action). Local code
+     * only.
+     *
+     * @returns true unless local code keeps the pointer where it is; true at the start
+     */
+    isPointerRecentredAtResume(): boolean;
+
+    /**
+     * Lets the pointer move to the middle of the game screen when the triggers resume the game (the Unpause Game action), or keeps it where it
+     * is, on this machine only. It stays as last set when the script stops. Local code only.
+     *
+     * @param enabled true to move the pointer, false to leave it where it is
+     */
+    setPointerRecentredAtResume(enabled: boolean): void;
+
+    /**
      * Returns the local selection. Local code only.
      *
      * @returns a new array of the ids of the live units the local player has selected, up to the first empty selection slot
@@ -3913,7 +3958,8 @@ interface CoreLocal {
 
     /**
      * Sends the local player's Pause command of the game menu; it runs in a later turn on every player's game. A network pause takes one of the
-     * player's pauses left. Does nothing in a replay or while the game is paused. Local code only.
+     * player's pauses left. The game turns grey and shows who paused it, and the triggers, onFrame and the channel handlers wait until the resume.
+     * Does nothing in a replay or while the game is paused. Local code only.
      */
     requestPause(): void;
 
@@ -4343,45 +4389,49 @@ interface CoreScreen extends CoreDrawing {
 
 /**
  * The console ({@code core.console}, {@link Console}) with numbers: the dialogs by {@link ConsoleControl} id (0 to 6), the readouts by
- * {@link ConsoleControl} id (7 the game timer, 8 the APM, 9 the message lines), the console images by {@link ConsoleImage} id, the resource icons
+ * {@link ConsoleControl} id (7 the game timer, 8 the APM, 9 the message lines), the console art by {@link ConsoleControl} id 10, the console
+ * images by {@link ConsoleImage} id, the resource icons
  * by frame (0 minerals, 1 to 3 gas and 4 to 6 supply of the Zerg, Terran and Protoss), images by handle ({@link CoreResources.getImage}), -1 for
  * none. What the script sets wins over what EUD memory gives, item by item. The functions work anywhere and change no game state: shared code
  * changes the console on every player's game, local code only on this machine.
  */
 interface CoreConsole {
     /**
-     * Shows or hides the whole console, the readouts and the chat box included. While it is hidden, the map view takes the whole screen height.
+     * Shows or hides every console part (ids 0 to 10), the art included. While the art is hidden, the map view takes the whole screen height.
      */
     setVisible(visible: boolean): void;
 
     /**
-     * Returns false when the script hid the console, true otherwise.
+     * Returns true while any console part is shown, false when the script hid every part.
      */
     isVisible(): boolean;
 
     /**
-     * Sets whether the console shows only the minimap: the console art is not drawn and the map shows through, and every dialog but the
-     * minimap and the text box and every readout but the message lines is hidden unless the script shows it. The map view then takes the whole
-     * screen height.
+     * Shows the minimap, the text box and the message lines and hides the console art and every other part (true), or shows those other parts
+     * again (false).
+     *
+     * @deprecated set the parts with {@link CoreConsole.setDialogVisible}; removed in 0.3.0
      */
     setMinimapOnly(minimapOnly: boolean): void;
 
     /**
-     * Returns true while the console shows only the minimap.
+     * Returns true while the console art and every part but the minimap, the text box and the message lines are hidden and those three are shown.
+     *
+     * @deprecated read the parts with {@link CoreConsole.isDialogVisible}; removed in 0.3.0
      */
     isMinimapOnly(): boolean;
 
     /**
-     * Shows or hides a console dialog or a readout. A shown readout is drawn as the player's option shows it.
+     * Shows or hides a console part: a dialog, a readout or the console art. A shown readout is drawn as the player's option shows it.
      *
-     * @param dialog the dialog or readout id, 0 to 9 ({@link ConsoleControl}); another value throws a RangeError
+     * @param dialog the console part id, 0 to 10 ({@link ConsoleControl}); another value throws a RangeError
      */
     setDialogVisible(dialog: number, visible: boolean): void;
 
     /**
-     * Returns false when the script hid a console dialog or a readout, true when it showed it or never set it.
+     * Returns false when the script hid a console part, true when it showed it or never set it.
      *
-     * @param dialog the dialog or readout id, 0 to 9 ({@link ConsoleControl}); another value throws a RangeError
+     * @param dialog the console part id, 0 to 10 ({@link ConsoleControl}); another value throws a RangeError
      */
     isDialogVisible(dialog: number): boolean;
 

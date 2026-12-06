@@ -169,6 +169,15 @@ public final class ScriptGame {
      * The kinds of the local player's camera input that local code blocks ({@code core.local}), which stay blocked after the script stops.
      */
     private final @NotNull Set<ScrCameraInput> blockedCameraInputs;
+    /**
+     * Whether key presses reach the local input hooks while the triggers pause the game ({@code core.local}), kept after the script stops.
+     */
+    private boolean keyInputWhilePaused;
+    /**
+     * Whether the pointer moves to the middle of the game screen when the triggers resume the game ({@code core.local}), kept after the script
+     * stops.
+     */
+    private boolean pointerRecentredAtResume;
 
     /**
      * The fog level the world view draws explored tiles that are not visible at ({@code core.vision}), or
@@ -182,7 +191,8 @@ public final class ScriptGame {
 
     /**
      * Creates a {@link ScriptGame} instance without image replacements, unit stats, events, commands, registered texts and blocked camera input,
-     * with the native fog level of explored tiles, neither read-only nor local.
+     * without key input while the triggers pause the game, with the pointer recentred at their resume and the native fog level of explored
+     * tiles, neither read-only nor local.
      *
      * @param game   the game
      * @param global the global scope
@@ -211,8 +221,10 @@ public final class ScriptGame {
         this.screenCore  = null;
         this.contentCore = null;
 
-        this.registeredTexts     = new HashMap<>();
-        this.blockedCameraInputs = EnumSet.noneOf(ScrCameraInput.class);
+        this.registeredTexts          = new HashMap<>();
+        this.blockedCameraInputs      = EnumSet.noneOf(ScrCameraInput.class);
+        this.keyInputWhilePaused      = false;
+        this.pointerRecentredAtResume = true;
 
         this.exploredFogLevel = NATIVE_EXPLORED_FOG_LEVEL;
 
@@ -383,6 +395,41 @@ public final class ScriptGame {
         } else {
             this.blockedCameraInputs.remove(input);
         }
+    }
+
+    /**
+     * @return {@code true} if key presses reach the local input hooks while the triggers pause the game
+     *         ({@code core.local.setKeyInputWhilePaused}), also after the script stopped, {@code false} otherwise
+     */
+    public boolean isKeyInputWhilePaused() {
+        return this.keyInputWhilePaused;
+    }
+
+    /**
+     * Sets whether key presses reach the local input hooks while the triggers pause the game; it stays as last set when the script stops.
+     *
+     * @param keyInputWhilePaused {@code true} to deliver the key presses, {@code false} for none
+     */
+    void setKeyInputWhilePaused(boolean keyInputWhilePaused) {
+        this.keyInputWhilePaused = keyInputWhilePaused;
+    }
+
+    /**
+     * @return {@code true} if the pointer moves to the middle of the game screen when the triggers resume the game
+     *         ({@code core.local.setPointerRecentredAtResume}), also after the script stopped, {@code false} if it stays
+     */
+    public boolean isPointerRecentredAtResume() {
+        return this.pointerRecentredAtResume;
+    }
+
+    /**
+     * Sets whether the pointer moves to the middle of the game screen when the triggers resume the game; it stays as last set when the script
+     * stops.
+     *
+     * @param pointerRecentredAtResume {@code true} to move the pointer, {@code false} to leave it where it is
+     */
+    void setPointerRecentredAtResume(boolean pointerRecentredAtResume) {
+        this.pointerRecentredAtResume = pointerRecentredAtResume;
     }
 
     /**

@@ -9,6 +9,8 @@ import org.fogofwarlabs.sc4j.manifest.settings.value.SettingValuesFile;
 import org.fogofwarlabs.sc4j.runtime.link.RuntimeExitCode;
 import org.fogofwarlabs.sc4j.scr.core.test.ExternalInput;
 import org.fogofwarlabs.sc4j.scr.core.test.RequiresInstallation;
+import org.fogofwarlabs.sc4j.screnhanced.script.ScriptManifest;
+import org.fogofwarlabs.sc4j.screnhanced.script.ScriptToolExtension;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -23,7 +25,7 @@ import java.util.Map;
 /**
  * Tests SC:R Enhanced with the SC:R installation: the runtime loads its jar headless through the whole mod sequence (manifest, settings, the
  * installation check, registration) to the mod identity it logs, which is the patch's own and not the SC:R mod's; both mods use the one
- * saved StarCraft: Remastered folder of the install.
+ * saved StarCraft: Remastered folder of the install; and the runtime runs the patch's script tool.
  */
 @RequiresInstallation
 final class ScrEnhancedModTest {
@@ -85,5 +87,23 @@ final class ScrEnhancedModTest {
         Assertions.assertTrue(scrLog.contains("IDENTITY: " + scr.describe()), scrLog);
         Assertions.assertNotEquals(scr.describe(), enhanced.describe());
         Assertions.assertTrue(Files.isDirectory(install.getModFiles(ENHANCED_ID).getStorageDirectory()));
+    }
+
+    @Test
+    void the_runtime_runs_the_script_tool_of_the_patch(@TempDir @NotNull Path directory) throws IOException {
+        InstallLayout install = createInstall(directory.resolve("install"));
+        Path installed = install.getModsDirectory().resolve(ENHANCED_ID + ".jar");
+        Path scriptFolder = directory.resolve("script");
+
+        Files.copy(ScrEnhancedTestResources.getModJar(), installed);
+
+        String[] arguments = {"--install", install.getRoot().toString(), "--mod", installed.toString(), "--tool", ScriptToolExtension.TOOL_ID,
+                              "--", "init", scriptFolder.toString()};
+        RuntimeExitCode exitCode = RuntimeTestUtils.run(arguments);
+        String log = Files.readString(install.getModFiles(ENHANCED_ID).getLogDirectory().resolve(RollingLogFile.FILE_NAME), StandardCharsets.UTF_8);
+
+        Assertions.assertEquals(RuntimeExitCode.SUCCESS, exitCode, log);
+        Assertions.assertTrue(log.contains("TOOL END: " + ScriptToolExtension.TOOL_ID + " status 0"), log);
+        Assertions.assertTrue(Files.isRegularFile(scriptFolder.resolve(ScriptManifest.FILE_NAME)), scriptFolder.toString());
     }
 }
