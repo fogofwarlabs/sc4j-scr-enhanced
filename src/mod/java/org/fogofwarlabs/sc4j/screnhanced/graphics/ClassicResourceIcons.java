@@ -19,16 +19,15 @@ final class ClassicResourceIcons {
     private static final int HEADER_SIZE = 6;
     private static final int WIDTH_OFFSET = 2;
     private static final int HEIGHT_OFFSET = 4;
+
     private static final int FRAME_HEADER_SIZE = 8;
     private static final int FRAME_TOP_OFFSET = 1;
     private static final int FRAME_WIDTH_OFFSET = 2;
     private static final int FRAME_HEIGHT_OFFSET = 3;
     private static final int FRAME_DATA_OFFSET = 4;
+
     private static final int BYTE_MASK = 0xFF;
     private static final long DWORD_MASK = 0xFFFFFFFFL;
-
-    private ClassicResourceIcons() {
-    }
 
     /**
      * Reads the icons from the bytes of their buffer.
@@ -78,5 +77,8 @@ final class ClassicResourceIcons {
         }
 
         return new SpriteSheet(width, height, 0, 0, frames, PixelLayer.ofIndexed(pixels), null, null);
+    }
+
+    private ClassicResourceIcons() {
     }
 }

@@ -88,6 +88,7 @@ final class ScriptContentExtensionTest {
         return opcodes;
     }
 
+
     @Test
     void reserved_entries_follow_the_native_entries_and_leave_games_unchanged() throws IOException {
         List<Long> nativeHashes;

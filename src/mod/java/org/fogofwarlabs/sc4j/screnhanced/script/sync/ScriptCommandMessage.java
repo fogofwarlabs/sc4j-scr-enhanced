@@ -15,7 +15,7 @@ public final class ScriptCommandMessage {
      * @param player the slot id of the sending player
      * @param value  the encoded value ({@link ScriptValueUtils})
      */
-    ScriptCommandMessage(int player, byte @NotNull [] value) {
+    public ScriptCommandMessage(int player, byte @NotNull [] value) {
         this.player = player;
         this.value  = value;
     }

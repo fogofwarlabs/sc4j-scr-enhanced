@@ -94,6 +94,7 @@ final class ScriptGraphicsTest {
         return image;
     }
 
+
     @Test
     void a_script_replaces_the_marine_image_of_every_marine_and_of_one_marine(@NotNull InstallationTestResources resources,
                                                                               @TempDir @NotNull Path folder) throws IOException {

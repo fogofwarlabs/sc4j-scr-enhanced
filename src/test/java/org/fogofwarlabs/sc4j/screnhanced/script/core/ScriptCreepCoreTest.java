@@ -12,9 +12,7 @@ import java.io.IOException;
 import java.util.List;
 
 /**
- * Tests {@code core.creep}, {@code core.terrain.hasCreep} and {@code game.map.terrain.creep} in a live melee game: the creep of a Hatchery,
- * creep a script fills next to the Terran base and over an area, its removal and recession, the shared and local code checks, and the same game
- * state from the same creep changes.
+ * Tests {@code core.creep}, {@code core.terrain.hasCreep} and {@code game.map.terrain.creep} in a live melee game.
  */
 @RequiresInstallation
 @ExtendWith(GameResourcesExtension.class)
@@ -36,6 +34,22 @@ final class ScriptCreepCoreTest {
                                                        game.map.terrain.creep.spread(UnitType.ZergHatchery, spot);
                                                    }
                                                    """;
+
+    /**
+     * Runs a melee game with a script for {@link #CHANGE_FRAMES} frames.
+     *
+     * @return the state hash of the game at the end
+     */
+    private static long runChanges(@NotNull InstallationTestResources resources, @NotNull String source) throws IOException {
+        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), source)) {
+            for (int frame = 0; frame < CHANGE_FRAMES; frame++) {
+                scenario.stepFrame();
+            }
+
+            return scenario.getGame().getEngineGame().computeStateHash();
+        }
+    }
+
 
     @Test
     void creep_is_filled_removed_and_recedes_through_the_native_routines(@NotNull InstallationTestResources resources) throws IOException {
@@ -156,20 +170,5 @@ final class ScriptCreepCoreTest {
 
         Assertions.assertEquals(first, second);
         Assertions.assertNotEquals(first, unchanged);
-    }
-
-    /**
-     * Runs a melee game with a script for {@link #CHANGE_FRAMES} frames.
-     *
-     * @return the state hash of the game at the end
-     */
-    private static long runChanges(@NotNull InstallationTestResources resources, @NotNull String source) throws IOException {
-        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), source)) {
-            for (int frame = 0; frame < CHANGE_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
-
-            return scenario.getGame().getEngineGame().computeStateHash();
-        }
     }
 }

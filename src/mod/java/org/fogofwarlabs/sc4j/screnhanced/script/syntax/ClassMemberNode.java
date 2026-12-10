@@ -42,16 +42,20 @@ public final class ClassMemberNode extends SyntaxNode {
 
     private final @NotNull Kind kind;
     private final boolean staticMember;
+
     private final @Nullable SyntaxNode key;
     private final boolean computed;
+
     private final @Nullable SyntaxNode value;
 
     ClassMemberNode(@NotNull Kind kind, boolean staticMember, @Nullable SyntaxNode key, boolean computed, @Nullable SyntaxNode value) {
         this.kind         = kind;
         this.staticMember = staticMember;
-        this.key          = key;
-        this.computed     = computed;
-        this.value        = value;
+
+        this.key      = key;
+        this.computed = computed;
+
+        this.value = value;
     }
 
     /**
@@ -90,6 +94,9 @@ public final class ClassMemberNode extends SyntaxNode {
     }
 
 
+    /**
+     * Adds the children of the node in source order.
+     */
     @Override
     void addChildren(@NotNull List<SyntaxNode> children) {
         if (this.key != null) {

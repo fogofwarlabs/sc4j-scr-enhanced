@@ -36,9 +36,47 @@ public final class ClassicConsoleAreaStructure implements ClassicStructure {
     public static final int PICTURE_BUFFER_SIZE = 0x109A0;
 
     private static final int TABLE_ROW_SIZE = 2;
+
     private static final int TOP_OFFSET = 2;
     private static final int WIDTH_OFFSET = 4;
     private static final int HEIGHT_OFFSET = 6;
+
+    private static boolean hasOwners(byte @NotNull [] table) {
+        for (int offset = 0; offset + ENTRY_SIZE <= table.length; offset += ENTRY_SIZE) {
+            if (LittleEndianUtils.readInt32(table, offset + OWNER_OFFSET) != 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Writes the owner of an area: its rectangle, its picture and the shown flag.
+     *
+     * @param entries the owner entries
+     * @param offset  the offset of the owner's entry
+     * @param table   the console area table
+     * @param area    the offset of the area's entry in the table
+     * @param picture the address of the owner's picture buffer
+     */
+    private static void writeOwner(byte @NotNull [] entries, int offset, byte @NotNull [] table, int area, int picture) {
+        int left = (short) LittleEndianUtils.readUnsigned16(table, area);
+        int top = (short) LittleEndianUtils.readUnsigned16(table, area + TOP_OFFSET);
+        int width = (short) LittleEndianUtils.readUnsigned16(table, area + WIDTH_OFFSET);
+        int height = (short) LittleEndianUtils.readUnsigned16(table, area + HEIGHT_OFFSET);
+        int rectangle = offset + ClassicDialogStructure.RECTANGLE_OFFSET;
+
+        LittleEndianUtils.writeInt16(entries, rectangle, left);
+        LittleEndianUtils.writeInt16(entries, rectangle + Short.BYTES, top);
+        LittleEndianUtils.writeInt16(entries, rectangle + 2 * Short.BYTES, left + width - 1);
+        LittleEndianUtils.writeInt16(entries, rectangle + 3 * Short.BYTES, top + height - 1);
+        LittleEndianUtils.writeInt16(entries, offset + ClassicDialogStructure.PICTURE_SIZE_OFFSET, width);
+        LittleEndianUtils.writeInt16(entries, offset + ClassicDialogStructure.PICTURE_SIZE_OFFSET + Short.BYTES, height);
+        LittleEndianUtils.writeInt32(entries, offset + ClassicDialogStructure.PICTURE_OFFSET, picture);
+        LittleEndianUtils.writeInt32(entries, offset + ClassicDialogStructure.FLAGS_OFFSET, ClassicDialogStructure.VISIBLE_FLAG);
+    }
+
 
     /**
      * Adds the tables whose owners are filled, with an owner of its own for every filled entry.
@@ -76,41 +114,5 @@ public final class ClassicConsoleAreaStructure implements ClassicStructure {
             sink.add(new ClassicMemoryBlock(TABLES[row], table));
             sink.add(new ClassicMemoryBlock(owners, entries));
         }
-    }
-
-    private static boolean hasOwners(byte @NotNull [] table) {
-        for (int offset = 0; offset + ENTRY_SIZE <= table.length; offset += ENTRY_SIZE) {
-            if (LittleEndianUtils.readInt32(table, offset + OWNER_OFFSET) != 0) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * Writes the owner of an area: its rectangle, its picture and the shown flag.
-     *
-     * @param entries the owner entries
-     * @param offset  the offset of the owner's entry
-     * @param table   the console area table
-     * @param area    the offset of the area's entry in the table
-     * @param picture the address of the owner's picture buffer
-     */
-    private static void writeOwner(byte @NotNull [] entries, int offset, byte @NotNull [] table, int area, int picture) {
-        int left = (short) LittleEndianUtils.readUnsigned16(table, area);
-        int top = (short) LittleEndianUtils.readUnsigned16(table, area + TOP_OFFSET);
-        int width = (short) LittleEndianUtils.readUnsigned16(table, area + WIDTH_OFFSET);
-        int height = (short) LittleEndianUtils.readUnsigned16(table, area + HEIGHT_OFFSET);
-        int rectangle = offset + ClassicDialogStructure.RECTANGLE_OFFSET;
-
-        LittleEndianUtils.writeInt16(entries, rectangle, left);
-        LittleEndianUtils.writeInt16(entries, rectangle + Short.BYTES, top);
-        LittleEndianUtils.writeInt16(entries, rectangle + 2 * Short.BYTES, left + width - 1);
-        LittleEndianUtils.writeInt16(entries, rectangle + 3 * Short.BYTES, top + height - 1);
-        LittleEndianUtils.writeInt16(entries, offset + ClassicDialogStructure.PICTURE_SIZE_OFFSET, width);
-        LittleEndianUtils.writeInt16(entries, offset + ClassicDialogStructure.PICTURE_SIZE_OFFSET + Short.BYTES, height);
-        LittleEndianUtils.writeInt32(entries, offset + ClassicDialogStructure.PICTURE_OFFSET, picture);
-        LittleEndianUtils.writeInt32(entries, offset + ClassicDialogStructure.FLAGS_OFFSET, ClassicDialogStructure.VISIBLE_FLAG);
     }
 }

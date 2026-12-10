@@ -23,10 +23,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Tests {@code core.terrain} and the {@code tileset}, {@code terrain} and {@code Tile} objects of the prelude in a live Use Map Settings game:
- * reading tiles and their terrain, changing them through both layers, filling and copying the tiles of locations and of rectangles, setting a
- * large rectangle in one call, the changes reaching the map at the end of the frame start, the errors of positions outside the map and tiles
- * outside the tileset, and the replacement of a tile picture at the registration.
+ * Tests that {@code core.terrain} and the prelude {@code tileset}, {@code terrain} and {@code Tile} objects read, change and replace map tiles
+ * in a live game.
  */
 @RequiresInstallation
 @ExtendWith(GameResourcesExtension.class)
@@ -47,7 +45,7 @@ final class ScriptTerrainCoreTest {
     private static final int OPAQUE_GRAY = 0xFF808080;
 
     /**
-     * Creates a PNG file of one color.
+     * Creates the bytes of an opaque gray PNG image of the given size.
      */
     private static byte @NotNull [] createPng(int width, int height) throws IOException {
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);

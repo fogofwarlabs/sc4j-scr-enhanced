@@ -121,6 +121,7 @@ final class ClassicScreenGraphicsTest {
         return space;
     }
 
+
     @Test
     void written_screen_pixels_are_shown() {
         ClassicAddressSpace space = createSpace(true);

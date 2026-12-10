@@ -24,10 +24,12 @@ public final class PictureFileUtils {
      * The first bytes of a DDS file.
      */
     private static final byte @NotNull [] DDS_SIGNATURE = {'D', 'D', 'S', ' '};
+
     private static final int CHANNEL_COUNT = 4;
     private static final int GREEN_CHANNEL = 1;
     private static final int BLUE_CHANNEL = 2;
     private static final int ALPHA_CHANNEL = 3;
+
     private static final int BYTE_MASK = 0xFF;
     private static final int RED_SHIFT = 16;
     private static final int GREEN_SHIFT = 8;

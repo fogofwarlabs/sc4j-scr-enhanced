@@ -20,10 +20,8 @@ import java.io.IOException;
 import java.util.Arrays;
 
 /**
- * Tests the image graphics a script replaces: GRPs and anims read from byte ranges and checked, the HD and HD2 rule of the graphics, the
- * graphics of an image type and of one unit's images, the unit's subunit, the end of a unit's graphics when its slot is freed, the frame sets an
- * image plays and an image type loops, the shadow of a main image that draws a sheet, the shadow graphics of a unit and of an image type, and the
- * remains of a dead unit.
+ * Checks that {@link ImageReplacements} reads script GRPs and anims and gives each image the replaced graphics, frames, shadows and remains of
+ * its unit or image type.
  */
 final class ImageReplacementsTest {
     private static final int MAP_TILE_SIZE = 4;
@@ -117,6 +115,7 @@ final class ImageReplacementsTest {
 
         return replacements.createSheetGraphics(sheet, frames, converter.createGrp(sheet, frames), converter.createShadowGrp(sheet, frames));
     }
+
 
     @Test
     void play_image_should_draw_frame_sets_by_game_frame_until_they_end() throws IOException {

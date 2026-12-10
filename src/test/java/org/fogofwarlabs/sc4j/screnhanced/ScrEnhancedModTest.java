@@ -23,9 +23,8 @@ import java.nio.file.Path;
 import java.util.Map;
 
 /**
- * Tests SC:R Enhanced with the SC:R installation: the runtime loads its jar headless through the whole mod sequence (manifest, settings, the
- * installation check, registration) to the mod identity it logs, which is the patch's own and not the SC:R mod's; both mods use the one
- * saved StarCraft: Remastered folder of the install; and the runtime runs the patch's script tool.
+ * Checks that the runtime loads SC:R Enhanced headless with its own mod identity and the shared StarCraft: Remastered folder of the install,
+ * and runs the patch's script tool.
  */
 @RequiresInstallation
 final class ScrEnhancedModTest {
@@ -38,8 +37,8 @@ final class ScrEnhancedModTest {
     private static final @NotNull String MISSING_TASK = "check";
 
     /**
-     * Runs the runtime headless with a mod jar of the install, with a task the mod does not have, so the run ends after the mod identity with
-     * the runtime's refusal of the task.
+     * Runs the runtime headless with a mod jar of the install and a task the mod does not have; the run ends after the mod identity with the
+     * refusal of the task.
      *
      * @return the runtime's log of the run
      */

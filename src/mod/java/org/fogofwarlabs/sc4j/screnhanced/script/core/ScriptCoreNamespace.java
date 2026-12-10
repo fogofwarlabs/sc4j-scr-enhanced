@@ -9,7 +9,7 @@ import java.util.*;
 /**
  * Represents a namespace of the {@code core} global, {@code core} itself included: its functions and the namespaces inside it, each in
  * definition order. The script sees every namespace as an object closed to new properties whose functions and namespaces are read-only,
- * non-enumerable and permanent properties, so that a script cannot replace them.
+ * non-enumerable and permanent properties.
  */
 public final class ScriptCoreNamespace {
     private final @NotNull String name;

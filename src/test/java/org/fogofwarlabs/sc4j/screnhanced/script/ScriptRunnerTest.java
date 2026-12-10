@@ -17,9 +17,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Tests that {@link ScriptRunner} packs into the mod's storage of the install, builds the runtime command line of the launcher with the
- * packed map as a Use Map Settings or a melee game, hosted as a LAN game for a LAN run, starts it through its starter and packs again after a
- * change of the script folder; no process is started.
+ * Tests that {@link ScriptRunner} packs a map into the mod storage of the install, builds and starts the runtime command line and repacks on change.
  */
 final class ScriptRunnerTest {
     private static final byte @NotNull [] VERSION_PAYLOAD = {(byte) 0xCD, 0x00};
@@ -37,12 +35,14 @@ final class ScriptRunnerTest {
      * Records the command lines it is given and returns processes that have ended with an exit value.
      */
     private static final class RecordingStarter implements ScriptRunner.ProcessStarter {
-        private final @NotNull List<ProcessBuilder> builders;
         private final int exitValue;
 
+        private final @NotNull List<ProcessBuilder> builders;
+
         private RecordingStarter(int exitValue) {
-            this.builders  = new ArrayList<>();
             this.exitValue = exitValue;
+
+            this.builders = new ArrayList<>();
         }
 
         @Override
@@ -118,6 +118,7 @@ final class ScriptRunnerTest {
     private static @Nullable ScriptPackage readPackedPackage(@NotNull Path packedMap) throws IOException {
         return ScriptStorageUtils.readPackage(Files.readAllBytes(packedMap), packedMap.toString());
     }
+
 
     @Test
     void pack_should_write_the_map_copy_into_the_mod_storage_of_the_install(@TempDir @NotNull Path folder) throws IOException {

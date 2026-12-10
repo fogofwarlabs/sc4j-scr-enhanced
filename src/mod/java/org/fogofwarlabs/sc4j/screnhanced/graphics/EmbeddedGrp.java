@@ -23,10 +23,12 @@ final class EmbeddedGrp implements ScrImageSheet {
     private static final int HEADER_SIZE = 6;
     private static final int WIDTH_OFFSET = 2;
     private static final int HEIGHT_OFFSET = 4;
+
     private static final int FRAME_HEADER_SIZE = 8;
     private static final int FRAME_WIDTH_OFFSET = 2;
     private static final int FRAME_HEIGHT_OFFSET = 3;
     private static final int FRAME_DATA_OFFSET = 4;
+
     private static final int LINE_OFFSET_SIZE = 2;
     /**
      * The offset of the line table in the one-frame GRP a frame is decoded from: after the header and one frame table entry.
@@ -40,6 +42,7 @@ final class EmbeddedGrp implements ScrImageSheet {
      * The number of decoded frames kept; the frame asked for least recently is decoded again on its next use.
      */
     private static final int MAXIMUM_DECODED_FRAMES = 64;
+
     private static final int BYTE_MASK = 0xFF;
     private static final long DWORD_MASK = 0xFFFFFFFFL;
 
@@ -187,6 +190,7 @@ final class EmbeddedGrp implements ScrImageSheet {
         }
 
         this.table = current;
+
         this.observe(current == null ? HEADER_SIZE : current.length);
 
         return current;
@@ -250,6 +254,7 @@ final class EmbeddedGrp implements ScrImageSheet {
     private void observe(long end) {
         if (end > this.observedEnd) {
             this.memory.observeWrites(this.pointer + (int) this.observedEnd, (int) (end - this.observedEnd), this::onWrite);
+
             this.observedEnd = end;
         }
     }

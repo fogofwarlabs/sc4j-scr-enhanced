@@ -23,8 +23,10 @@ import java.util.Map;
  */
 final class InspectedGame implements ScriptInspectorTarget {
     private static final @NotNull String NAME = "SC:R Enhanced script";
+
     private static final @NotNull String SHARED_NAME = "Shared code";
     private static final @NotNull String LOCAL_NAME = "Local code";
+
     private static final @NotNull String PRELUDE_FOLDER = "prelude/";
 
     /**
@@ -49,8 +51,8 @@ final class InspectedGame implements ScriptInspectorTarget {
         }
 
         /**
-         * Runs console code in the scope object of the context. The inspector calls it on the host's thread between the calls of the machine,
-         * or on any thread within a pause of the debugger.
+         * Runs console code in the scope object of the context. The inspector calls it on the host's thread between the calls of the machine, or
+         * on any thread within a pause of the debugger.
          *
          * @param debugger   the debugger of the target's machine
          * @param inspection whether the code only reads values

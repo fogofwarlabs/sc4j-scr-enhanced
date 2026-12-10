@@ -68,6 +68,7 @@ public final class LineDiffUtils {
             }
 
             appendHunk(builder, lines, start, end);
+
             index = end;
         }
 

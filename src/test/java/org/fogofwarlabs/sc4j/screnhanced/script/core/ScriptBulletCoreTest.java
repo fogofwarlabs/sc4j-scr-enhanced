@@ -19,9 +19,7 @@ import java.io.IOException;
 import java.util.List;
 
 /**
- * Tests {@code core.bullet}, {@code core.unit.useWeapon}, the {@code Bullet} objects of the prelude and the bullet of the bullet event records
- * in a live melee game: a created bullet and its fields, the writes of its target and time, the end of an object when its bullet is gone and
- * its entry holds another one, a held bullet, the shared and local code checks, and the same game state from the same bullets.
+ * Tests {@code core.bullet}, {@code core.unit.useWeapon} and the {@code Bullet} objects of the prelude in a live melee game.
  */
 @RequiresInstallation
 @ExtendWith(GameResourcesExtension.class)
@@ -58,6 +56,22 @@ final class ScriptBulletCoreTest {
                                                        marine.useWeapon(WeaponType.get(%d));
                                                    }
                                                    """.formatted(WEAPON, WEAPON);
+
+    /**
+     * Runs a melee game with a script for {@link #CHANGE_FRAMES} frames.
+     *
+     * @return the state hash of the game at the end
+     */
+    private static long runChanges(@NotNull InstallationTestResources resources, @NotNull String source) throws IOException {
+        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), source)) {
+            for (int frame = 0; frame < CHANGE_FRAMES; frame++) {
+                scenario.stepFrame();
+            }
+
+            return scenario.getGame().getEngineGame().computeStateHash();
+        }
+    }
+
 
     @Test
     void bullets_read_and_write_their_fields_and_end_when_released(@NotNull InstallationTestResources resources) throws IOException {
@@ -232,20 +246,5 @@ final class ScriptBulletCoreTest {
 
         Assertions.assertEquals(first, second);
         Assertions.assertNotEquals(first, unchanged);
-    }
-
-    /**
-     * Runs a melee game with a script for {@link #CHANGE_FRAMES} frames.
-     *
-     * @return the state hash of the game at the end
-     */
-    private static long runChanges(@NotNull InstallationTestResources resources, @NotNull String source) throws IOException {
-        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), source)) {
-            for (int frame = 0; frame < CHANGE_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
-
-            return scenario.getGame().getEngineGame().computeStateHash();
-        }
     }
 }

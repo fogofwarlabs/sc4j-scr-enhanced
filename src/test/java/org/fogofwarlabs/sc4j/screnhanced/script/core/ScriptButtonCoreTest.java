@@ -19,8 +19,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Tests the command card of the script API: the button set table of {@code core.buttons} and its upper objects, the local states of the
- * Script condition, the button inputs and their hooks, and the script buttons of {@code display.commandCard.createButton} between two peers.
+ * Tests the command card of the script API: {@code core.buttons}, the local Script condition states, the button input hooks and script buttons.
  */
 final class ScriptButtonCoreTest {
     private static final int MAP_TILE_SIZE = 4;
@@ -36,7 +35,7 @@ final class ScriptButtonCoreTest {
     private static final int TARGET_Y = 160;
 
     /**
-     * The ids of the script API's Script condition and Script and ScriptTarget actions, which map authors use.
+     * The ids of the script API's Script condition and Script and ScriptTarget actions.
      */
     private static final int SCRIPT_CONDITION_ID = 63;
     private static final int SCRIPT_ACTION_ID = 60;
@@ -118,7 +117,7 @@ final class ScriptButtonCoreTest {
     }
 
     /**
-     * Runs the commands a peer submitted on every peer at a frame, as the command stream does, then the frame.
+     * Runs the commands a peer submitted on every peer at a frame, then the frame.
      */
     private static void runCommands(int frame, @NotNull Peer sender, @NotNull Peer @NotNull ... peers) {
         List<byte[]> commands = new ArrayList<>(sender.submitter.commands);
@@ -133,6 +132,7 @@ final class ScriptButtonCoreTest {
             peer.runFrame(frame);
         }
     }
+
 
     @Test
     void the_table_starts_installed_and_a_change_reaches_every_set_that_shares_the_array() throws IOException {

@@ -12,8 +12,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 
 /**
- * Tests the conversion of a sheet's frames: the GRP's frame count and canvas, its transparent, color and team color indices, the anim's scale,
- * layers and frames, and the frame order a script gives; and the quantization of a terrain picture.
+ * Checks that {@link PictureSheetConverter} converts the frames of a sheet in a given order to GRPs and anims, and quantizes terrain pictures.
  */
 final class PictureSheetConverterTest {
     private static final int FRAME_SIZE = 4;
@@ -68,6 +67,7 @@ final class PictureSheetConverterTest {
         return PictureSheet.create("sheet.png", picture, layout, teamColor, null, null);
     }
 
+
     @Test
     void create_grp_should_quantize_each_frame_onto_the_canvas() throws IOException {
         PictureSheetConverter converter = new PictureSheetConverter(createPalette());
@@ -78,7 +78,7 @@ final class PictureSheetConverterTest {
         Assertions.assertEquals(3, grp.getFrameCount());
         Assertions.assertEquals(FRAME_SIZE, grp.getWidth());
         Assertions.assertEquals(FRAME_SIZE, grp.getHeight());
-        Assertions.assertEquals(PictureSheetConverter.LAST_COLOR_INDEX, first[0] & 0xFF, "red takes the nearest entry outside the reserved ones");
+        Assertions.assertEquals(PictureSheetConverter.LAST_COLOR_INDEX, first[0] & BYTE_MASK, "red takes the nearest entry outside the reserved ones");
         Assertions.assertEquals(0, first[FRAME_SIZE - 1], "a transparent pixel is index 0");
         Assertions.assertEquals(PictureSheetConverter.FIRST_TEAM_INDEX, second[0], "a bright team color pixel takes the first team index");
         Assertions.assertEquals(FRAME_SIZE / 2, grp.getFrameWidth(0), "the frame rectangle covers the opaque pixels");
@@ -127,6 +127,7 @@ final class PictureSheetConverterTest {
         Assertions.assertEquals(1, coverage[TILE_SIZE / 2 - 1]);
         Assertions.assertEquals(0, coverage[TILE_SIZE / 2]);
         Assertions.assertEquals(0, pixels[TILE_SIZE - 1]);
+
         Picture uneven = new Picture(TILE_SIZE + 1, TILE_SIZE, PixelLayer.ofRgba(new int[(TILE_SIZE + 1) * TILE_SIZE]));
 
         Assertions.assertThrows(IllegalArgumentException.class, () -> converter.quantizeTile(uneven, new byte[TILE_SIZE * TILE_SIZE]));

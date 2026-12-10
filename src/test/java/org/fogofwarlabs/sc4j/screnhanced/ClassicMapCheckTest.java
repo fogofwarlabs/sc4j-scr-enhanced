@@ -27,10 +27,9 @@ import java.io.IOException;
 import java.nio.file.Path;
 
 /**
- * Runs a map that the system property {@value #MAP_PROPERTY} names (a local check; the map stays outside the repository) with the classic memory
- * and graphics of SC:R Enhanced: the game runs its frames without an access failure, draws sprite images from GRPs in game memory, and the
- * console and terrain changes of the map are found: the written console transparency, resource icons with every icon frame if written, and
- * changed megatile pictures.
+ * Checks that a map the system property {@value #MAP_PROPERTY} names runs with the classic memory and graphics of SC:R Enhanced without an
+ * access failure, draws sprite images from GRPs in game memory, and has its written console transparency, resource icons with every icon frame
+ * and changed megatile pictures found.
  */
 @RequiresInstallation
 @EnabledIfSystemProperty(named = ClassicMapCheckTest.MAP_PROPERTY, matches = ".+")

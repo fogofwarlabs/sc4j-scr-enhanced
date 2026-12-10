@@ -14,8 +14,8 @@ import java.util.*;
  * Converts the frames of a {@link PictureSheet} into the formats the renderers and the simulation read: an SD GRP quantized to a tileset palette
  * and an HD or HD2 anim with a block-compressed {@code diffuse} layer and, for a sheet with a team color picture, a {@code teamcolor} layer.
  * <p>
- * Each output frame is one frame of the sheet ({@code frames}), so a sheet with fewer frame sets can follow the frame numbering of a script. A map
- * pixel of a GRP frame is the block of {@code scale} by {@code scale} picture pixels it covers: it is opaque when the block's mean alpha is at least
+ * Each output frame is the frame of the sheet that {@code frames} names for it; a sheet frame may be named more than once. A map pixel of a GRP
+ * frame is the block of {@code scale} by {@code scale} picture pixels it covers: it is opaque when the block's mean alpha is at least
  * {@value #OPAQUE_ALPHA}, takes a team color index ({@code 8} to {@code 15} by brightness) when the block's mean team color strength is at least
  * {@value #TEAM_STRENGTH}, and else the nearest palette entry from {@value #FIRST_COLOR_INDEX} to {@value #LAST_COLOR_INDEX}, outside the team
  * colors and the color cycling ranges. The GRP depends on the pixels, the layout and the palette only.
@@ -55,10 +55,12 @@ public final class PictureSheetConverter {
     private static final int LOOKUP_BITS = 5;
     private static final int LOOKUP_SHIFT = Byte.SIZE - LOOKUP_BITS;
     private static final int LOOKUP_MASK = (1 << LOOKUP_BITS) - 1;
+
     private static final int BYTE_MASK = 0xFF;
     private static final int ALPHA_SHIFT = 24;
     private static final int RED_SHIFT = 16;
     private static final int GREEN_SHIFT = 8;
+
     /**
      * The luma weights of red, green and blue, in thousandths.
      */
@@ -67,6 +69,7 @@ public final class PictureSheetConverter {
     private static final int BLUE_LUMA = 114;
     private static final int LUMA_SCALE = 1000;
     private static final int CHANNEL_COUNT = 256;
+
     /**
      * The scale of the HD anims and of the HD2 anims.
      */
@@ -80,6 +83,7 @@ public final class PictureSheetConverter {
      * The widest atlas an anim gets, in texels.
      */
     private static final int MAXIMUM_ATLAS_WIDTH = 8192;
+
     private static final @NotNull String DIFFUSE_LAYER = "diffuse";
     private static final @NotNull String TEAM_COLOR_LAYER = "teamcolor";
 
@@ -298,8 +302,8 @@ public final class PictureSheetConverter {
         int tileSize = TerrainTileset.TILE_SIZE;
 
         if (picture.getWidth() % tileSize != 0 || picture.getHeight() % tileSize != 0 || coverage.length != tileSize * tileSize) {
-            throw Exceptions.newIllegalArgumentException("A tile picture is a multiple of {0} pixels wide and high, not {1}x{2}.", tileSize,
-                                                         picture.getWidth(), picture.getHeight());
+            throw Exceptions.newIllegalArgumentException("A tile picture is a multiple of {0} pixels wide and high, not {1}x{2}.",
+                                                         tileSize, picture.getWidth(), picture.getHeight());
         }
 
         int blockWidth = picture.getWidth() / tileSize;

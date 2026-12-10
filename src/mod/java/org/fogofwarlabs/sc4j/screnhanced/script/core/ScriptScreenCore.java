@@ -22,16 +22,15 @@ import java.io.IOException;
  * <p>
  * The four namespaces draw into one draw list ({@link ScrDrawList}) in their spaces: {@code core.screen} in interface units over the console,
  * {@code core.world} in map pixels above the units, {@code core.ground} in map pixels above the terrain and below the units,
- * {@code core.minimap} in map pixels on the minimap. Each has
- * {@code fillRectangle(x, y, width, height, argb)}, {@code drawRectangle(x, y, width, height, argb, thickness)},
- * {@code fillCircle(x, y, radius, argb)}, {@code drawCircle(x, y, radius, argb, thickness)},
- * {@code drawLine(x1, y1, x2, y2, argb, thickness)}, {@code drawPoint(x, y, argb)}, {@code drawText(x, y, text, fontId, argb, alignId)},
- * {@code drawImage(imageId, x, y, width, height, opacity)}, {@code drawImageRegion(imageId, sourceX, sourceY, sourceWidth, sourceHeight, x, y,
- * width, height, opacity)} (a rectangle of the image in its pixels, inside the image, as a frame of a sprite sheet) and
- * {@code measureText(text, fontId)} (the width of the widest line in interface
+ * {@code core.minimap} in map pixels on the minimap. Each has {@code fillRectangle(x, y, width, height, argb)},
+ * {@code drawRectangle(x, y, width, height, argb, thickness)}, {@code fillCircle(x, y, radius, argb)},
+ * {@code drawCircle(x, y, radius, argb, thickness)}, {@code drawLine(x1, y1, x2, y2, argb, thickness)}, {@code drawPoint(x, y, argb)},
+ * {@code drawText(x, y, text, fontId, argb, alignId)}, {@code drawImage(imageId, x, y, width, height, opacity)},
+ * {@code drawImageRegion(imageId, sourceX, sourceY, sourceWidth, sourceHeight, x, y, width, height, opacity)} (a rectangle of the image in its
+ * pixels, inside the image, as a frame of a sprite sheet) and {@code measureText(text, fontId)} (the width of the widest line in interface
  * units in the client's fonts, {@code 0} before the client drew a frame). Coordinates are numbers with fractions; colours are packed
- * {@code 0xAARRGGBB}; the fonts are the four of {@link ScrDrawList.Font} in order, the alignments those of {@link ScrDrawList.Align}. The drawing
- * functions throw a {@code TypeError} outside {@code onRender}.
+ * {@code 0xAARRGGBB}; the fonts are the four of {@link ScrDrawList.Font} in order, the alignments those of {@link ScrDrawList.Align}. The
+ * drawing functions throw a {@code TypeError} outside {@code onRender}.
  * <p>
  * {@code core.screen} also has the local machine's screen, readable only in local code: {@code getWidth()} and {@code getHeight()} (interface
  * units), {@code getScale()} (real pixels per interface unit) and {@code getGraphics()} ({@code 0} classic, {@code 1} HD, {@code 2} HD2). The
@@ -47,12 +46,14 @@ final class ScriptScreenCore {
     private static final int ALIGN_COUNT = ScrDrawList.Align.values().length;
     private static final @NotNull ScrDrawList.Font @NotNull [] FONTS = ScrDrawList.Font.values();
     private static final @NotNull ScrDrawList.Align @NotNull [] ALIGNS = ScrDrawList.Align.values();
+
     /**
      * The values of {@code getGraphics()}: classic, HD and HD2.
      */
     private static final int CLASSIC_GRAPHICS = 0;
     private static final int HD_GRAPHICS = 1;
     private static final int HD2_GRAPHICS = 2;
+
     private static final int PALETTE_SIZE = 256;
 
     /**
@@ -135,7 +136,7 @@ final class ScriptScreenCore {
     }
 
     /**
-     * Ends a render call: the drawing functions throw again, and the call's list becomes the drawn one, or is dropped so that nothing is drawn.
+     * Ends a render call: the drawing functions throw again, and the call's list becomes the drawn one, or is dropped and nothing is drawn.
      *
      * @param completed {@code true} to draw the call's list, {@code false} to drop it
      */

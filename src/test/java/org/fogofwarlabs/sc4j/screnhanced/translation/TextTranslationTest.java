@@ -15,8 +15,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Checks how chat texts are asked for on every chat surface, which map texts are asked for, how their answers are kept and polled, how digit
- * runs share one template translation, and when the original texts are shown.
+ * Tests which chat and map texts {@link TextTranslation} asks for, how it keeps and shows their answers and templates, and when it shows the
+ * original texts.
  */
 final class TextTranslationTest {
     private static final @NotNull Locale TARGET = Locale.KOREAN;
@@ -24,6 +24,7 @@ final class TextTranslationTest {
      * The translation contexts of the requests, with the players' terms only.
      */
     private static final @NotNull TranslationContexts CONTEXTS = TranslationContexts.create(GameTerms.EMPTY, SlangGlossary.load());
+
     /**
      * The chat mode of an open chat line to all players, and of a closed chat line.
      */
@@ -34,9 +35,9 @@ final class TextTranslationTest {
      * The Windows virtual-key code of a key that does not show the original texts.
      */
     private static final int OTHER_VIRTUAL_KEY = 'A';
+
     /**
-     * A menu a map lays out in centered rows with a blank row and a color code at the start of each row, line by line as a message line asks
-     * for it.
+     * The message lines of a map menu of centered rows with a blank row and a color code at the start of each row.
      */
     private static final @NotNull List<@NotNull String> SPEED_MENU_LINES = List.of("\u0013\u00071배속\r\n", "\r\n",
                                                                                    "\u0013\u0003게임 배속을 선택하세요!\r\n",

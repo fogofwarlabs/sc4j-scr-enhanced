@@ -19,8 +19,7 @@ import java.nio.file.Path;
 import java.util.Map;
 
 /**
- * Tests that {@link ScriptProtector} renames only the local names of a script, keeps the names looked up by name and the text of literals, and
- * that the protected scripts give the same results as the original ones, in a script machine and in a live game.
+ * Tests that {@link ScriptProtector} renames only the local names of a script and that protected scripts give the same results as the original ones.
  */
 final class ScriptProtectorTest {
     private static final @NotNull String SCRIPT_NAME = "main.js";
@@ -53,6 +52,7 @@ final class ScriptProtectorTest {
 
         return protectedText;
     }
+
 
     @Test
     void protect_renames_the_local_names_and_keeps_hooks_exports_requires_globals_and_properties() throws IOException, ScriptException {
@@ -511,8 +511,8 @@ final class ScriptProtectorTest {
                         }
                         """;
 
-        try (ScriptMapGameScenario original = ScriptMapGameScenario.startMelee(resources.getGameData(), folder.resolve("original"), source, Map.of(),
-                                                                               false);
+        try (ScriptMapGameScenario original = ScriptMapGameScenario.startMelee(resources.getGameData(), folder.resolve("original"), source,
+                                                                               Map.of(), false);
              ScriptMapGameScenario protectedGame = ScriptMapGameScenario.startMelee(resources.getGameData(), folder.resolve("protected"), source,
                                                                                     Map.of(), true)) {
             original.stepFrames(LIVE_FRAMES);

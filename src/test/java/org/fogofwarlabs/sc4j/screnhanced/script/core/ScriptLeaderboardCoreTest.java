@@ -16,8 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Tests {@code core.leaderboard} and the leaderboard functions of {@code game} in a live melee game: each leaderboard form stores the action
- * type of its leaderboard action, a label registers once as a map string, and the inclusion of computer players changes.
+ * Tests the leaderboard types, labels and computer inclusion that {@code core.leaderboard} and {@code game.leaderboard} set in a live melee game.
  */
 @RequiresInstallation
 @ExtendWith(GameResourcesExtension.class)

@@ -20,9 +20,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
- * Tests the entry points of the prelude that {@link ScriptRuntime} calls: the order of the hooks of a frame, the decision records that the
- * decision hooks hand on, the local inputs and their consumption, and the refusal of the lower functions in the wrong code; and that the prelude
- * files, as a body of real scripts, protect to the same programs ({@link ScriptProtector}).
+ * Tests the prelude entry points that {@link ScriptRuntime} calls and that {@link ScriptProtector} protects the prelude files to the same
+ * programs.
  */
 final class ScriptPreludeTest {
     private static final int KEY_Q = 0x51;

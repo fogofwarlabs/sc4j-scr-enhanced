@@ -45,6 +45,7 @@ final class ScriptCompiledMapUtilsTest {
         return SCRIPT.replace("util.js.map", reference);
     }
 
+
     @Test
     void find_reference_should_read_the_last_line_only() {
         Assertions.assertEquals("util.js.map", ScriptCompiledMapUtils.findReference(SCRIPT + "\n\n"));

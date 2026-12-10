@@ -1,7 +1,10 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
+import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.engine.script.ScriptCall;
 import org.fogofwarlabs.sc4j.engine.script.ScriptException;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
 import org.fogofwarlabs.sc4j.scr.data.type.constant.ButtonSetIds;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrCameraInput;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrPauseRequester;
@@ -10,26 +13,28 @@ import org.fogofwarlabs.sc4j.scr.game.trigger.eud.region.LocalView;
 import org.fogofwarlabs.sc4j.screnhanced.script.input.ScriptButtonPress;
 import org.fogofwarlabs.sc4j.screnhanced.script.input.ScriptInputKind;
 import org.fogofwarlabs.sc4j.screnhanced.script.input.ScriptLocalInput;
+import org.fogofwarlabs.sc4j.screnhanced.script.sync.ScriptValueUtils;
 import org.jetbrains.annotations.NotNull;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Defines {@code core.local}: what only the local machine knows, which differs from peer to peer, so that every function throws a
- * {@code TypeError} outside local code ({@link ScriptGame#checkLocal()}).
+ * Defines {@code core.local}: what only the local machine knows, which differs from peer to peer. Every function throws a {@code TypeError}
+ * outside local code ({@link ScriptGame#checkLocal()}).
  * <p>
  * {@code getPlayer()} (the slot id of the local player, {@code -1} in a replay and for an observer), {@code isReplay()}, {@code isChatOpen()}
  * (the chat box is open), {@code isViewKnown()} (the client supplied the screen and pointer positions), {@code getScreenX()} and
  * {@code getScreenY()} (the map position of the screen's top left), {@code getMouseX()} and {@code getMouseY()} (the map position under the
- * pointer: the screen position plus the pointer's screen position), {@code isPointerKnown()}, {@code getPointerX()} and {@code getPointerY()} (the
- * pointer in interface units, the units of {@code core.screen}, at any interface size and camera zoom; {@code 0} while unknown,
- * {@link LocalDisplay#setPointer}), and {@code getSelection()} (the ids of the live units of the local
- * interface's selection, up to its first empty slot). {@code setScreenPosition(x, y)} moves the local screen's top left at once, as the camera
- * move of Center View does ({@link LocalView#moveScreen}), and returns {@code false} while the view or its display geometry is unknown; it
- * changes no game state.
+ * pointer: the screen position plus the pointer's screen position), {@code isPointerKnown()}, {@code getPointerX()} and {@code getPointerY()}
+ * (the pointer in interface units, the units of {@code core.screen}, at any interface size and camera zoom; {@code 0} while unknown,
+ * {@link LocalDisplay#setPointer}), and {@code getSelection()} (the ids of the live units of the local interface's selection, up to its first
+ * empty slot). {@code setScreenPosition(x, y)} moves the local screen's top left at once, as the camera move of Center View does
+ * ({@link LocalView#moveScreen}), and returns {@code false} while the view or its display geometry is unknown; it changes no game state. While
+ * the local code's effects are held back ({@link ScriptGame#isEffectsHeldBack()}) it moves nothing and returns whether the view is known.
  * <p>
  * The camera lock: {@code setCameraInputEnabled(input, enabled)} lets a kind of the local player's camera input move the camera or blocks it,
  * and {@code isCameraInputEnabled(input)} tells which, by the ids of {@link ScrCameraInput} ({@code 0} the edge scroll, {@code 1} the key
@@ -48,11 +53,12 @@ import java.util.Map;
  * The local command card: {@code getButtonState(conditionValue)} and {@code setButtonState(conditionValue, state)} (the state the {@code Script}
  * button condition gives for its condition value, the native condition results {@code 1} enabled, {@code 0} hidden and {@code -1} disabled; every
  * state starts hidden, the native zero value), {@code getDisplayedButtonSet()} (the set the card shows, {@code 0xE4} for none) and
- * {@code changeButtons(set)} (the card shows the set at its next refresh, as the Change Buttons action does, until the selection changes).
+ * {@code changeButtons(set)} (the card shows the set at its next refresh, as the Change Buttons action does, until the selection changes; nothing
+ * while the local code's effects are held back).
  * <p>
  * The pause of the game menu: {@code requestPause()} and {@code requestResume()} send the local player's Pause and Resume commands
  * ({@link ScrPauseRequester}), which run in a later turn on every peer; a network pause takes one of the player's pauses left. They do nothing in
- * a replay; the pause does nothing while the game is paused, the resume nothing while it runs.
+ * a replay and while the local code's effects are held back; the pause does nothing while the game is paused, the resume nothing while it runs.
  */
 final class ScriptLocalCore {
     /**
@@ -166,6 +172,53 @@ final class ScriptLocalCore {
     }
 
     /**
+     * Writes the waiting inputs and the current local frame's inputs into a state snapshot as their encoded records
+     * ({@link ScriptValueUtils#encode}).
+     *
+     * @param writer the writer of the snapshot
+     */
+    void writeSnapshot(@NotNull StateSnapshotWriter writer) {
+        for (List<Map<String, Object>> inputs : List.of(this.waitingInputs, this.frameInputs)) {
+            writer.writeInt(inputs.size());
+
+            for (Map<String, Object> input : inputs) {
+                writer.writeBytes(ScriptValueUtils.encode(input));
+            }
+        }
+    }
+
+    /**
+     * Reads the waiting inputs and the current local frame's inputs back from a state snapshot, replacing the current ones; they are read-only.
+     *
+     * @param reader the reader of the snapshot
+     * @throws IOException if the snapshot ends early or holds a record that does not decode
+     */
+    @SuppressWarnings("unchecked")
+    void readSnapshot(@NotNull StateSnapshotReader reader) throws IOException {
+        for (List<Map<String, Object>> inputs : List.of(this.waitingInputs, this.frameInputs)) {
+            inputs.clear();
+
+            int count = reader.readCount(Integer.BYTES);
+
+            for (int index = 0; index < count; index++) {
+                Object record;
+
+                try {
+                    record = ScriptValueUtils.decode(reader.readByteArray());
+                } catch (IllegalArgumentException exception) {
+                    throw Exceptions.newIOException(exception, "The state snapshot holds a local input record that does not decode.");
+                }
+
+                if (!(record instanceof Map)) {
+                    throw Exceptions.newIOException("The state snapshot holds a local input that is no record.");
+                }
+
+                inputs.add(ScriptCoreUtils.freeze((Map<String, Object>) record));
+            }
+        }
+    }
+
+    /**
      * Defines the functions of {@code core.local}.
      *
      * @param namespace the namespace
@@ -235,8 +288,9 @@ final class ScriptLocalCore {
 
             int x = call.getInt(0);
             int y = call.getInt(1);
+            LocalView view = this.getInterfaceLink().getLocalView();
 
-            return this.getInterfaceLink().getLocalView().moveScreen(x, y);
+            return this.scriptGame.isEffectsHeldBack() ? view.isKnown() : view.moveScreen(x, y);
         });
         namespace.define("isCameraInputEnabled", 1, call -> {
             this.scriptGame.checkLocal();
@@ -297,7 +351,7 @@ final class ScriptLocalCore {
 
             ScrPauseRequester requester = this.getInterfaceLink().getPauseRequester();
 
-            if (requester != null) {
+            if (requester != null && !this.scriptGame.isEffectsHeldBack()) {
                 requester.requestPause();
             }
 
@@ -308,7 +362,7 @@ final class ScriptLocalCore {
 
             ScrPauseRequester requester = this.getInterfaceLink().getPauseRequester();
 
-            if (requester != null) {
+            if (requester != null && !this.scriptGame.isEffectsHeldBack()) {
                 requester.requestResume();
             }
 
@@ -355,7 +409,9 @@ final class ScriptLocalCore {
 
             int set = ScriptCoreUtils.requireId("button set", call.getInt(0), HostButtonSets.SET_COUNT);
 
-            this.getInterfaceLink().getButtonStates().requestButtonSet(set);
+            if (!this.scriptGame.isEffectsHeldBack()) {
+                this.getInterfaceLink().getButtonStates().requestButtonSet(set);
+            }
 
             return null;
         });

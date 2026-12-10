@@ -1,12 +1,16 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.sync;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.engine.state.StateHash;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
 import org.fogofwarlabs.sc4j.scr.data.format.replay.ReplayModCommand;
 import org.fogofwarlabs.sc4j.scr.game.player.PlayerTable;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -16,9 +20,9 @@ import java.util.List;
  * <p>
  * The data of a command is the tag {@value #TAG}, the flags (bit {@code 0}: more commands of the value follow; bit {@code 1}: the command
  * continues the value of the previous one) and a part of the encoded value, at most {@value #MAXIMUM_PART_LENGTH} bytes. The commands of a
- * value follow each other in the sending player's command stream, since the sender submits its commands in order; a value is complete with
- * the command without the more flag. A command with another tag is no script command; a first command while a value is open drops that value,
- * and a continuing command without an open value is dropped.
+ * value follow each other in the sending player's command stream; a value is complete with the command without the more flag. A command with
+ * another tag is no script command; a first command while a value is open drops that value, and a continuing command without an open value
+ * is dropped.
  */
 public final class ScriptCommands {
     /**
@@ -35,8 +39,10 @@ public final class ScriptCommands {
     public static final int MAXIMUM_PART_LENGTH = ReplayModCommand.MAXIMUM_DATA_LENGTH - HEADER_LENGTH;
 
     private static final int BYTE_MASK = 0xFF;
+
     private static final int TAG_OFFSET = 0;
     private static final int FLAGS_OFFSET = 1;
+
     private static final int MORE_FLAG = 1;
     private static final int CONTINUATION_FLAG = 2;
     private static final int KNOWN_FLAGS = MORE_FLAG | CONTINUATION_FLAG;
@@ -127,5 +133,57 @@ public final class ScriptCommands {
         this.openValues[player] = null;
 
         return new ScriptCommandMessage(player, open.toByteArray());
+    }
+
+
+    /**
+     * Writes the open value of each player into a state snapshot: whether it is open and its bytes so far.
+     *
+     * @param writer the writer of the snapshot
+     */
+    public void writeSnapshot(@NotNull StateSnapshotWriter writer) {
+        for (ByteArrayOutputStream open : this.openValues) {
+            if (writer.writePresence(open)) {
+                writer.writeBytes(open.toByteArray());
+            }
+        }
+    }
+
+    /**
+     * Reads the open values back from a state snapshot, replacing the current ones.
+     *
+     * @param reader the reader of the snapshot
+     * @throws IOException if the snapshot ends early
+     */
+    public void readSnapshot(@NotNull StateSnapshotReader reader) throws IOException {
+        for (int player = 0; player < this.openValues.length; player++) {
+            ByteArrayOutputStream open = null;
+
+            if (reader.readBoolean()) {
+                open = new ByteArrayOutputStream();
+
+                open.writeBytes(reader.readByteArray());
+            }
+
+            this.openValues[player] = open;
+        }
+    }
+
+    /**
+     * Mixes the open value of each player into a state hash: whether it is open, its length and the hash code of its bytes.
+     *
+     * @param hash the hash being computed
+     */
+    public void contributeStateHash(@NotNull StateHash hash) {
+        for (ByteArrayOutputStream open : this.openValues) {
+            hash.mixBoolean(open != null);
+
+            if (open != null) {
+                byte[] value = open.toByteArray();
+
+                hash.mix(value.length);
+                hash.mix(Arrays.hashCode(value));
+            }
+        }
     }
 }

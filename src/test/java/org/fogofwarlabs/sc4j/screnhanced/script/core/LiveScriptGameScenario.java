@@ -18,10 +18,11 @@ import java.nio.file.Path;
 import java.util.List;
 
 /**
- * Starts a live game on an installed map, runs it a few frames and runs a script with the game API on it: the script starts and runs its frames
- * inside a command dispatch of the game, after each game frame, and the map tile changes it queued apply after each of its frames, as at the
- * end of a frame start. A melee game has a human Terran and a computer Zerg with their start units;
- * a Use Map Settings game has the human alone and the map's locations. Closing the scenario closes the script runtime.
+ * Starts a live game on an installed map and runs a script with the game API inside a command dispatch after each game frame, applying the
+ * queued map tile changes after each script frame.
+ * <p>
+ * A melee game has a human Terran and a computer Zerg with their start units; a Use Map Settings game has the human alone and the map's
+ * locations. Closing the scenario closes the script runtime.
  */
 final class LiveScriptGameScenario implements AutoCloseable {
     /**
@@ -36,12 +37,13 @@ final class LiveScriptGameScenario implements AutoCloseable {
 
     private static final int GAME_SEED = 0x2F6A11;
     /**
-     * The frames the game runs before the script starts, so that the start units are in place.
+     * The frames the game runs before the script starts.
      */
     private static final int START_FRAMES = 8;
 
     private final @NotNull LiveGame live;
     private final @NotNull ReplayRuntime gameRuntime;
+
     private final @NotNull ScriptGameScenario script;
 
     /**
@@ -91,8 +93,7 @@ final class LiveScriptGameScenario implements AutoCloseable {
 
 
     /**
-     * Creates a {@link LiveScriptGameScenario} instance: starts the game, runs its first frames, starts the script and runs its first frame, as
-     * the first frame start of a game does.
+     * Creates a {@link LiveScriptGameScenario} instance that starts the game, runs its first frames, starts the script and runs its first frame.
      */
     private LiveScriptGameScenario(@NotNull GameData gameData, @NotNull Path map, @NotNull MeleeGameSetup setup, @NotNull String mainSource,
                                    @NotNull ScriptResources resources) throws IOException {
@@ -158,7 +159,7 @@ final class LiveScriptGameScenario implements AutoCloseable {
     }
 
     /**
-     * Runs a mod command of a player inside a command dispatch of the game, as the command stream of a frame does.
+     * Runs a mod command of a player inside a command dispatch of the game.
      *
      * @param slot the slot of the issuing player
      * @param data the command data
@@ -168,7 +169,7 @@ final class LiveScriptGameScenario implements AutoCloseable {
     }
 
     /**
-     * Runs the script's local frame of the current game frame, as the client does after a game frame.
+     * Runs the script's local frame of the current game frame.
      */
     void runLocalFrame() {
         this.script.getRuntime().callLocalFrame(this.getGame().getCurrentFrame());

@@ -16,9 +16,8 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * Checks the served classic structures over the emulation storage of the SC:R mod: the resource icons pointer, the game screen bitmap, the console
- * transparency, the dialogs, the console areas and the image GRP table read as the classic game laid them out, their buffers take writes up to
- * their last byte, every game gets the same heap addresses, the bytes enter the state hash, and a restore of the address space gives them back.
+ * Checks that the served classic structures read in the classic layout, take writes up to their last byte, get the same heap addresses in every
+ * game, enter the state hash and come back from a restore.
  */
 final class ClassicMemoryTest {
     private static final int VALUE = 0x5A5AA5A5;
@@ -101,6 +100,7 @@ final class ClassicMemoryTest {
 
         return (int) (both >>> (address - aligned) * Byte.SIZE);
     }
+
 
     @Test
     void the_resource_icons_pointer_names_a_writable_buffer_that_starts_with_the_installed_icons() {

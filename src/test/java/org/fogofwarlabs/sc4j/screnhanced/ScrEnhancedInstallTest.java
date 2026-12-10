@@ -32,10 +32,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Tests an install whose {@code mods/} folder holds the SC:R mod jar and the jar of SC:R Enhanced: both manifests are read with their own ids and
- * names and their own settings files (the text language), and both use the one shared StarCraft: Remastered folder of the install, which
- * the first resolve finds where the computer records the game and which a save of either mod changes for both. The runtime starts each mod
- * with its own settings file, storage folder and log folder and hands it the shared folder.
+ * Checks that the SC:R mod and SC:R Enhanced in one install keep their own ids, names and settings files, share one StarCraft: Remastered
+ * folder, and start in the runtime with their own settings file, storage folder and log folder.
  */
 final class ScrEnhancedInstallTest {
     private static final @NotNull String SCR_JAR = "scr.jar";

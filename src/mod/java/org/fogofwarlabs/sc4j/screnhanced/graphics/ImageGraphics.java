@@ -40,13 +40,13 @@ public final class ImageGraphics implements ScrImageAnimation {
         }
 
         if (hdAnim != null && !hdAnim.isHd()) {
-            throw Exceptions.newIllegalArgumentException("The HD anim {0} has the asset scale {1}, not that of HD.", hdAnim.getName(),
-                                                         hdAnim.getScale());
+            throw Exceptions.newIllegalArgumentException("The HD anim {0} has the asset scale {1}, not that of HD.",
+                                                         hdAnim.getName(), hdAnim.getScale());
         }
 
         if (hd2Anim != null && hd2Anim.isHd()) {
-            throw Exceptions.newIllegalArgumentException("The HD2 anim {0} has the asset scale {1}, not that of HD2.", hd2Anim.getName(),
-                                                         hd2Anim.getScale());
+            throw Exceptions.newIllegalArgumentException("The HD2 anim {0} has the asset scale {1}, not that of HD2.",
+                                                         hd2Anim.getName(), hd2Anim.getScale());
         }
 
         return new ImageGraphics(grp, hdAnim, hd2Anim, 0, null);
@@ -82,8 +82,8 @@ public final class ImageGraphics implements ScrImageAnimation {
      * @param directions the frames of a frame set, or {@code 0} if they are not known
      * @param shadow     the graphics of the shadow, or {@code null}
      */
-    private ImageGraphics(@Nullable ImageGrp grp, @Nullable ImageAnim hdAnim, @Nullable ImageAnim hd2Anim, int directions,
-                          @Nullable ImageGraphics shadow) {
+    private ImageGraphics(@Nullable ImageGrp grp, @Nullable ImageAnim hdAnim, @Nullable ImageAnim hd2Anim,
+                          int directions, @Nullable ImageGraphics shadow) {
         this.grp     = grp;
         this.hdAnim  = hdAnim;
         this.hd2Anim = hd2Anim;

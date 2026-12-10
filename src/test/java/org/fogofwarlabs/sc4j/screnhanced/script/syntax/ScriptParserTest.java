@@ -20,12 +20,11 @@ import java.util.Locale;
 import java.util.stream.Collectors;
 
 /**
- * Tests the syntax trees of {@link ScriptParser}: each construct of the language, automatic semicolon insertion, the {@code /} that starts a
- * regular expression, the errors with their positions, the scripts that the mod ships, and the agreement with the compiler of the script host
- * on which texts are scripts.
+ * Tests the syntax trees and errors of {@link ScriptParser} and its agreement with the compiler of the script host on which texts are scripts.
  */
 final class ScriptParserTest {
     private static final long SEED = 7;
+
     private static final @NotNull String PRELUDE_FOLDER = "/org/fogofwarlabs/sc4j/screnhanced/script/prelude/";
     private static final @NotNull List<String> PRELUDE_FILES = List.of(
             "bootstrap.js", "buttons.js", "command-card.js", "game.js", "hooks.js", "local.js", "presentation.js", "render.js", "sync.js", "types.js",
@@ -33,6 +32,7 @@ final class ScriptParserTest {
     );
     private static final @NotNull String TYPE_SCRIPT_FOLDER = "/org/fogofwarlabs/sc4j/screnhanced/script/runtime/typescript/script/";
     private static final @NotNull List<String> TYPE_SCRIPT_FILES = List.of("main.js", "shapes.js", "util.js");
+
     /**
      * Scripts of every construct, which the parser and the compiler of the script host both accept.
      */
@@ -123,6 +123,7 @@ final class ScriptParserTest {
             "class A { #a; m() { delete this?.#a; } }",
             "function f([a]) { let a; }"
     );
+
     /**
      * Texts that are not scripts, which the parser and the compiler of the script host both refuse.
      */
@@ -267,8 +268,8 @@ final class ScriptParserTest {
     }
 
     /**
-     * Writes a node and its children as a nested text: a name, a literal, a template part in quotes or an operator for itself, another node
-     * by its kind, and the children in parentheses; no node as {@code -}.
+     * Describes a node and its children as nested text: a name, a literal, a quoted template part or an operator as itself, another node by
+     * its kind, the children in parentheses, and a missing node as {@code -}.
      */
     private static @NotNull String describe(@Nullable SyntaxNode node) {
         if (node == null) {
@@ -350,7 +351,7 @@ final class ScriptParserTest {
         Assertions.assertEquals("??=(a Member(b c))", describeExpression("a ??= b.c"));
         Assertions.assertEquals("Call(Member(Member(a b) c) d)", describeExpression("a?.b?.[c]?.(d)"));
 
-        CallNode call = (CallNode) ((ExpressionStatementNode) ScriptParser.parse("a?.b.c(d)").getProgram().getBody().getFirst()).getExpression();
+        CallNode call = (CallNode) parseExpression("a?.b.c(d)");
         MemberNode member = (MemberNode) call.getCallee();
 
         Assertions.assertFalse(call.isOptional());
@@ -385,8 +386,7 @@ final class ScriptParserTest {
                                 describeExpression("({a, b: [c] = d, ...e} = f)"));
         Assertions.assertEquals("=(Array(Member(a b) Member(c d)) e)", describeExpression("[a.b, c[d]] = e"));
 
-        ArrayNode pattern = (ArrayNode) ((AssignmentNode) ((ExpressionStatementNode) ScriptParser.parse("[a] = b").getProgram().getBody().getFirst())
-                .getExpression()).getTarget();
+        ArrayNode pattern = (ArrayNode) ((AssignmentNode) parseExpression("[a] = b")).getTarget();
 
         Assertions.assertTrue(pattern.isPattern());
     }
@@ -397,8 +397,7 @@ final class ScriptParserTest {
         Assertions.assertEquals("Template(tag 'x' y '')", describeExpression("tag`x${y}`"));
         Assertions.assertEquals("Template('' Template('' a '') '')", describeExpression("`${`${a}`}`"));
 
-        TemplateNode template = (TemplateNode) ((ExpressionStatementNode) ScriptParser.parse("tag`\\unicode\\n`").getProgram().getBody().getFirst())
-                .getExpression();
+        TemplateNode template = (TemplateNode) parseExpression("tag`\\unicode\\n`");
 
         Assertions.assertNull(template.getParts().getFirst().getCooked());
         Assertions.assertEquals("\\unicode\\n", template.getParts().getFirst().getRaw());
@@ -414,9 +413,9 @@ final class ScriptParserTest {
 
         Assertions.assertEquals("A", describe(classNode.getName()));
         Assertions.assertEquals("B", describe(classNode.getSuperClass()));
-        Assertions.assertEquals(List.of(ClassMemberNode.Kind.FIELD, ClassMemberNode.Kind.FIELD, ClassMemberNode.Kind.GETTER, ClassMemberNode.Kind.SETTER,
-                                        ClassMemberNode.Kind.STATIC_BLOCK, ClassMemberNode.Kind.CONSTRUCTOR, ClassMemberNode.Kind.METHOD,
-                                        ClassMemberNode.Kind.METHOD, ClassMemberNode.Kind.METHOD),
+        Assertions.assertEquals(List.of(ClassMemberNode.Kind.FIELD, ClassMemberNode.Kind.FIELD, ClassMemberNode.Kind.GETTER,
+                                        ClassMemberNode.Kind.SETTER, ClassMemberNode.Kind.STATIC_BLOCK, ClassMemberNode.Kind.CONSTRUCTOR,
+                                        ClassMemberNode.Kind.METHOD, ClassMemberNode.Kind.METHOD, ClassMemberNode.Kind.METHOD),
                                 members.stream().map(ClassMemberNode::getKind).toList());
         Assertions.assertEquals(List.of(false, true, false, false, true, false, false, true, false),
                                 members.stream().map(ClassMemberNode::isStatic).toList());
@@ -446,8 +445,8 @@ final class ScriptParserTest {
         Assertions.assertEquals("With(a Block)", describeProgram("with (a) {}"));
         Assertions.assertEquals("Debugger; Empty", describeProgram("debugger; ;"));
 
-        ForInNode forAwait = (ForInNode) ((FunctionNode) ScriptParser.parse("async function f() { for await (x of y) {} }").getProgram().getBody()
-                                                                     .getFirst()).getBody().getChildren().getFirst();
+        FunctionNode asyncFunction = (FunctionNode) ScriptParser.parse("async function f() { for await (x of y) {} }").getProgram().getBody().getFirst();
+        ForInNode forAwait = (ForInNode) asyncFunction.getBody().getChildren().getFirst();
 
         Assertions.assertTrue(forAwait.isAwait());
         Assertions.assertTrue(forAwait.isOf());
@@ -488,8 +487,7 @@ final class ScriptParserTest {
         Assertions.assertEquals("Function(g Block(ExpressionStatement(Yield(/x/))))", describeProgram("function* g() { yield /x/ }"));
         Assertions.assertEquals("Function(f Block(ExpressionStatement(Await(/x/))))", describeProgram("async function f() { await /x/ }"));
 
-        LiteralNode regExp = (LiteralNode) ((AssignmentNode) ((ExpressionStatementNode) ScriptParser.parse("x = /a\\/b/dgimsuy").getProgram().getBody()
-                                                                                                    .getFirst()).getExpression()).getValue();
+        LiteralNode regExp = (LiteralNode) ((AssignmentNode) parseExpression("x = /a\\/b/dgimsuy")).getValue();
 
         Assertions.assertEquals(LiteralNode.Kind.REGEXP, regExp.getKind());
         Assertions.assertEquals("a\\/b", regExp.getValue());

@@ -19,10 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Tests {@code core.console} and its upper layer ({@code console}, {@code ConsoleControl}, {@code ConsoleImage}, {@code ConsoleAnchor},
- * {@code ConsoleChild}) on a game without game data: the settings they set in shared and in local code, those of the dialogs' controls, anchors,
- * the minimap size and the readouts included, the resource icons of each resource type, the refusals, the classic console that shows them, the
- * drawn rectangles local code reads and the control names.
+ * Tests the console settings that {@code core.console} and its upper layer set in shared and local code on a game without game data.
  */
 final class ScriptConsoleCoreTest {
     private static final int MAP_TILE_SIZE = 4;
@@ -62,6 +59,7 @@ final class ScriptConsoleCoreTest {
     private static @NotNull ScriptResources createResources() throws IOException {
         return ScriptMapScenario.createResources(Map.of("ui/console.png", ImageFileScenario.createPng(), "ui/gas.dds", ImageFileScenario.createDds()));
     }
+
 
     @Test
     void console_settings_follow_shared_and_local_code() throws IOException {
@@ -304,6 +302,7 @@ final class ScriptConsoleCoreTest {
                 @Override
                 public boolean findControlRectangle(ScrConsolePlacement.@NotNull Dialog dialog, int control, float @NotNull [] rectangle) {
                     System.arraycopy(MINIMAP_RECTANGLE, 0, rectangle, 0, rectangle.length);
+
                     rectangle[2] = LARGE_MINIMAP;
 
                     return control == 1;

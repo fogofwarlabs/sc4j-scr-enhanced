@@ -16,14 +16,14 @@ import org.jetbrains.annotations.NotNull;
  * {@code fill(unitType, x, y)} covers the footprint of a building of the unit type centered at the map position with creep and grows it until
  * no tile is added, as the game does for a building that needs creep ({@link CreepField#fillMoved}). {@code spread(unitType, x, y)} runs one
  * spread step of a creep source of the unit type there ({@link CreepField#spread}): {@code 1} when it added a tile, {@code 2} when it added
- * none and an occupied tile blocked it, else {@code 0}; a type that spreads creep keeps to its ellipse. {@code fillTiles(left, top, width,
- * height)} adds creep to every tile of a rectangle of tiles that can take it, as a finished building adds creep under its footprint
- * ({@link CreepField#fillTile}), row by row from the top left tile, and returns the number of tiles that took creep; a rectangle that leaves the
- * map throws a {@code RangeError}. {@code removeTile(tileX, tileY)}
- * removes the creep of a tile at once and gives back the terrain below it ({@link CreepField#removeTile}). {@code recede(tileX, tileY)} starts
- * the recession of a creep tile as a removed building does ({@link CreepField#recedeTile}): a tile that is not receding, not occupied and not
- * sustained by a grounded Zerg building recedes later at the pace of the recession; it returns {@code false} for a skipped tile and when no
- * recession record is free. Creep that a script adds has no source, so it stays until a script removes it or makes it recede.
+ * none and an occupied tile blocked it, else {@code 0}; a type that spreads creep keeps to its ellipse.
+ * {@code fillTiles(left, top, width, height)} adds creep to every tile of a rectangle of tiles that can take it, as a finished building adds
+ * creep under its footprint ({@link CreepField#fillTile}), row by row from the top left tile, and returns the number of tiles that took creep;
+ * a rectangle that leaves the map throws a {@code RangeError}. {@code removeTile(tileX, tileY)} removes the creep of a tile at once and gives
+ * back the terrain below it ({@link CreepField#removeTile}). {@code recede(tileX, tileY)} starts the recession of a creep tile as a removed
+ * building does ({@link CreepField#recedeTile}): a tile that is not receding, not occupied and not sustained by a grounded Zerg building
+ * recedes later at the pace of the recession; it returns {@code false} for a skipped tile and when no recession record is free. Creep that a
+ * script adds has no source and stays until a script removes it or makes it recede.
  */
 final class ScriptCreepCore {
     private final @NotNull ScriptGame scriptGame;

@@ -20,8 +20,7 @@ import java.util.Map;
  * <p>
  * The arguments reach a {@code core} function as a {@link ScriptCall}, a thrown {@link ScriptCoreException} becomes an error of its type
  * that the script can catch, and the result becomes a script value as {@link ScriptFunction#call} describes. Any other
- * {@link RuntimeException} of a {@code core} function becomes an {@code Error} with the exception's text, so that the call fails as a script
- * error does.
+ * {@link RuntimeException} of a {@code core} function becomes an {@code Error} with the exception's text.
  */
 final class ScriptGlobalUtils {
     /**
@@ -45,8 +44,7 @@ final class ScriptGlobalUtils {
      *
      * @param machine the script machine
      * @param core    the {@code core} namespace
-     * @return the layout of the namespace for the bootstrap: {@code {functions, namespaces}}, the names of its functions and the layouts of its
-     *         inner namespaces, each with its {@code name}
+     * @return the layout of the namespace for the bootstrap: {@code {functions, namespaces}}, the names of its functions and the layouts of its inner namespaces, each with its {@code name}
      * @throws ScriptException if the machine refuses a global name
      */
     static @NotNull Map<String, Object> defineCore(@NotNull ScriptMachine machine, @NotNull ScriptCoreNamespace core) throws ScriptException {

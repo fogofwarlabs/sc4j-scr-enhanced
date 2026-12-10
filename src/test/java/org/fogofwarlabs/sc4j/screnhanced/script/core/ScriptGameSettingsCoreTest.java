@@ -17,10 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Tests the speed, settings and cheat functions of {@code core.game}, the {@code GameSpeed}, {@code GameMode} and {@code Cheat} constants,
- * {@code game.settings} and the one-shot timers of {@code game.after} in live games: the frame duration table, the settings of a melee and a
- * Use Map Settings game, the stored cheat flags and the cheat routine, the pause of Pause Game and of the game menu, a key of the local player
- * in the pause of Pause Game, the shared and local code checks, and the same game state from the same writes.
+ * Tests the speed, settings, cheat and pause functions of {@code core.game}, {@code game.settings} and {@code game.after} in live games.
  */
 @RequiresInstallation
 @ExtendWith(GameResourcesExtension.class)
@@ -74,6 +71,22 @@ final class ScriptGameSettingsCoreTest {
 
         return triggers.getPhaseGate() != 0;
     }
+
+    /**
+     * Runs a melee game with a script for {@link #CHANGE_FRAMES} frames.
+     *
+     * @return the state hash of the game at the end
+     */
+    private static long runChanges(@NotNull InstallationTestResources resources, @NotNull String source) throws IOException {
+        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), source)) {
+            for (int frame = 0; frame < CHANGE_FRAMES; frame++) {
+                scenario.stepFrame();
+            }
+
+            return scenario.getGame().getEngineGame().computeStateHash();
+        }
+    }
+
 
     @Test
     void the_speed_table_and_the_settings_read_the_game(@NotNull InstallationTestResources resources) throws IOException {
@@ -132,8 +145,7 @@ final class ScriptGameSettingsCoreTest {
     }
 
     /**
-     * The upper setter writes the cheat flags as an EUD write does, so Black Sheep Wall reveals nothing at once; the lower applyCheats runs the
-     * native cheat routine.
+     * The upper setter writes the cheat flags without the cheat routine; the lower {@code applyCheats} runs the cheat routine.
      */
     @Test
     void cheats_are_stored_as_flags_or_run_through_the_cheat_routine(@NotNull InstallationTestResources resources) throws IOException {
@@ -175,8 +187,7 @@ final class ScriptGameSettingsCoreTest {
     }
 
     /**
-     * The upper setter keeps the bits it set and cleared: the frame entry point writes them again at the start of every frame, as the
-     * always-running trigger of an EUD map does, while a lower write of the flags is a one-time write.
+     * The upper setter writes the bits it set and cleared again at the start of every frame; a lower write of the flags is written once.
      */
     @Test
     void set_cheat_enabled_writes_its_bits_again_every_frame(@NotNull InstallationTestResources resources) throws IOException {
@@ -397,20 +408,5 @@ final class ScriptGameSettingsCoreTest {
 
         Assertions.assertEquals(first, second);
         Assertions.assertNotEquals(first, unchanged);
-    }
-
-    /**
-     * Runs a melee game with a script for {@link #CHANGE_FRAMES} frames.
-     *
-     * @return the state hash of the game at the end
-     */
-    private static long runChanges(@NotNull InstallationTestResources resources, @NotNull String source) throws IOException {
-        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), source)) {
-            for (int frame = 0; frame < CHANGE_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
-
-            return scenario.getGame().getEngineGame().computeStateHash();
-        }
     }
 }

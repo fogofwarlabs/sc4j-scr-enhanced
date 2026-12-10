@@ -29,9 +29,9 @@ import java.util.function.Function;
  * The values are the game's own DAT tables ({@link GameData}), which EUD writes change too. A column that the EUD emulation serves not at all
  * (the GRP and overlay columns of images.dat) is not writable; a column that the EUD emulation validates takes only the values the emulation
  * stores (a flingy, an image, a drawing function, an iscript id). The bar columns of sprites.dat, which the EUD emulation keeps from EUD
- * writes, are writable: the health bar width, the selection circle (one of the {@code 10} circle sizes) and its
- * vertical offset; a selection circle takes them when it is shown, a health bar when it is drawn. A column with fewer elements than its table
- * holds the entries from its first id on.
+ * writes, are writable: the health bar width, the selection circle (one of the {@code 10} circle sizes) and its vertical offset; a selection
+ * circle takes them when it is shown, a health bar when it is drawn. A column with fewer elements than its table holds the entries from its
+ * first id on.
  */
 public final class ScriptDatTables {
     /**
@@ -42,6 +42,7 @@ public final class ScriptDatTables {
      * The limit of a column that takes every value of its type ({@link Column#getLimit()}).
      */
     public static final int NO_LIMIT = -1;
+
     /**
      * The prefix of the flag constants without an established meaning.
      */
@@ -51,10 +52,12 @@ public final class ScriptDatTables {
      */
     private static final @NotNull String FLAG_COLUMN_SUFFIX = "FLAGS";
     private static final @NotNull String CONSTANT_SEPARATOR = "_";
+
     /**
      * The selection circle sizes, the solid circle images from {@link ImageIds#SELECTION_CIRCLE_22PIXELS} on.
      */
     private static final int SELECTION_CIRCLE_SIZES = ImageIds.SELECTION_CIRCLE_DASHED_22PIXELS - ImageIds.SELECTION_CIRCLE_22PIXELS;
+
     /**
      * The tables in the order of {@code core.dat}.
      */

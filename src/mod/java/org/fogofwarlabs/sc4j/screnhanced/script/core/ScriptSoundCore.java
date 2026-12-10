@@ -1,10 +1,13 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
 import org.fogofwarlabs.sc4j.scr.data.format.dat.SfxdataDat;
 import org.fogofwarlabs.sc4j.scr.game.presentation.UnitSounds;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -19,10 +22,17 @@ import java.util.Map;
  * whether the players see the position or not. {@code playResourceAt(sound, x, y)} plays a sound file of the map's resources, a handle of
  * {@code core.resources.getSound} ({@link ScriptGraphicsCore}), at a map position the same way, on the channels of the map sound files that
  * Play WAV plays on: each sound file takes a sound id past the sound table on its first play, which the game's plugin answers with the file
- * ({@link #findSoundFile}). The game plays the sounds of a game loop iteration after it, so a sound of local code, which runs between the
- * iterations, waits for the next frame start ({@link #playLocalSounds()}).
+ * ({@link #findSoundFile}). The game plays the sounds of a game loop iteration after it; a sound of local code, which runs between the
+ * iterations, waits for the next frame start ({@link #playLocalSounds()}). A sound of local code that runs again after a restore of the game,
+ * with its effects held back ({@link ScriptGame#isEffectsHeldBack()}), waits again: the run again of that frame start raises it again, and the
+ * game's tick effects play it once, as a sound the first run raised.
  */
 final class ScriptSoundCore {
+    /**
+     * The bytes of a waiting sound in a state snapshot: its sound id and its position.
+     */
+    private static final int WAITING_SOUND_BYTES = 3 * Integer.BYTES;
+
     /**
      * A sound that waits: its sound id and map position.
      */
@@ -93,6 +103,38 @@ final class ScriptSoundCore {
         }
 
         this.localSounds.clear();
+    }
+
+    /**
+     * Writes the sounds of local code that wait for the next frame start into a state snapshot: their count, then the sound id and the position
+     * of each. The played sound files are not written: a sound file keeps its sound id for the whole game.
+     *
+     * @param writer the writer of the snapshot
+     */
+    void writeSnapshot(@NotNull StateSnapshotWriter writer) {
+        writer.writeInt(this.localSounds.size());
+
+        for (WaitingSound sound : this.localSounds) {
+            writer.writeInt(sound.soundId);
+            writer.writeInt(sound.positionX);
+            writer.writeInt(sound.positionY);
+        }
+    }
+
+    /**
+     * Reads the sounds of local code that wait back from a state snapshot, replacing the current ones.
+     *
+     * @param reader the reader of the snapshot
+     * @throws IOException if the snapshot ends early
+     */
+    void readSnapshot(@NotNull StateSnapshotReader reader) throws IOException {
+        this.localSounds.clear();
+
+        int count = reader.readCount(WAITING_SOUND_BYTES);
+
+        for (int index = 0; index < count; index++) {
+            this.localSounds.add(new WaitingSound(reader.readInt(), reader.readInt(), reader.readInt()));
+        }
     }
 
     /**

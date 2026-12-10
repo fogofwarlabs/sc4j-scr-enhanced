@@ -56,7 +56,10 @@ final class ScriptScopeResolver {
     }
 
     /**
-     * @return {@code true} if a binding of a scope between a {@code var} declaration and its variable scope refuses the declaration, which the plain name of a {@code catch} clause does not, {@code false} otherwise
+     * Checks whether a binding of a scope between a {@code var} declaration and its variable scope refuses the declaration. The plain name of a
+     * {@code catch} clause does not refuse it.
+     *
+     * @return {@code true} if the binding refuses the declaration, {@code false} otherwise
      */
     private static boolean conflictsWithVariable(@NotNull ScriptBinding binding) {
         return switch (binding.getKind()) {

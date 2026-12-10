@@ -50,11 +50,27 @@ final class ScriptBulletCore {
      * The largest direction of a bullet, a BYTE.
      */
     private static final int MAXIMUM_DIRECTION = 0xFF;
+
     private static final int TARGET_UNIT_ARGUMENT = 4;
     private static final int TARGET_X_ARGUMENT = 5;
     private static final int TARGET_Y_ARGUMENT = 6;
     private static final int FLINGY_ARGUMENT = 7;
     private static final int DIRECTION_ARGUMENT = 8;
+
+
+    /**
+     * Reads a {@code weapons.dat} entry argument.
+     *
+     * @param call  the call
+     * @param index the argument index
+     * @return the weapon
+     * @throws ScriptException     if the argument is not an integer
+     * @throws ScriptCoreException if the argument is not a {@code weapons.dat} entry
+     */
+    static int readWeapon(@NotNull ScriptCall call, int index) throws ScriptException {
+        return ScriptCoreUtils.requireId("weapon type", call.getInt(index), WeaponsDat.WEAPON_COUNT);
+    }
+
 
     private final @NotNull ScriptGame scriptGame;
     private final @NotNull ScriptUnitCore unitCore;
@@ -226,19 +242,6 @@ final class ScriptBulletCore {
                                                                      flingy == ScriptCoreUtils.NO_ID ? ProjectilePhase.WEAPON_FLINGY : flingy,
                                                                      direction == ScriptCoreUtils.NO_ID ? source.getHeading() : direction,
                                                                      this.scriptGame.getInstructionLimit());
-    }
-
-    /**
-     * Reads a {@code weapons.dat} entry argument.
-     *
-     * @param call  the call
-     * @param index the argument index
-     * @return the weapon
-     * @throws ScriptException     if the argument is not an integer
-     * @throws ScriptCoreException if the argument is not a {@code weapons.dat} entry
-     */
-    static int readWeapon(@NotNull ScriptCall call, int index) throws ScriptException {
-        return ScriptCoreUtils.requireId("weapon type", call.getInt(index), WeaponsDat.WEAPON_COUNT);
     }
 
     /**

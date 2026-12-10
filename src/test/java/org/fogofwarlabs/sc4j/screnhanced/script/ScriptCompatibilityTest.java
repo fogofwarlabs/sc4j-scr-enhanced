@@ -50,8 +50,7 @@ final class ScriptCompatibilityTest {
     /**
      * Packs a map and returns the printed lines; the command must succeed.
      */
-    private static @NotNull String pack(@NotNull Path map, @NotNull Path scriptFolder, @NotNull Path output,
-                                        @NotNull String @NotNull ... options) {
+    private static @NotNull String pack(@NotNull Path map, @NotNull Path scriptFolder, @NotNull Path output, @NotNull String @NotNull ... options) {
         ByteArrayOutputStream lines = new ByteArrayOutputStream();
         ByteArrayOutputStream errors = new ByteArrayOutputStream();
         List<String> arguments = new ArrayList<>(List.of(ScriptTool.PACK_COMMAND, map.toString(), ScriptTool.SCRIPT_OPTION, scriptFolder.toString(),
@@ -66,6 +65,7 @@ final class ScriptCompatibilityTest {
 
         return lines.toString(StandardCharsets.UTF_8);
     }
+
 
     @Test
     void pack_writes_a_map_whose_scripts_change_the_game_as_an_enhanced_only_map(@TempDir @NotNull Path folder) throws IOException {

@@ -16,20 +16,40 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Tests the sandbox, the globals, the hooks, the step limit and its reference workloads, the warnings of heavy calls, the depth of nested calls,
- * the memory limit, the error handling of {@link ScriptRuntime}, and that protected scripts run as their sources.
+ * Tests the sandbox, globals, hooks, limits and error handling of {@link ScriptRuntime} and that protected scripts run as their sources.
  */
 final class ScriptRuntimeTest {
     private static final @NotNull String BLOCKED = "blocked";
-    /**
-     * The step limit of the fuel limit tests, whose hard fuel limit a loop of long built-in calls uses up in few steps.
-     */
-    private static final long FUEL_TEST_STEP_LIMIT = 20_000L;
     private static final int KEY_Q = 0x51;
     /**
-     * The frames of the protected package test: the first package fails at frame 2.
+     * The frames of the protected package test; the first package fails at frame 2.
      */
     private static final int PROTECTED_RUN_FRAMES = 4;
+
+    /**
+     * The step limit of the heavy call tests: a loop of {@link #HEAVY_LOOP_SIZE} iterations takes more than half of it, one of
+     * {@link #LIGHT_LOOP_SIZE} less than half.
+     */
+    private static final long HEAVY_TEST_STEP_LIMIT = 100_000L;
+    private static final int HEAVY_LOOP_SIZE = 30_000;
+    private static final int LIGHT_LOOP_SIZE = 15_000;
+    private static final @NotNull Pattern HEAVY_CALL_WARNING = Pattern.compile("WARN .+ used (\\d+)% of the (?:step|fuel) limit\\.");
+    private static final @NotNull String SHARE_MASK = "N";
+    private static final int PERCENT = 100;
+
+    /**
+     * The step limit of the fuel limit tests, low enough that a loop of long built-in calls uses up the hard fuel limit in few steps.
+     */
+    private static final long FUEL_TEST_STEP_LIMIT = 20_000L;
+    /**
+     * The share of the hard fuel limit that the last frame of the fuel test passes.
+     */
+    private static final double HEAVY_FUEL_SHARE = 0.6;
+    /**
+     * Each frame of the fuel test searches {@code 1 / HEAVY_FUEL_GROWTH} more often than the frame before.
+     */
+    private static final int HEAVY_FUEL_GROWTH = 4;
+
     /**
      * How many times the fuel of a reference workload that runs to the step limit must fit in the hard fuel limit.
      */
@@ -38,22 +58,6 @@ final class ScriptRuntimeTest {
      * The step limit exceeds the largest step count of the reference workloads by at most that count divided by this.
      */
     private static final long STEP_HEADROOM = 4;
-    /**
-     * The step limit of the heavy call tests: a loop of {@link #HEAVY_LOOP_SIZE} iterations takes more than half of it, one of
-     * {@link #LIGHT_LOOP_SIZE} less than half.
-     */
-    private static final long HEAVY_TEST_STEP_LIMIT = 100_000L;
-    private static final int HEAVY_LOOP_SIZE = 30_000;
-    private static final int LIGHT_LOOP_SIZE = 15_000;
-    /**
-     * The share of the hard fuel limit that the last frame of the fuel test passes; each frame searches a quarter more than the one before, so
-     * that it stays below the limit.
-     */
-    private static final double HEAVY_FUEL_SHARE = 0.6;
-    private static final int HEAVY_FUEL_GROWTH = 4;
-    private static final @NotNull Pattern HEAVY_CALL_WARNING = Pattern.compile("WARN .+ used (\\d+)% of the (?:step|fuel) limit\\.");
-    private static final @NotNull String SHARE_MASK = "N";
-    private static final int PERCENT = 100;
     /**
      * The reference workloads of the step limit, each the body of {@code onFrame(size)} with the size that one call must run within the step
      * limit: a loop, function calls, objects, JSON strings, and calls of the game API and of the prelude.

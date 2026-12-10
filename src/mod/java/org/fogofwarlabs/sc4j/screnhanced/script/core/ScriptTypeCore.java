@@ -34,7 +34,7 @@ import java.util.stream.IntStream;
  * {@code Flingy<entry>}.
  * <p>
  * {@code unitType} also has {@code isSightless(id)} and {@code setSightless(id, sightless)}, in shared code: whether units of the type reveal
- * no tile, also not to their owner, whatever their sight range, as the native Nuclear Missile; a sight range of {@code 0} still reveals the
+ * no tile, also not to their owner, whatever their sight range; a sight range of {@code 0} still reveals the
  * tiles around a unit.
  * <p>
  * {@code imageType} also has {@code getAnimImageType(id)}: the image type whose HD anim the image type draws, after the installed
@@ -52,15 +52,19 @@ final class ScriptTypeCore {
      * The largest value of a BYTE.
      */
     private static final int BYTE_MAXIMUM = 0xFF;
+
     private static final @NotNull String GRP_EXTENSION = ".grp";
     private static final @NotNull String GRP_PATH_SEPARATORS = "[/\\\\]";
+
     private static final @NotNull String IMAGE_NAME_PREFIX = "Image";
     private static final @NotNull String SPRITE_NAME_PREFIX = "Sprite";
     private static final @NotNull String FLINGY_NAME_PREFIX = "Flingy";
+
     /**
      * The installed file of the image relations, which shares one HD anim among several image types.
      */
     private static final @NotNull String IMAGE_RELATIONS_PATH = "images.rel";
+
     /**
      * The number the second image with a taken name gets.
      */
@@ -69,6 +73,7 @@ final class ScriptTypeCore {
      * The separator between a taken name and its number.
      */
     private static final @NotNull String NAME_NUMBER_SEPARATOR = "_";
+
     /**
      * The name suffixes of the drawing functions, for an image that shares its GRP path.
      */

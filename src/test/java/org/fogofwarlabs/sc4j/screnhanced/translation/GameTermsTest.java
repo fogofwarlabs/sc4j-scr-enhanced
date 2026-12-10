@@ -15,8 +15,8 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Checks how the names of the game's units, upgrades and technologies are cleaned, lose their race words and become the glossary entries of
- * each target language.
+ * Tests that {@link GameTerms} cleans the names of units, upgrades and technologies, drops their race words and turns them into the glossary
+ * entries of each target language.
  */
 final class GameTermsTest {
     private static final @NotNull Locale ENGLISH = Locale.US;

@@ -24,15 +24,17 @@ A patch of the [SC:R mod](https://github.com/fogofwarlabs/sc4j-scr) as its own S
 
 ## Features
 
-### 1. Fast map download
+### 1. SC4J network play
 
-In a Beacon.Link room where every player runs SC:R Enhanced, the lobby map arrives through the SC4J engine's transfer, faster than StarCraft's map transfer. Other rooms keep StarCraft's map transfer.
+Beacon.Link rooms and games run on the SC4J engine's lobby and network protocol, and the lobby map arrives through the engine's transfer, faster than StarCraft's map transfer. Only SC:R Enhanced players can join these rooms. LAN rooms keep StarCraft's lobby, protocol and map transfer.
+
+Beacon.Link games predict the other players' commands on uneven connections and roll back when a prediction was wrong.
 
 ### 2. Large maps
 
 StarCraft refuses a map whose `scenario.chk` is larger than 256 MiB; SC:R Enhanced reads it up to 2 GiB, so maps that carry many EUD GRPs and anims play.
 
-In a Beacon.Link room where every player runs SC:R Enhanced, fast map download sends these maps too.
+A Beacon.Link room sends these maps too, up to 2 GiB.
 
 ### 3. EUD GRP
 

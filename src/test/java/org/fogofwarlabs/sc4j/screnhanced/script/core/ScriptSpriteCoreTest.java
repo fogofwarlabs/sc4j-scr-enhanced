@@ -19,10 +19,8 @@ import java.io.IOException;
 import java.util.List;
 
 /**
- * Tests {@code core.sprite}, {@code core.image}, the image functions of {@code core.graphics} and the {@code Sprite} and {@code SpriteImage}
- * objects of the prelude in a live melee game: the sprite and images of a unit, a created and a removed effect, the frame and draw function a
- * script sets, the end of an object when its sprite is gone and its slot holds another one, the shared and local code checks, and the same
- * game state from the same effects.
+ * Tests {@code core.sprite}, {@code core.image}, the image functions of {@code core.graphics} and the prelude {@code Sprite} and
+ * {@code SpriteImage} objects in a live melee game.
  */
 @RequiresInstallation
 @ExtendWith(GameResourcesExtension.class)
@@ -51,6 +49,24 @@ final class ScriptSpriteCoreTest {
                                                        hatchery.getSprite().getMainImage().setFrame(2);
                                                    }
                                                    """.formatted(EFFECT);
+
+    /**
+     * Runs a melee game with the given script for {@link #CHANGE_FRAMES} frames.
+     *
+     * @param resources the installation resources
+     * @param source    the main script
+     * @return the state hash of the game at the end
+     */
+    private static long runChanges(@NotNull InstallationTestResources resources, @NotNull String source) throws IOException {
+        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), source)) {
+            for (int frame = 0; frame < CHANGE_FRAMES; frame++) {
+                scenario.stepFrame();
+            }
+
+            return scenario.getGame().getEngineGame().computeStateHash();
+        }
+    }
+
 
     @Test
     void sprites_and_images_read_the_game_and_an_effect_ends_with_its_scripts(@NotNull InstallationTestResources resources) throws IOException {
@@ -257,20 +273,5 @@ final class ScriptSpriteCoreTest {
 
         Assertions.assertEquals(first, second);
         Assertions.assertNotEquals(first, unchanged);
-    }
-
-    /**
-     * Runs a melee game with a script for {@link #CHANGE_FRAMES} frames.
-     *
-     * @return the state hash of the game at the end
-     */
-    private static long runChanges(@NotNull InstallationTestResources resources, @NotNull String source) throws IOException {
-        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), source)) {
-            for (int frame = 0; frame < CHANGE_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
-
-            return scenario.getGame().getEngineGame().computeStateHash();
-        }
     }
 }

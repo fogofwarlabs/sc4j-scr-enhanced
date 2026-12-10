@@ -14,10 +14,10 @@ import java.util.Set;
 /**
  * Represents the source of a script that loads as a module of a script runtime.
  * <p>
- * The source must compile alone as a script. It then runs wrapped in a function on its first line, so that its line numbers stay, strict
+ * The source must compile alone as a script. It then runs wrapped in a function on its first line, with its line numbers unchanged, strict
  * when the source is: the wrapper hands the bootstrap of the prelude ({@link ScriptPrelude}) a function of {@code module}, {@code exports},
  * {@code require}, {@code log} and {@code defineHooks} that returns the module body. The wrapper declares the hook names ({@link ScriptHook})
- * and the other module-local names ({@link ScriptModuleNameUtils}) around the body, so that they belong to the module. The body first hands the
+ * and the other module-local names ({@link ScriptModuleNameUtils}) around the body; they belong to the module. The body first hands the
  * bootstrap the accessors of the module's names, which become properties of the module's scope object: the top-level names of the source and
  * its module-local names, then the parameters and the hook names that the source does not declare; a {@code const} has a getter only. The
  * body runs with {@code this} set to the scope object.
@@ -27,6 +27,7 @@ final class ScriptModule {
     private static final @NotNull String DEFINE_SCOPE_NAME = "__sc4jDefineScope";
     private static final @NotNull String VALUE_NAME = "__sc4jValue";
     private static final @NotNull String WRAPPER_SUFFIX = "\n}; });";
+
     private static final @NotNull String MESSAGE_SEPARATOR = ": ";
 
     /**
@@ -77,9 +78,7 @@ final class ScriptModule {
      *
      * @param machine     the script machine
      * @param globalNames the names of the globals, which an assignment of the module does not make module-local
-     * @return {@code null}, or the record of the error if the source does not compile or declares a name that starts with
-     *         {@value ScriptModuleNameUtils#RESERVED_PREFIX}: its error name, message, line and column, the line and column {@code 0} when
-     *         unknown
+     * @return {@code null}, or the record of the error if the source does not compile or declares a name that starts with {@value ScriptModuleNameUtils#RESERVED_PREFIX}: its error name, message, line and column, the line and column {@code 0} when unknown
      * @throws ScriptException if the call runs out of memory or budget, or traps
      */
     @Nullable List<Object> evaluate(@NotNull ScriptMachine machine, @NotNull Set<String> globalNames) throws ScriptException {
@@ -101,8 +100,8 @@ final class ScriptModule {
 
         if (reservedName != null) {
             return toErrorRecord(ScriptErrorType.SYNTAX_ERROR.getName(),
-                                 Exceptions.format("The name {0} starts with {1}, which the runtime reserves.", reservedName.getName(),
-                                                   ScriptModuleNameUtils.RESERVED_PREFIX),
+                                 Exceptions.format("The name {0} starts with {1}, which the runtime reserves.",
+                                                   reservedName.getName(), ScriptModuleNameUtils.RESERVED_PREFIX),
                                  reservedName.getLine(), reservedName.getColumn());
         }
 

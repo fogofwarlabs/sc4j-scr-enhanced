@@ -10,8 +10,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Tests the scopes and bindings of {@link ScriptTree}: which node opens which scope, which scope binds which name and how, the binding each
- * name refers to, the undeclared names, and the declarations that the resolver refuses.
+ * Tests the scopes, bindings, references and refused redeclarations of {@link ScriptTree}.
  */
 final class ScriptTreeTest {
     private static @NotNull Map<String, ScriptBinding.Kind> describeBindings(@NotNull ScriptScope scope) {
@@ -23,7 +22,11 @@ final class ScriptTreeTest {
     }
 
     /**
-     * @return the names of the tree with a name, in source order
+     * Finds the identifiers of the tree with the given name.
+     *
+     * @param tree the tree to search
+     * @param name the name of the identifiers
+     * @return the identifiers in source order
      */
     private static @NotNull List<IdentifierNode> findIdentifiers(@NotNull ScriptTree tree, @NotNull String name) {
         List<IdentifierNode> identifiers = new ArrayList<>();

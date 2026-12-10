@@ -5,6 +5,10 @@ import org.fogofwarlabs.sc4j.base.exception.IgnoreException;
 import org.fogofwarlabs.sc4j.base.log.LogLevel;
 import org.fogofwarlabs.sc4j.base.log.Logger;
 import org.fogofwarlabs.sc4j.engine.script.*;
+import org.fogofwarlabs.sc4j.engine.state.StateHash;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.LocalAction;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrButtonInput;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrCameraInput;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrDrawList;
@@ -51,7 +55,12 @@ import java.util.*;
  * once, on the local machine only, with the game read-only and local: no random number, no new module, the shared-only functions refused and
  * the local ones working. The values a script submits wait in the game's command outbox until {@link #submitCommands} hands them to the
  * local player's submitter. {@link #callRender} also lets the drawing functions draw: the list of a completed call is the one drawn
- * ({@link #findDrawList()}) until the next call.
+ * ({@link #findDrawList()}) until the next call. {@link #callLocalInput} and {@link #callLocalFrame} run as actions of the game's local action
+ * journal, which runs them again after a restore of the game, with their effects held back, to rebuild the local state of the script;
+ * {@link #callRender} runs for the shown frame only, and a restore does not run it again.
+ * <p>
+ * State: the runtime's state is part of the game's state snapshot ({@link #writeSnapshot}) and its shared state outside the machine part of
+ * the game's state hash ({@link #contributeStateHash}).
  * <p>
  * Every hook, timer and channel handler runs as a guarded call: an uncaught script error ends only that call (or the module loading), and
  * the promise jobs the call queued run after it, those of a guarded call inside a decision that a running call causes after the running
@@ -77,16 +86,15 @@ import java.util.*;
  */
 public final class ScriptRuntime implements AutoCloseable {
     /**
-     * The step limit of one call that SC:R Enhanced gives a script ({@link ScriptBudget#withStepLimit}): the step count of the largest reference
-     * workload, rounded up.
+     * The step limit of one call that SC:R Enhanced gives a script ({@link ScriptBudget#withStepLimit}).
      */
     public static final long STEP_LIMIT = 500_000L;
     /**
      * The hard fuel limit of one call for each step of its step limit ({@link ScriptBudget#withFuelLimits}), which traps code that takes no
-     * steps, such as one long call of a built-in function. The calls have no soft fuel limit: the fuel of a call also depends on the history of
-     * the heap, which differs between peers, so only the step limit ends a call cleanly.
+     * steps, such as one long call of a built-in function. The calls have no soft fuel limit.
      */
     public static final long HARD_FUEL_PER_STEP = 40_000L;
+
     /**
      * The share of the step limit or of the hard fuel limit above which a guarded call is warned of as heavy.
      */
@@ -189,6 +197,70 @@ public final class ScriptRuntime implements AutoCloseable {
         }
     }
 
+    /**
+     * Represents a local input call as an action of the game's local action journal; it keeps the result of its first run.
+     */
+    private static final class LocalInputCall implements LocalAction {
+        private final @NotNull ScriptRuntime runtime;
+        private final @NotNull ScriptLocalInput input;
+
+        private boolean applied;
+        private boolean consumed;
+
+        private LocalInputCall(@NotNull ScriptRuntime runtime, @NotNull ScriptLocalInput input) {
+            this.runtime = runtime;
+            this.input   = input;
+
+            this.applied  = false;
+            this.consumed = false;
+        }
+
+        @Override
+        public void apply() {
+            boolean result = this.runtime.runLocalInput(this.input);
+
+            if (!this.applied) {
+                this.applied  = true;
+                this.consumed = result;
+            }
+        }
+    }
+
+    /**
+     * Writes to an output unless local code runs again with its effects held back ({@link ScriptGame#isEffectsHeldBack()}), which writes
+     * nothing a second time.
+     */
+    private static final class HeldLogOutput implements ScriptLogOutput {
+        private final @NotNull ScriptLogOutput output;
+        private final @NotNull ScriptGame scriptGame;
+
+        private HeldLogOutput(@NotNull ScriptLogOutput output, @NotNull ScriptGame scriptGame) {
+            this.output     = output;
+            this.scriptGame = scriptGame;
+        }
+
+        @Override
+        public void write(@NotNull LogLevel level, @NotNull String moduleName, @NotNull String message) {
+            if (!this.scriptGame.isEffectsHeldBack()) {
+                this.output.write(level, moduleName, message);
+            }
+        }
+
+        @Override
+        public void writeScriptError(@NotNull String moduleName, @NotNull String message) {
+            if (!this.scriptGame.isEffectsHeldBack()) {
+                this.output.writeScriptError(moduleName, message);
+            }
+        }
+
+        @Override
+        public void writeScriptError(@NotNull String moduleName, @NotNull String message, @NotNull String errorText, @Nullable String stack) {
+            if (!this.scriptGame.isEffectsHeldBack()) {
+                this.output.writeScriptError(moduleName, message, errorText, stack);
+            }
+        }
+    }
+
 
     /**
      * Creates a {@link ScriptRuntime} instance with the game API of a game and the {@link #STEP_LIMIT}, which writes to the SC:R Enhanced log.
@@ -257,12 +329,13 @@ public final class ScriptRuntime implements AutoCloseable {
         }
 
         ScriptGame scriptGame = ScriptGame.create(game, resources);
+        ScriptLogOutput heldOutput = new HeldLogOutput(logOutput, scriptGame);
         ScriptRandom random = new ScriptRandom(seed);
         ScriptMachine machine = ScriptMachineUtils.createMachine(createSettings(seed, random, debuggable));
 
         try {
-            return new ScriptRuntime(machine, mainName, logOutput, sourceMap, seed, random,
-                                     new ScriptModuleLoader(scriptPackage.getScripts(), logOutput), scriptGame, stepLimit);
+            return new ScriptRuntime(machine, mainName, heldOutput, sourceMap, seed, random,
+                                     new ScriptModuleLoader(scriptPackage.getScripts(), heldOutput), scriptGame, stepLimit);
         } catch (ScriptException exception) {
             machine.close();
 
@@ -357,6 +430,7 @@ public final class ScriptRuntime implements AutoCloseable {
 
 
     private @NotNull ScriptMachine machine;
+    private final @NotNull ScriptSnapshot setupState;
     private final @NotNull String mainName;
     private final long seed;
     private final long stepLimit;
@@ -411,10 +485,11 @@ public final class ScriptRuntime implements AutoCloseable {
                           @NotNull ScriptLogOutput logOutput, @NotNull ScriptSourceMap sourceMap,
                           long seed, @NotNull ScriptRandom random, @NotNull ScriptModuleLoader moduleLoader, @NotNull ScriptGame scriptGame,
                           long stepLimit) throws ScriptException {
-        this.machine   = machine;
-        this.mainName  = mainName;
-        this.seed      = seed;
-        this.stepLimit = stepLimit;
+        this.machine    = machine;
+        this.setupState = new ScriptSnapshot();
+        this.mainName   = mainName;
+        this.seed       = seed;
+        this.stepLimit  = stepLimit;
 
         this.logOutput = logOutput;
         this.sourceMap = sourceMap;
@@ -462,6 +537,13 @@ public final class ScriptRuntime implements AutoCloseable {
     }
 
     /**
+     * @return {@code true} if the runtime is closed, {@code false} otherwise
+     */
+    public boolean isClosed() {
+        return this.closed;
+    }
+
+    /**
      * @return {@code true} if the game API's functions that change the game state throw, {@code false} otherwise
      */
     public boolean isReadOnly() {
@@ -469,7 +551,7 @@ public final class ScriptRuntime implements AutoCloseable {
     }
 
     /**
-     * Sets whether the game API's functions that change the game state throw a {@code TypeError}, as they must while a decision runs.
+     * Sets whether the game API's functions that change the game state throw a {@code TypeError}.
      *
      * @param readOnly {@code true} to make the game read-only
      */
@@ -506,8 +588,7 @@ public final class ScriptRuntime implements AutoCloseable {
     }
 
     /**
-     * @return the fog level the script draws explored tiles that are not visible at ({@code core.vision.setExploredBrightness}), {@code 0} to
-     *         {@code 255}, or {@value ScriptGame#NATIVE_EXPLORED_FOG_LEVEL} for the native level
+     * @return the fog level the script draws explored tiles that are not visible at ({@code core.vision.setExploredBrightness}), {@code 0} to {@code 255}, or {@value ScriptGame#NATIVE_EXPLORED_FOG_LEVEL} for the native level
      */
     public int getExploredFogLevel() {
         return this.scriptGame.getExploredFogLevel();
@@ -522,16 +603,14 @@ public final class ScriptRuntime implements AutoCloseable {
     }
 
     /**
-     * @return {@code true} if {@code core.local.setKeyInputWhilePaused} lets key presses reach the local input hooks while the triggers pause the
-     *         game, also after the script stopped, {@code false} otherwise
+     * @return {@code true} if {@code core.local.setKeyInputWhilePaused} lets key presses reach the local input hooks while the triggers pause the game, also after the script stopped, {@code false} otherwise
      */
     public boolean isKeyInputWhilePaused() {
         return this.scriptGame.isKeyInputWhilePaused();
     }
 
     /**
-     * @return {@code true} if the pointer moves to the middle of the game screen when the triggers resume the game, {@code false} if
-     *         {@code core.local.setPointerRecentredAtResume} keeps it where it is, also after the script stopped
+     * @return {@code true} if the pointer moves to the middle of the game screen when the triggers resume the game, {@code false} if {@code core.local.setPointerRecentredAtResume} keeps it where it is, also after the script stopped
      */
     public boolean isPointerRecentredAtResume() {
         return this.scriptGame.isPointerRecentredAtResume();
@@ -592,6 +671,16 @@ public final class ScriptRuntime implements AutoCloseable {
             throw Exceptions.newIllegalStateException("The script runtime has started already.");
         }
 
+        this.moveToDebugBuild();
+    }
+
+    /**
+     * Moves the runtime to a new machine of the debug build as {@link #useDebugBuild()} does, whatever the state of the script: the state the
+     * machine held is lost.
+     *
+     * @throws IllegalStateException if the new machine cannot be opened or set up
+     */
+    private void moveToDebugBuild() {
         if (this.console != null) {
             return;
         }
@@ -683,8 +772,8 @@ public final class ScriptRuntime implements AutoCloseable {
             this.scriptGame.queueCommand(message);
         } catch (IllegalArgumentException exception) {
             this.logOutput.write(LogLevel.WARNING, this.mainName,
-                                 Exceptions.format("A script command of player {0} whose value does not decode is dropped: {1}", player,
-                                                   exception.getMessage()));
+                                 Exceptions.format("A script command of player {0} whose value does not decode is dropped: {1}",
+                                                   player, exception.getMessage()));
         }
     }
 
@@ -768,6 +857,10 @@ public final class ScriptRuntime implements AutoCloseable {
      * Calls the prelude's {@code localInput(record)} with the record of a local input, the game read-only and local, and adds the record as the
      * hooks left it to the inputs of the next local frame. Does nothing before {@link #start()}, once the script stopped and while another
      * call runs.
+     * <p>
+     * The call runs as an action of the game's local action journal ({@link ScriptGame#getLocalActions()}): between ticks the journal keeps it,
+     * and after a restore of the game to an earlier tick it runs it again before the run of the tick it came before, with its effects held back
+     * ({@link ScriptGame#isEffectsHeldBack()}), which rebuilds the script's local state. The result is that of the first run.
      *
      * @param input the local input
      * @return {@code true} if a hook consumed the input, {@code false} otherwise
@@ -776,46 +869,24 @@ public final class ScriptRuntime implements AutoCloseable {
     public boolean callLocalInput(@NotNull ScriptLocalInput input) {
         this.checkNotClosed();
 
-        if (this.callDepth > 0 || !this.started || this.stopped) {
-            return false;
-        }
+        LocalInputCall call = new LocalInputCall(this, input);
 
-        Map<String, Object> record = this.scriptGame.createInputRecord(input);
-        boolean[] consumed = new boolean[1];
+        this.scriptGame.getLocalActions().run(call);
 
-        this.inputRecord = null;
-        this.inputAdded  = false;
-
-        boolean completed = this.callLocal(LOCAL_INPUT_CALL_NAME, () -> consumed[0] = this.prelude.localInput(record, this.localFrameCount));
-        Map<String, Object> reported = this.inputRecord != null ? this.inputRecord : record;
-
-        if (!this.inputAdded) {
-            this.addInput(reported);
-        }
-
-        this.inputRecord = null;
-
-        return completed ? consumed[0] : Boolean.TRUE.equals(reported.get(CONSUMED_PROPERTY));
+        return call.consumed;
     }
 
     /**
      * Starts a local frame and calls the prelude's {@code localFrame(frame)} with the game read-only and local as for {@link #callLocalInput}.
-     * Does nothing before {@link #start()}, once the script stopped and while another call runs.
+     * Does nothing before {@link #start()}, once the script stopped and while another call runs. The call runs as an action of the game's local
+     * action journal, as for {@link #callLocalInput}.
      *
      * @param frame the number of the frame the local machine played
      * @throws IllegalStateException if the runtime is closed
      */
     public void callLocalFrame(int frame) {
         this.checkNotClosed();
-
-        this.callLocal(LOCAL_FRAME_CALL_NAME, () -> {
-            this.scriptGame.startLocalFrame();
-
-            this.waitingInputCount = 0;
-            this.localFrameCount++;
-
-            this.prelude.localFrame(frame, this.localFrameCount);
-        });
+        this.scriptGame.getLocalActions().run(() -> this.runLocalFrame(frame));
     }
 
     /**
@@ -876,8 +947,188 @@ public final class ScriptRuntime implements AutoCloseable {
     }
 
     /**
-     * Sets up the machine: defines the host functions, runs the prelude, sets the limits of the calls and marks the recovery point; the prelude
-     * and the console change only when it completes.
+     * Runs a local input call ({@link #callLocalInput}).
+     *
+     * @return {@code true} if a hook consumed the input, {@code false} otherwise
+     */
+    private boolean runLocalInput(@NotNull ScriptLocalInput input) {
+        if (this.closed || this.callDepth > 0 || !this.started || this.stopped) {
+            return false;
+        }
+
+        Map<String, Object> record = this.scriptGame.createInputRecord(input);
+        boolean[] consumed = new boolean[1];
+
+        this.inputRecord = null;
+        this.inputAdded  = false;
+
+        boolean completed = this.callLocal(LOCAL_INPUT_CALL_NAME, () -> consumed[0] = this.prelude.localInput(record, this.localFrameCount));
+        Map<String, Object> reported = this.inputRecord != null ? this.inputRecord : record;
+
+        if (!this.inputAdded) {
+            this.addInput(reported);
+        }
+
+        this.inputRecord = null;
+
+        return completed ? consumed[0] : Boolean.TRUE.equals(reported.get(CONSUMED_PROPERTY));
+    }
+
+    /**
+     * Runs a local frame call ({@link #callLocalFrame}).
+     */
+    private void runLocalFrame(int frame) {
+        if (this.closed) {
+            return;
+        }
+
+        this.callLocal(LOCAL_FRAME_CALL_NAME, () -> {
+            this.scriptGame.startLocalFrame();
+
+            this.waitingInputCount = 0;
+            this.localFrameCount++;
+
+            this.prelude.localFrame(frame, this.localFrameCount);
+        });
+    }
+
+    /**
+     * Writes the state of the script into a state snapshot: whether it started and stopped and whether it runs the debug build; the state of the
+     * machine while the script runs ({@link ScriptMachine#writeSnapshot}), which holds the state of shared and of local code; the state of the
+     * script RNG; which decision kinds have hooks; the counts of the local inputs and frames; the frame; and the state of the game binding
+     * ({@link ScriptGame#writeSnapshot}). A snapshot before the start holds no machine state: its read returns the machine to its state after
+     * the set-up. A snapshot after the script stopped holds none either. The snapshot serves a restore of the same game in this process.
+     *
+     * @param writer the writer of the snapshot
+     * @throws IllegalStateException if the runtime is closed
+     */
+    public void writeSnapshot(@NotNull StateSnapshotWriter writer) {
+        this.checkNotClosed();
+
+        writer.writeBoolean(this.started);
+        writer.writeBoolean(this.stopped);
+        writer.writeBoolean(this.console != null);
+
+        if (this.started && !this.stopped) {
+            this.machine.writeSnapshot(writer);
+        }
+
+        this.random.getGenerator().writeSnapshot(writer);
+
+        boolean[] hooked = this.hookedDecisions;
+
+        if (writer.writePresence(hooked)) {
+            writer.writeInt(hooked.length);
+            writer.writeBooleans(hooked);
+        }
+
+        writer.writeInt(this.waitingInputCount);
+        writer.writeInt(this.localFrameCount);
+        writer.writeInt(this.frame);
+
+        this.scriptGame.writeSnapshot(writer);
+    }
+
+    /**
+     * Reads the state of the script back from a state snapshot that {@link #writeSnapshot} wrote for the same game in this process, replacing the
+     * current state. A snapshot of the debug build moves a runtime of the release build to the debug build first ({@link #useDebugBuild()}).
+     * The next local call marks the recovery point again.
+     *
+     * @param reader the reader of the snapshot
+     * @throws IOException           if the snapshot ends early, is of the release build while the runtime runs the debug build, or its machine or game state do not fit the runtime
+     * @throws IllegalStateException if the runtime is closed or a call runs
+     */
+    public void readSnapshot(@NotNull StateSnapshotReader reader) throws IOException {
+        this.checkNotClosed();
+
+        if (this.callDepth > 0) {
+            throw Exceptions.newIllegalStateException("The script runtime runs a call.");
+        }
+
+        boolean readStarted = reader.readBoolean();
+        boolean readStopped = reader.readBoolean();
+        boolean debuggable = reader.readBoolean();
+
+        if (debuggable && this.console == null) {
+            this.moveToDebugBuild();
+        } else if (!debuggable && this.console != null) {
+            throw Exceptions.newIOException("The state snapshot holds a script of the release build; the runtime runs the debug build.");
+        }
+
+        if (readStarted && !readStopped) {
+            this.machine.readSnapshot(reader);
+        } else if (!readStarted) {
+            try {
+                this.setupState.restore(this.machine);
+            } catch (IllegalArgumentException exception) {
+                throw Exceptions.newIOException(exception, "The script machine cannot return to its state after the set-up.");
+            }
+        }
+
+        this.random.getGenerator().readSnapshot(reader);
+
+        boolean[] hooked = null;
+
+        if (reader.readBoolean()) {
+            hooked = new boolean[reader.readCount(1)];
+
+            reader.readBooleans(hooked);
+        }
+
+        this.hookedDecisions   = hooked;
+        this.decisionRecord    = null;
+        this.inputRecord       = null;
+        this.inputAdded        = false;
+        this.waitingInputCount = reader.readInt();
+        this.localFrameCount   = reader.readInt();
+
+        this.started = readStarted;
+        this.stopped = readStopped;
+
+        this.guardedCalls.clear();
+
+        this.entryName       = LOAD_CALL_NAME;
+        this.overran         = false;
+        this.sharedSinceMark = true;
+
+        this.frame = reader.readInt();
+
+        this.scriptGame.readSnapshot(reader);
+    }
+
+    /**
+     * Mixes the shared state of the script that the game's state hash does not cover into a state hash: whether it started and stopped, the
+     * state of the script RNG, which decision kinds have hooks, and the shared state of the game binding ({@link ScriptGame#contributeStateHash}).
+     * The memory of the machine is left out. Local code changes none of the mixed state.
+     *
+     * @param hash the hash being computed
+     * @throws IllegalStateException if the runtime is closed
+     */
+    public void contributeStateHash(@NotNull StateHash hash) {
+        this.checkNotClosed();
+
+        hash.mixBoolean(this.started);
+        hash.mixBoolean(this.stopped);
+
+        this.random.getGenerator().contributeStateHash(hash);
+
+        boolean[] hooked = this.hookedDecisions;
+
+        hash.mixBoolean(hooked != null);
+
+        if (hooked != null) {
+            for (boolean kindHooked : hooked) {
+                hash.mixBoolean(kindHooked);
+            }
+        }
+
+        this.scriptGame.contributeStateHash(hash);
+    }
+
+    /**
+     * Sets up the machine: defines the host functions, runs the prelude, sets the limits of the calls, marks the recovery point and captures the
+     * state of the set-up machine, to which a snapshot of the runtime before its start returns; the prelude and the console change only when it
+     * completes.
      *
      * @throws ScriptException       if the prelude fails
      * @throws IllegalStateException if the prelude cannot be read
@@ -904,6 +1155,7 @@ public final class ScriptRuntime implements AutoCloseable {
         current.setBudget(ScriptBudget.of(limit, ScriptBudget.UNLIMITED_FUEL,
                                           limit > Long.MAX_VALUE / HARD_FUEL_PER_STEP ? ScriptBudget.UNLIMITED_FUEL : limit * HARD_FUEL_PER_STEP));
         current.markRecoveryPoint();
+        this.setupState.capture(current);
 
         this.prelude = loaded;
         this.console = debugger != null ? new ScriptConsole(this, loaded, debugger) : null;

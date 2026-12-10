@@ -13,8 +13,7 @@ import java.util.function.DoubleBinaryOperator;
 import java.util.function.DoubleUnaryOperator;
 
 /**
- * Tests that the script {@code Math} has the standard members and gives fixed results with the ECMAScript special cases: the results of the
- * script machine's own libm, which are the {@link StrictMath} results but for the last bit of a few, listed with their bits.
+ * Tests that the script {@code Math} has the standard members and gives the fixed libm results with the ECMAScript special cases.
  */
 final class ScriptMathTest {
     private static final double @NotNull [] SAMPLES = {
@@ -74,8 +73,7 @@ final class ScriptMathTest {
     }
 
     /**
-     * Runs a script that logs each result of a {@code Math} function as {@code Object.is}-comparable text: the number in hexadecimal
-     * bits, so that {@code -0} and every NaN stay apart from {@code 0}.
+     * Runs a script that logs the result of each expression as its bits in hexadecimal, or {@code NaN}.
      */
     private static @NotNull List<@NotNull String> runCalls(@NotNull List<@NotNull String> expressions) throws IOException {
         StringBuilder script = new StringBuilder("""
@@ -135,11 +133,11 @@ final class ScriptMathTest {
                                                                           log.info(Object.prototype.toString.call(Math), Math.E === 2.718281828459045, Math.PI === 3.141592653589793, Math.LN2, Math.LN10,
                                                                                    Math.LOG2E, Math.LOG10E, Math.SQRT1_2, Math.SQRT2, Math.max.length, Math.hypot.length, Math.random.length);
                                                                           """)) {
-            Assertions.assertEquals("E,LN10,LN2,LOG10E,LOG2E,PI,SQRT1_2,SQRT2,abs,acos,acosh,asin,asinh,atan,atan2,atanh,cbrt,ceil,clz32,cos,"
-                                    + "cosh,exp,expm1,f16round,floor,fround,hypot,imul,log,log10,log1p,log2,max,min,pow,random,round,sign,sin,"
-                                    + "sinh,sqrt,sumPrecise,tan,tanh,trunc", scenario.getInfoMessages().getFirst());
-            Assertions.assertEquals("[object Math] true true 0.6931471805599453 2.302585092994046 1.4426950408889634 0.4342944819032518 "
-                                    + "0.7071067811865476 1.4142135623730951 2 2 0", scenario.getInfoMessages().get(1));
+            Assertions.assertEquals("E,LN10,LN2,LOG10E,LOG2E,PI,SQRT1_2,SQRT2,abs,acos,acosh,asin,asinh,atan,atan2,atanh,cbrt,ceil,clz32,cos," +
+                                    "cosh,exp,expm1,f16round,floor,fround,hypot,imul,log,log10,log1p,log2,max,min,pow,random,round,sign,sin," +
+                                    "sinh,sqrt,sumPrecise,tan,tanh,trunc", scenario.getInfoMessages().getFirst());
+            Assertions.assertEquals("[object Math] true true 0.6931471805599453 2.302585092994046 1.4426950408889634 0.4342944819032518 " +
+                                    "0.7071067811865476 1.4142135623730951 2 2 0", scenario.getInfoMessages().get(1));
         }
     }
 
@@ -169,6 +167,7 @@ final class ScriptMathTest {
         unary.put("ceil", StrictMath::ceil);
         unary.put("abs", Math::abs);
         unary.put("sign", Math::signum);
+
         binary.put("atan2", StrictMath::atan2);
         binary.put("pow", StrictMath::pow);
         binary.put("hypot", StrictMath::hypot);

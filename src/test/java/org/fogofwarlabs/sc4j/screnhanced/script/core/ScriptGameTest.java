@@ -16,9 +16,7 @@ import java.io.IOException;
 import java.util.List;
 
 /**
- * Tests the game API of {@link ScriptGame} on a game without game data: the type constants with their original data names, the game's frame
- * and map, the timers of {@code game.every}, which the prelude counts, the read-only mode and the sealed {@code core}; and in a live melee
- * game the switches, the countdown timer and the elapsed time of the trigger state.
+ * Tests the game API of {@link ScriptGame}: constants, frame and map, timers, read-only mode and the sealed {@code core}, and the trigger state.
  */
 final class ScriptGameTest {
     private static final int MAP_TILE_WIDTH = 4;
@@ -46,6 +44,7 @@ final class ScriptGameTest {
 
         return scenario;
     }
+
 
     @Test
     void the_prelude_runs_outside_a_small_budget() throws IOException {

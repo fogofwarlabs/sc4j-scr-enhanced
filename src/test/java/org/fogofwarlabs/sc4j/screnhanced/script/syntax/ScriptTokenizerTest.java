@@ -8,8 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Tests the tokens of {@link ScriptTokenizer}: kinds, texts, values and positions of names, numbers, strings, templates and punctuators, the
- * comments, and the errors of tokens that are not valid.
+ * Tests the tokens, comments and errors of {@link ScriptTokenizer}.
  */
 final class ScriptTokenizerTest {
     private static @NotNull List<ScriptToken> tokenize(@NotNull String source) throws ScriptSyntaxException {
@@ -47,7 +46,8 @@ final class ScriptTokenizerTest {
     void next_should_read_tokens_with_their_kinds_and_positions() throws ScriptSyntaxException {
         List<ScriptToken> tokens = tokenize("let x = 1;\n  y >>>= 'z' ?? #p");
 
-        Assertions.assertEquals(List.of("let", "x", "=", "1", ";", "y", ">>>=", "'z'", "??", "#p"), tokens.stream().map(ScriptToken::getText).toList());
+        Assertions.assertEquals(List.of("let", "x", "=", "1", ";", "y", ">>>=", "'z'", "??", "#p"),
+                                tokens.stream().map(ScriptToken::getText).toList());
         Assertions.assertEquals(List.of(ScriptTokenKind.NAME, ScriptTokenKind.NAME, ScriptTokenKind.PUNCTUATOR, ScriptTokenKind.NUMBER,
                                         ScriptTokenKind.PUNCTUATOR, ScriptTokenKind.NAME, ScriptTokenKind.PUNCTUATOR, ScriptTokenKind.STRING,
                                         ScriptTokenKind.PUNCTUATOR, ScriptTokenKind.PRIVATE_NAME),

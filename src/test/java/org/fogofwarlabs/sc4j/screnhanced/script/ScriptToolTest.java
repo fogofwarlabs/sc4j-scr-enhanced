@@ -19,11 +19,11 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Tests the init, pack, unpack and trace commands of {@link ScriptTool} on map files and script folders, protected maps and compiled TypeScript
- * included.
+ * Tests the init, pack, unpack and trace commands of {@link ScriptTool} on plain, protected and compiled TypeScript scripts.
  */
 final class ScriptToolTest {
     private static final byte @NotNull [] VERSION_PAYLOAD = {(byte) 0xCD, 0x00};
+
     private static final @NotNull Map<String, String> SCRIPT_FOLDER = Map.of(
             ScriptManifest.FILE_NAME, "{\n  \"name\": \"Round Trip\",\n  \"main\": \"main.js\",\n  \"api\": \"1\"\n}\n",
             "main.js", "const util = require('lib/util.js');\nfunction onStart() {\n    util.greet();\n}\n",
@@ -71,6 +71,7 @@ final class ScriptToolTest {
 
         return map;
     }
+
 
     @Test
     void pack_then_unpack_gives_the_same_folder(@TempDir @NotNull Path folder) throws IOException {

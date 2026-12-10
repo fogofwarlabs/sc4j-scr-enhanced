@@ -23,6 +23,9 @@ public final class BlockNode extends SyntaxNode {
     }
 
 
+    /**
+     * Adds the children of the node in source order.
+     */
     @Override
     void addChildren(@NotNull List<SyntaxNode> children) {
         children.addAll(this.body);

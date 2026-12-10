@@ -16,7 +16,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Checks the translation contexts of each kind of text and target language: their wording, their glossary and their reuse.
+ * Tests the wording, glossary and reuse of the {@link TranslationContexts} of each text kind and target language.
  */
 final class TranslationContextsTest {
     private static @NotNull GameTerms createTerms() {
@@ -54,12 +54,14 @@ final class TranslationContextsTest {
         TranslationContexts contexts = TranslationContexts.create(createTerms(), createSlang());
 
         Assertions.assertSame(contexts.getContext(TextKind.CHAT, Locale.KOREA), contexts.getContext(TextKind.CHAT, Locale.KOREA));
-        Assertions.assertNotSame(contexts.getContext(TextKind.CHAT, Locale.KOREA).join(), contexts.getContext(TextKind.MAP_TEXT, Locale.KOREA).join());
-        Assertions.assertNotEquals(contexts.getContext(TextKind.CHAT, Locale.KOREA).join(), contexts.getContext(TextKind.CHAT, Locale.ENGLISH).join());
+        Assertions.assertNotSame(contexts.getContext(TextKind.CHAT, Locale.KOREA).join(),
+                                 contexts.getContext(TextKind.MAP_TEXT, Locale.KOREA).join());
+        Assertions.assertNotEquals(contexts.getContext(TextKind.CHAT, Locale.KOREA).join(),
+                                   contexts.getContext(TextKind.CHAT, Locale.ENGLISH).join());
     }
 
     @Test
-    void load_should_give_the_players_terms_when_the_game_terms_cannot_be_read(@TempDir Path folder) {
+    void load_should_give_the_players_terms_when_the_game_terms_cannot_be_read(@TempDir @NotNull Path folder) {
         TranslationContexts contexts = TranslationContexts.load(folder, Logger.of(TranslationContextsTest.class));
         TranslationContext context = contexts.getContext(TextKind.CHAT, Locale.ENGLISH).join();
 

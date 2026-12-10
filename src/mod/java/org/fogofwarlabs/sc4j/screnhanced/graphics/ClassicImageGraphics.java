@@ -46,8 +46,8 @@ import java.util.function.Supplier;
  * read when it is first drawn and parsed off the drawing thread ({@link EmbeddedAnim}), the parsed anims of a game kept within
  * {@code 256} MiB. Graphics that cannot be read draw the installed graphics.
  * <p>
- * The observed writes are the plugin's part of the game snapshot ({@link #writeSnapshot}), so a restored game draws what it drew at the restored
- * frame; the graphics in memory are read again after a restore.
+ * The observed writes are the plugin's part of the game snapshot ({@link #writeSnapshot}); the graphics in memory are read again after a
+ * restore.
  */
 public final class ClassicImageGraphics implements ScrGamePlugin, SnapshotContributor {
     /**
@@ -96,6 +96,11 @@ public final class ClassicImageGraphics implements ScrGamePlugin, SnapshotContri
      */
     private static final int RENDER_ROW_SIZE = 2;
     /**
+     * The shift of the drawn frame index in the frame DWORD.
+     */
+    private static final int FRAME_INDEX_SHIFT = 16;
+
+    /**
      * The shift that converts mebibytes to bytes.
      */
     private static final int MEBIBYTE_SHIFT = 20;
@@ -103,26 +108,23 @@ public final class ClassicImageGraphics implements ScrGamePlugin, SnapshotContri
      * The bytes of parsed anims a game keeps.
      */
     static final long ANIMATION_BUDGET = 256L << MEBIBYTE_SHIFT;
-    /**
-     * The shift of the drawn frame index in the frame DWORD.
-     */
-    private static final int FRAME_INDEX_SHIFT = 16;
 
     /**
      * The table writes kept per image type before the history grows.
      */
     private static final int INITIAL_HISTORY = 4;
     /**
-     * The number of values a slot record of the snapshot holds besides its values: the slot and its generation.
-     */
-    private static final int SLOT_RECORD_HEAD = 2;
-    /**
      * The factor the table write history of an image type grows by.
      */
     private static final int HISTORY_GROWTH = 2;
 
     /**
-     * The frames of a replacement that draws nothing: none, so no frame of the image is drawn.
+     * The number of values a slot record of the snapshot holds besides its values: the slot and its generation.
+     */
+    private static final int SLOT_RECORD_HEAD = 2;
+
+    /**
+     * The frames of a replacement that draws nothing: a sheet without frames.
      */
     private static final @NotNull ScrImageSheet NO_FRAMES = new NoFrames();
 
@@ -151,6 +153,80 @@ public final class ClassicImageGraphics implements ScrGamePlugin, SnapshotContri
             throw Exceptions.newIOException("The sheet has no frame {0}.", frameIndex);
         }
     }
+
+    /**
+     * Writes the image slots with a written value: their number, then per slot the slot, its generation at the write and the written values.
+     *
+     * @param writer      the writer of the snapshot
+     * @param generations the generations per slot, {@code -1} for a slot without a write
+     * @param values      the written values per slot
+     */
+    private static void writeSlots(@NotNull StateSnapshotWriter writer, int @NotNull [] generations, int @NotNull [] @NotNull ... values) {
+        int count = 0;
+
+        for (int generation : generations) {
+            if (generation != -1) {
+                count++;
+            }
+        }
+
+        writer.writeInt(count);
+
+        for (int slot = 0; slot < generations.length; slot++) {
+            if (generations[slot] != -1) {
+                writer.writeInt(slot);
+                writer.writeInt(generations[slot]);
+
+                for (int[] slotValues : values) {
+                    writer.writeInt(slotValues[slot]);
+                }
+            }
+        }
+    }
+
+    /**
+     * Reads the image slots written by {@link #writeSlots}; the other slots get no write.
+     *
+     * @param reader      the reader of the snapshot
+     * @param generations receives the generations per slot
+     * @param values      receive the written values per slot
+     * @throws IOException if the snapshot ends early or holds a slot out of range
+     */
+    private static void readSlots(@NotNull StateSnapshotReader reader, int @NotNull [] generations, int @NotNull [] @NotNull ... values) throws IOException {
+        Arrays.fill(generations, -1);
+
+        for (int[] slotValues : values) {
+            Arrays.fill(slotValues, 0);
+        }
+
+        int count = reader.readCount(Integer.BYTES * (SLOT_RECORD_HEAD + values.length));
+
+        for (int index = 0; index < count; index++) {
+            int slot = reader.readInt();
+
+            if (slot < 0 || slot >= generations.length) {
+                throw Exceptions.newIOException("The state snapshot holds the writes of image slot {0}, out of 0..{1}.",
+                                                slot, generations.length - 1);
+            }
+
+            generations[slot] = reader.readInt();
+
+            for (int[] slotValues : values) {
+                slotValues[slot] = reader.readInt();
+            }
+        }
+    }
+
+    private static int findDrawFunction(int renderFunction) {
+        for (int index = 0; index < RENDER_FUNCTIONS.length; index += RENDER_ROW_SIZE) {
+            if (RENDER_FUNCTIONS[index] == renderFunction) {
+                return RENDER_FUNCTIONS[index + 1];
+            }
+        }
+
+        return -1;
+    }
+
 
     private final @NotNull Supplier<@Nullable SpriteImagePool> images;
     private final @NotNull Supplier<@Nullable ImageReplacements> replacements;
@@ -285,6 +361,7 @@ public final class ClassicImageGraphics implements ScrGamePlugin, SnapshotContri
 
         this.installedPointers.clear();
         this.graphics.clear();
+
         this.animations = new EmbeddedAnim.Cache(ANIMATION_BUDGET);
 
         byte[] table = new byte[GRP_TABLE_ENTRIES * Integer.BYTES];
@@ -420,6 +497,7 @@ public final class ClassicImageGraphics implements ScrGamePlugin, SnapshotContri
 
             this.installedPointers.clear();
             this.graphics.clear();
+
             this.animations = new EmbeddedAnim.Cache(ANIMATION_BUDGET);
         }
     }
@@ -747,78 +825,5 @@ public final class ClassicImageGraphics implements ScrGamePlugin, SnapshotContri
         SpriteImagePool pool = this.images.get();
 
         return pool == null || slot >= pool.getCapacity() || !pool.isAllocated(slot) ? null : pool.getImage(slot);
-    }
-
-    /**
-     * Writes the image slots with a written value: their number, then per slot the slot, its generation at the write and the written values.
-     *
-     * @param writer      the writer of the snapshot
-     * @param generations the generations per slot, {@code -1} for a slot without a write
-     * @param values      the written values per slot
-     */
-    private static void writeSlots(@NotNull StateSnapshotWriter writer, int @NotNull [] generations, int @NotNull [] @NotNull ... values) {
-        int count = 0;
-
-        for (int generation : generations) {
-            if (generation != -1) {
-                count++;
-            }
-        }
-
-        writer.writeInt(count);
-
-        for (int slot = 0; slot < generations.length; slot++) {
-            if (generations[slot] != -1) {
-                writer.writeInt(slot);
-                writer.writeInt(generations[slot]);
-
-                for (int[] slotValues : values) {
-                    writer.writeInt(slotValues[slot]);
-                }
-            }
-        }
-    }
-
-    /**
-     * Reads the image slots written by {@link #writeSlots}; the other slots get no write.
-     *
-     * @param reader      the reader of the snapshot
-     * @param generations receives the generations per slot
-     * @param values      receive the written values per slot
-     * @throws IOException if the snapshot ends early or holds a slot out of range
-     */
-    private static void readSlots(@NotNull StateSnapshotReader reader, int @NotNull [] generations, int @NotNull [] @NotNull ... values) throws IOException {
-        Arrays.fill(generations, -1);
-
-        for (int[] slotValues : values) {
-            Arrays.fill(slotValues, 0);
-        }
-
-        int count = reader.readCount(Integer.BYTES * (SLOT_RECORD_HEAD + values.length));
-
-        for (int index = 0; index < count; index++) {
-            int slot = reader.readInt();
-
-            if (slot < 0 || slot >= generations.length) {
-                throw Exceptions.newIOException("The state snapshot holds the writes of image slot {0}, out of 0..{1}.",
-                                                slot, generations.length - 1);
-            }
-
-            generations[slot] = reader.readInt();
-
-            for (int[] slotValues : values) {
-                slotValues[slot] = reader.readInt();
-            }
-        }
-    }
-
-    private static int findDrawFunction(int renderFunction) {
-        for (int index = 0; index < RENDER_FUNCTIONS.length; index += RENDER_ROW_SIZE) {
-            if (RENDER_FUNCTIONS[index] == renderFunction) {
-                return RENDER_FUNCTIONS[index + 1];
-            }
-        }
-
-        return -1;
     }
 }

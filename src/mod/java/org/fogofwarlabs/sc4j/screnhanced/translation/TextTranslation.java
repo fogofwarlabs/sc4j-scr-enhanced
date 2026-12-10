@@ -22,11 +22,10 @@ import java.util.concurrent.CompletableFuture;
  * draw it in place of the text and keep the text itself, and draw the text itself again while the key that shows the original texts is held
  * ({@link OriginalTextKey}).
  * <p>
- * A map text is asked for once: the answers of the most recent map texts are kept by their exact text, so a text shown on every frame costs
- * a map lookup. Before a map text is asked for, each run of digits becomes a placeholder number, so texts that differ only in their numbers,
- * such as a counter, share one translation; the digits are put back into the translation. When the placeholders do not all come back
- * exactly once, the exact text is asked for instead. Map texts that are mostly symbols or isolated letters, such as text art, are not
- * asked for ({@link #isTranslatable}).
+ * A map text is asked for once: the answers of the most recent map texts are kept by their exact text. Before a map text is asked for, each
+ * run of digits becomes a placeholder number, and texts that differ only in their numbers, such as a counter, share one translation; the
+ * digits are put back into the translation. When the placeholders do not all come back exactly once, the exact text is asked for instead.
+ * Map texts that are mostly symbols or isolated letters, such as text art, are not asked for ({@link #isTranslatable}).
  * <p>
  * The translator answers on a worker thread; every method of this class and of its answers runs on the client's UI thread, which reads a
  * future only once it is done. A request made before its context is built is sent from the thread that builds the context.
@@ -155,11 +154,11 @@ public final class TextTranslation implements ScrTextPresenter {
     }
 
     /**
-     * Tests whether a map text is worth a translation, so text art and symbol rows are left as they are. Digits are left out, as they
-     * become placeholders, and so are white space and control characters; of the other characters a run of one repeated character
-     * counts once. The text is worth a translation when at least {@value #MINIMUM_LETTER_PERCENT} percent of the counted characters are
-     * letters and it has words: runs of at least two letters that are not all the same letter, at least as many as the runs of a single
-     * letter. A text that is one letter by itself is also worth a translation.
+     * Tests whether a map text is worth a translation; text art and symbol rows are not. Digits, white space and control characters are
+     * left out; of the other characters a run of one repeated character counts once. The text is worth a translation when at least
+     * {@value #MINIMUM_LETTER_PERCENT} percent of the counted characters are letters and it has words: runs of at least two letters that are
+     * not all the same letter, at least as many as the runs of a single letter. A text that is one letter by itself is also worth a
+     * translation.
      *
      * @param text the text
      * @return {@code true} if the text is worth a translation, {@code false} otherwise
@@ -415,8 +414,7 @@ public final class TextTranslation implements ScrTextPresenter {
     }
 
     /**
-     * @return {@code true} while the key that shows the original texts is held and the chat line is closed ({@link OriginalTextKey}),
-     *         {@code false} otherwise
+     * @return {@code true} while the key that shows the original texts is held and the chat line is closed ({@link OriginalTextKey}), {@code false} otherwise
      */
     @Override
     public boolean showsOriginalTexts() {

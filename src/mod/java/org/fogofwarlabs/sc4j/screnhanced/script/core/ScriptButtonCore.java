@@ -583,7 +583,7 @@ final class ScriptButtonCore {
     }
 
     /**
-     * Makes every set that holds an array hold another; arrays never change in place, so readers that keep converted arrays stay valid.
+     * Makes every set that holds {@code array} hold {@code changed}. Arrays never change in place.
      */
     private void replaceArray(HostButtonSets.@NotNull Button @NotNull [] array, HostButtonSets.@NotNull Button @NotNull [] changed) {
         HostButtonSets host = this.requireChangedTable();

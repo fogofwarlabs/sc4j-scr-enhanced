@@ -12,9 +12,7 @@ import java.io.IOException;
 import java.util.List;
 
 /**
- * Tests {@code core.combat}, {@code core.ai} and the damage overlay counts of {@code core.imageType} with the {@code DamageType},
- * {@code UnitSize} and {@code game.combat} names of the prelude in a live melee game: the native damage multipliers and flee distances, the
- * computer players' unit strengths, the shared and local code checks, and the same game state from the same writes.
+ * Tests {@code core.combat}, {@code core.ai} and the damage overlay counts of {@code core.imageType} and their prelude names in a live melee game.
  */
 @RequiresInstallation
 @ExtendWith(GameResourcesExtension.class)
@@ -32,6 +30,22 @@ final class ScriptCombatCoreTest {
                                                        ImageType.get(core.unit.getImageType(game.units.findOne({type: UnitType.TerranCommandCenter}).getId())).setDamageOverlayCount(0);
                                                    }
                                                    """;
+
+    /**
+     * Runs a melee game with a script for {@link #CHANGE_FRAMES} frames.
+     *
+     * @return the state hash of the game at the end
+     */
+    private static long runChanges(@NotNull InstallationTestResources resources, @NotNull String source) throws IOException {
+        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), source)) {
+            for (int frame = 0; frame < CHANGE_FRAMES; frame++) {
+                scenario.stepFrame();
+            }
+
+            return scenario.getGame().getEngineGame().computeStateHash();
+        }
+    }
+
 
     @Test
     void the_combat_tables_hold_the_native_values_and_take_writes(@NotNull InstallationTestResources resources) throws IOException {
@@ -103,20 +117,5 @@ final class ScriptCombatCoreTest {
     @Test
     void the_same_combat_table_writes_give_the_same_game_state(@NotNull InstallationTestResources resources) throws IOException {
         Assertions.assertEquals(runChanges(resources, CHANGES), runChanges(resources, CHANGES));
-    }
-
-    /**
-     * Runs a melee game with a script for {@link #CHANGE_FRAMES} frames.
-     *
-     * @return the state hash of the game at the end
-     */
-    private static long runChanges(@NotNull InstallationTestResources resources, @NotNull String source) throws IOException {
-        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), source)) {
-            for (int frame = 0; frame < CHANGE_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
-
-            return scenario.getGame().getEngineGame().computeStateHash();
-        }
     }
 }

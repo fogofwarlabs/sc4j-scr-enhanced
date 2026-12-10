@@ -13,9 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Tests the context rule of {@link ScriptGameInspector} on games of an installed map: a single-player game has a context of shared code, which
- * changes the game and the script, and one of local code, which cannot; its replay has the local context only. Also tests the remote objects of
- * game objects, described by their {@code toString} and showing the values of their getters.
+ * Tests the shared and local code contexts of {@link ScriptGameInspector} and its remote objects of game objects on games of an installed map.
  */
 @RequiresInstallation
 @ExtendWith(GameResourcesExtension.class)

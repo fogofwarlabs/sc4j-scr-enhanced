@@ -24,9 +24,10 @@ import java.nio.file.Path;
 import java.util.Map;
 
 /**
- * Runs a script on a live single-player melee game of an installed map, a human Terran against a computer Zerg, or on the replay of such a
- * game, with an inspector on a free port that has attached to it. The script starts after the game's first frames, and the pump runs the
- * requests that wait inside a command dispatch of the game, as the frame start of a game does.
+ * Runs a script with an attached inspector on a free port, on a live melee game of an installed map (human Terran against computer Zerg)
+ * or on the replay of such a game.
+ * <p>
+ * The script starts after the first frames of the game. The pump runs the waiting requests inside a command dispatch of the game.
  */
 final class InspectedGameScenario implements AutoCloseable {
     private static final @NotNull String MAP_PATH = "Maps/(2)Bottleneck.scm";
@@ -48,6 +49,7 @@ final class InspectedGameScenario implements AutoCloseable {
      * @param gameData   the installed game data
      * @param mainSource the text of the main script
      * @return the started scenario
+     * @throws IOException if the map cannot be read
      */
     static @NotNull InspectedGameScenario startLive(@NotNull GameData gameData, @NotNull String mainSource) throws IOException {
         Path map = ExternalInput.INSTALLATION.getPath().resolve(MAP_PATH);
@@ -60,29 +62,6 @@ final class InspectedGameScenario implements AutoCloseable {
         }
 
         return new InspectedGameScenario(gameRuntime, live, mainSource);
-    }
-
-    /**
-     * Plays the replay of the frames that this scenario's live game played so far, and starts the script on it.
-     *
-     * @param gameData   the installed game data
-     * @param mainSource the text of the main script
-     * @return the started scenario of the replay
-     */
-    @NotNull InspectedGameScenario startReplay(@NotNull GameData gameData, @NotNull String mainSource) throws IOException {
-        Assertions.assertNotNull(this.live);
-
-        ReplayRuntime playback = RunningGameScenario.createRuntime(ReplayFile.parse(this.live.writeReplay(this.getGame().getCurrentFrame(), 0)),
-                                                                   gameData);
-        Game game = playback.getGame();
-
-        playback.start(0);
-
-        while (game.getCurrentFrame() < START_FRAMES) {
-            Assertions.assertTrue(playback.step(0));
-        }
-
-        return new InspectedGameScenario(playback, null, mainSource);
     }
 
 
@@ -120,7 +99,31 @@ final class InspectedGameScenario implements AutoCloseable {
 
 
     /**
-     * Runs the game thread's part of a frame start inside a command dispatch: attaches the inspector and runs the requests that wait.
+     * Plays the replay of the frames that the live game of this scenario played so far, and starts the script on it.
+     *
+     * @param gameData   the installed game data
+     * @param mainSource the text of the main script
+     * @return the started scenario of the replay
+     * @throws IOException if the replay cannot be written or read
+     */
+    @NotNull InspectedGameScenario startReplay(@NotNull GameData gameData, @NotNull String mainSource) throws IOException {
+        Assertions.assertNotNull(this.live);
+
+        ReplayFile replay = ReplayFile.parse(this.live.writeReplay(this.getGame().getCurrentFrame(), 0));
+        ReplayRuntime playback = RunningGameScenario.createRuntime(replay, gameData);
+        Game game = playback.getGame();
+
+        playback.start(0);
+
+        while (game.getCurrentFrame() < START_FRAMES) {
+            Assertions.assertTrue(playback.step(0));
+        }
+
+        return new InspectedGameScenario(playback, null, mainSource);
+    }
+
+    /**
+     * Runs the game thread's part of a frame start inside a command dispatch: attaches the inspector and runs the waiting requests.
      */
     void pump() {
         RunningGameScenario.runInCommandDispatch(this.gameRuntime, () -> this.inspector.onFrameStarted(this.getGame(), this.runtime));
@@ -130,6 +133,8 @@ final class InspectedGameScenario implements AutoCloseable {
      * Connects a DevTools client whose waits run the pump.
      *
      * @return the connected client
+     * @throws IOException          if the discovery request fails
+     * @throws InterruptedException if the thread is interrupted while waiting
      */
     @NotNull DevToolsClientScenario connect() throws IOException, InterruptedException {
         return DevToolsClientScenario.connect(this.port, this::pump);

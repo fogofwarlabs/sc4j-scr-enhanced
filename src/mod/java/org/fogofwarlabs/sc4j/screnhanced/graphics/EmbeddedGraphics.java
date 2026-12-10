@@ -29,10 +29,12 @@ final class EmbeddedGraphics implements ScrImageAnimation {
 
     private static final int HD_OFFSET = 4;
     private static final int HD2_OFFSET = 8;
+
     /**
      * The bytes read at the pointer: the anim header magic and its asset scale.
      */
     private static final int HEAD_SIZE = 8;
+
     private static final int BYTE_MASK = 0xFF;
 
     private final @NotNull EmbeddedMemory memory;

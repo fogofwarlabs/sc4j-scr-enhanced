@@ -28,7 +28,7 @@ import java.util.List;
  * in order; {@code setMinimapSize(size)} and {@code getMinimapSize()} (the side of the drawn minimap area, {@code 1} to
  * {@value #MAXIMUM_MINIMAP_SIZE} interface units, {@value ScrConsolePlacement#MINIMAP_SIZE} installed);
  * {@code setControlVisible(dialog, control, visible)}, {@code setControlPosition(dialog, control, x, y)} (the top left in the classic screen)
- * and {@code restoreControl(dialog, control)} (forgets both, so that EUD memory drives the control again) for a control of a dialog by its
+ * and {@code restoreControl(dialog, control)} (forgets both; EUD memory drives the control again) for a control of a dialog by its
  * ID in the dialog's definition, a signed WORD; {@code replaceImage(image, imageId)} (the console art files of
  * {@link ScrConsoleArt} in order; {@code -1} for the installed file) and {@code setResourceIcon(icon, imageId)} (the resource icon frames,
  * {@code 0} minerals, {@code 1} to {@code 3} gas and {@code 4} to {@code 6} supply of the Zerg, Terran and Protoss; {@code -1} for the icon of
@@ -44,6 +44,7 @@ final class ScriptConsoleCore {
     private static final @NotNull ScrConsolePlacement.Readout @NotNull [] READOUTS = ScrConsolePlacement.Readout.values();
     private static final @NotNull ScrConsolePlacement.Anchor @NotNull [] ANCHORS = ScrConsolePlacement.Anchor.values();
     private static final @NotNull ScrConsoleArt @NotNull [] ARTS = ScrConsoleArt.values();
+
     /**
      * The largest side of the minimap area, the interface height.
      */
@@ -240,7 +241,8 @@ final class ScriptConsoleCore {
         int control = call.getInt(1);
 
         if (control < Short.MIN_VALUE || control > Short.MAX_VALUE) {
-            throw ScriptCoreException.newRangeError("The control identifier {0} is not from {1} to {2}.", control, Short.MIN_VALUE, Short.MAX_VALUE);
+            throw ScriptCoreException.newRangeError("The control identifier {0} is not from {1} to {2}.",
+                                                    control, Short.MIN_VALUE, Short.MAX_VALUE);
         }
 
         return control;

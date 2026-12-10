@@ -383,6 +383,7 @@ Shared code must give the same result on every game, or the games split.
 - Use `random` (`next()`, `nextInt(bound)`, `chance(probability)`) for random numbers. It is seeded from the game seed and is the same on every game; `Math.random()` draws from it as well. Both are shared code only.
 - There is no `Date` and no clock. Count frames: `game.getFrame()`, `game.getElapsedTime()`, timers.
 - Local code must not change a variable that shared code reads. Pass local input to shared code through a channel.
+- When the game goes back to an earlier frame, the local hooks after it run again in the same order, so the local variables come back. Their logs, channel sends, camera moves and pause requests are not repeated. `onRender` runs for shown frames only.
 - Sprite and image slots can differ between players: the pools also hold the buildings each player remembers in the fog of war. Shared code may show sprites and images but must not let their ids decide the game.
 - `local.*` and the local selection differ between players; they are local code only.
 - `Math` gives the same results on every machine, and the step limit (chapter 7) counts the same steps on every machine: a shared call reaches it at the same point on every game.

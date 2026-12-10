@@ -1,7 +1,6 @@
 package org.fogofwarlabs.sc4j.screnhanced.net;
 
 import org.fogofwarlabs.sc4j.engine.lockstep.ConnectionState;
-import org.fogofwarlabs.sc4j.engine.lockstep.WaitPolicy;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrGameExtension;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrGamePlugin;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrNetworkRequester;
@@ -12,10 +11,9 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Locale;
 
 /**
- * Gives every game SC:R Enhanced's handling of its network waiting-for-players dialog: the countdown holds while a connection reopens
- * ({@link ReconnectWaitPolicy}), the line of an awaited player without a connection shows its state in the client's text language
- * ({@link NetworkText}), and the dialog's Leave button ({@value #LEAVE_CONTROL}, which the mod's own {@code rez/timeout.ui.json} adds) leaves the
- * game as the game menu's Quit Mission does, at any time.
+ * Gives every game SC:R Enhanced's handling of its network waiting-for-players dialog: the line of an awaited player without a connection
+ * shows its state in the client's text language ({@link NetworkText}), and the dialog's Leave button ({@value #LEAVE_CONTROL}, which the mod's
+ * own {@code rez/timeout.ui.json} adds) leaves the game as the game menu's Quit Mission does, at any time.
  */
 public final class WaitExtension implements ScrGameExtension {
     /**
@@ -27,23 +25,10 @@ public final class WaitExtension implements ScrGameExtension {
      * The plugin of one game.
      */
     static final class Plugin implements ScrGamePlugin {
-        private final @NotNull ReconnectWaitPolicy waitPolicy;
-
         /**
          * Creates a {@link Plugin} instance.
          */
         Plugin() {
-            this.waitPolicy = new ReconnectWaitPolicy();
-        }
-
-        /**
-         * Finds the policy of the network game's waiting dialog countdown instead of the transport's own policy.
-         *
-         * @return the policy that holds the countdown while a connection reopens
-         */
-        @Override
-        public @NotNull WaitPolicy findWaitPolicy() {
-            return this.waitPolicy;
         }
 
         /**

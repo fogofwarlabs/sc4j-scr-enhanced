@@ -14,15 +14,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Runs the checked-in output of a TypeScript project that tsc compiled with target ES5, module commonjs and source maps (the test resource
- * folder {@code typescript}: the sources in {@code src}, the script folder in {@code script}): check finds nothing in it, and its classes with
- * inheritance, closures in loops, destructuring, spread, template strings, optional chaining, enums, namespaces, generators, for...of, async
- * functions, imports between modules and the hooks of {@code defineHooks} run as the sources say, protected too; an error names the line of the
- * TypeScript source, also with the source maps shrunk as pack shrinks them, and of the protected script once protected, which the source map of
- * the protected map traces to the TypeScript source.
+ * Tests that the checked-in ES5 output of the TypeScript project in the test resource folder {@code typescript} passes the check and runs as
+ * its sources, also with shrunk source maps and protected, with errors that trace to the TypeScript source lines.
  */
 final class TypeScriptOutputTest {
     private static final @NotNull String SCRIPT_FOLDER = "typescript/script";
+
     /**
      * The frames run: the hook {@code onFrame} of {@code defineHooks} logs at frame 1 and throws at frame 2.
      */
@@ -34,6 +31,7 @@ final class TypeScriptOutputTest {
             "INFO main.js: started",
             "INFO main.js: frame 1"
     );
+
     /**
      * The line of {@code src/main.ts} that throws at frame 2.
      */

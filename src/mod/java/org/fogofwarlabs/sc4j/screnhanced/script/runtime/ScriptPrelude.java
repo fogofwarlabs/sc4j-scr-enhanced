@@ -27,7 +27,7 @@ import java.util.Map;
  * read-only globals: {@link #loadMain}, {@link #frame}, {@link #localFrame}, {@link #render}, {@link #decide}, {@link #localInput} and
  * {@link #resetCalls}, and those of the console, which {@link #enterConsole} and {@link #exitConsole} call through the machine's debugger.
  * The prelude marks each of its calls of an entry point for the host function {@code sc4j.takeEntry()}, which returns whether the running
- * entry point was called so and clears the mark, so that an entry point that a script calls throws.
+ * entry point was called so and clears the mark; an entry point that a script calls throws.
  */
 final class ScriptPrelude {
     /**

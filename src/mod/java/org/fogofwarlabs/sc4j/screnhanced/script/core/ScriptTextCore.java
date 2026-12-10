@@ -22,14 +22,15 @@ import java.nio.charset.StandardCharsets;
  * turn, from the next line ({@code getNextLine()}, a byte; a value of {@value MessageLines#ROTATING_LINES} or more writes line {@code 0}), and
  * the status texts line {@value MessageLines#SYSTEM_LINE}. {@code getLine(line)} reads the text of a line up to its first zero byte;
  * {@code setLine(line, text)} stores the text's UTF-8 bytes, at most {@value MessageLines#LINE_SIZE} minus one and a zero byte, and
- * {@code setNextLine(value)} the next line, as EUD writes of the lines do: the line keeps the expiry time and the style of the message it held,
- * so a line whose message expired is cleared at the next expiry, which the client runs every drawn frame.
+ * {@code setNextLine(value)} the next line, as EUD writes of the lines do: the line keeps the expiry time and the style of the message it held;
+ * a line whose message expired is cleared at the next expiry, which the client runs every drawn frame.
  */
 final class ScriptTextCore {
     /**
      * The largest {@code stat_txt} string ID: the table counts its strings in a WORD.
      */
     private static final int MAXIMUM_STRING_ID = 0xFFFF;
+
     /**
      * The largest next-line value, a byte.
      */

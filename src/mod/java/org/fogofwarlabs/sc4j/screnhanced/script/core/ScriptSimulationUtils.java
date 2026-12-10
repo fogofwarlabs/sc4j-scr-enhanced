@@ -261,7 +261,8 @@ final class ScriptSimulationUtils {
     private static @Nullable Unit readTargetUnit(@NotNull Map<String, ?> record, @NotNull UnitPool pool, @Nullable Unit current) {
         int currentId = current == null ? ScriptCoreUtils.NO_ID : current.getIndex();
         int id = readInteger(record, "target", currentId);
-        int generation = readInteger(record, "target" + GENERATION_SUFFIX, current == null ? ScriptCoreUtils.NO_ID : pool.getGeneration(currentId));
+        int currentGeneration = current == null ? ScriptCoreUtils.NO_ID : pool.getGeneration(currentId);
+        int generation = readInteger(record, "target" + GENERATION_SUFFIX, currentGeneration);
 
         if (id == ScriptCoreUtils.NO_ID) {
             return null;

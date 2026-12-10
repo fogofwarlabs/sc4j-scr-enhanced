@@ -43,8 +43,8 @@ public final class ScriptLocalInput {
      * @return the created {@link ScriptLocalInput} instance
      */
     public static @NotNull ScriptLocalInput ofMouse(int button, boolean pressed, int modifiers, int x, int y) {
-        return new ScriptLocalInput(pressed ? ScriptInputKind.MOUSE_DOWN : ScriptInputKind.MOUSE_UP, button, modifiers & MODIFIER_MASK, true, x,
-                                    y, NO_TEXT, null);
+        return new ScriptLocalInput(pressed ? ScriptInputKind.MOUSE_DOWN : ScriptInputKind.MOUSE_UP, button, modifiers & MODIFIER_MASK,
+                                    true, x, y, NO_TEXT, null);
     }
 
     /**
@@ -65,8 +65,8 @@ public final class ScriptLocalInput {
      * @return the created {@link ScriptLocalInput} instance
      */
     public static @NotNull ScriptLocalInput ofButton(@NotNull ScriptButtonPress button, boolean targeted) {
-        return new ScriptLocalInput(targeted ? ScriptInputKind.BUTTON_TARGETED : ScriptInputKind.BUTTON_PRESSED, 0, 0, targeted, button.getX(),
-                                    button.getY(), NO_TEXT, button);
+        return new ScriptLocalInput(targeted ? ScriptInputKind.BUTTON_TARGETED : ScriptInputKind.BUTTON_PRESSED, 0, 0,
+                                    targeted, button.getX(), button.getY(), NO_TEXT, button);
     }
 
 
@@ -81,8 +81,9 @@ public final class ScriptLocalInput {
     private final @NotNull String text;
     private final @Nullable ScriptButtonPress button;
 
-    private ScriptLocalInput(@NotNull ScriptInputKind kind, int code, int modifiers, boolean positioned, int x, int y, @NotNull String text,
-                             @Nullable ScriptButtonPress button) {
+    private ScriptLocalInput(@NotNull ScriptInputKind kind, int code, int modifiers,
+                             boolean positioned, int x, int y,
+                             @NotNull String text, @Nullable ScriptButtonPress button) {
         this.kind      = kind;
         this.code      = code;
         this.modifiers = modifiers;

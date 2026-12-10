@@ -29,8 +29,8 @@ public final class PictureSheet {
      * @return the created {@link PictureSheet} instance
      * @throws IllegalArgumentException if an extra picture has another size, the SD frames have fewer frames than the layout or another canvas
      */
-    public static @NotNull PictureSheet create(@NotNull String name, @NotNull Picture picture, @NotNull SheetLayout layout, @Nullable Picture teamColor,
-                                               @Nullable Picture shadow, @Nullable GrpFile sd) {
+    public static @NotNull PictureSheet create(@NotNull String name, @NotNull Picture picture, @NotNull SheetLayout layout,
+                                               @Nullable Picture teamColor, @Nullable Picture shadow, @Nullable GrpFile sd) {
         checkSize(picture, teamColor, "team color");
         checkSize(picture, shadow, "shadow");
 
@@ -41,14 +41,14 @@ public final class PictureSheet {
                                                          layout.getCanvasWidth(), layout.getCanvasHeight());
         }
 
-        return new PictureSheet(name, layout, readColors(picture), picture.getWidth(), teamColor == null ? null : readColors(teamColor),
-                                shadow == null ? null : readColors(shadow), sd);
+        return new PictureSheet(name, layout, readColors(picture), picture.getWidth(),
+                                teamColor == null ? null : readColors(teamColor), shadow == null ? null : readColors(shadow), sd);
     }
 
     private static void checkSize(@NotNull Picture picture, @Nullable Picture extra, @NotNull String kind) {
         if (extra != null && (extra.getWidth() != picture.getWidth() || extra.getHeight() != picture.getHeight())) {
-            throw Exceptions.newIllegalArgumentException("The {0} picture is {1} by {2}, the picture {3} by {4}.", kind, extra.getWidth(),
-                                                         extra.getHeight(), picture.getWidth(), picture.getHeight());
+            throw Exceptions.newIllegalArgumentException("The {0} picture is {1} by {2}, the picture {3} by {4}.",
+                                                         kind, extra.getWidth(), extra.getHeight(), picture.getWidth(), picture.getHeight());
         }
     }
 
@@ -75,8 +75,8 @@ public final class PictureSheet {
 
     private final @Nullable GrpFile sd;
 
-    private PictureSheet(@NotNull String name, @NotNull SheetLayout layout, int @NotNull [] colors, int pictureWidth, int @Nullable [] teamColors,
-                         int @Nullable [] shadowColors, @Nullable GrpFile sd) {
+    private PictureSheet(@NotNull String name, @NotNull SheetLayout layout, int @NotNull [] colors, int pictureWidth,
+                         int @Nullable [] teamColors, int @Nullable [] shadowColors, @Nullable GrpFile sd) {
         this.name   = name;
         this.layout = layout;
 

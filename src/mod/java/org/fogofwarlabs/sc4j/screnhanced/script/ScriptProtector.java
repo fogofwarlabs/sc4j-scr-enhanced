@@ -28,8 +28,8 @@ import java.util.*;
  * give no binding a name of their parameters.
  * <p>
  * The protected text keeps the line of every token: each protected line holds tokens of one original line only, and a line break between two
- * tokens, also one inside a comment, stays one line break, so that a protected line number, which script errors carry, maps to one original
- * line ({@link #getLines()}). The protector parses the protected text again and refuses a result whose tokens differ from the original beyond
+ * tokens, also one inside a comment, stays one line break; a protected line number maps to one original line ({@link #getLines()}). The
+ * protector parses the protected text again and refuses a result whose tokens differ from the original beyond
  * the given names or whose names refer to other bindings than the original names.
  */
 public final class ScriptProtector {
@@ -286,8 +286,10 @@ public final class ScriptProtector {
     }
 
     /**
-     * @return {@code true} if the binding is the name of a function expression that nothing refers to, {@code false} otherwise; the name of a
-     *         function expression with a parameter or declaration of the same name has no binding, and it gains one where that name is renamed
+     * Tells whether a binding is the name of a function expression that nothing refers to. The name of a function expression with a parameter
+     * or declaration of the same name has no binding, and it gains one where that name is renamed.
+     *
+     * @return {@code true} if the binding is the name of a function expression that nothing refers to, {@code false} otherwise
      */
     private static boolean isUnusedExpressionName(@NotNull ScriptBinding binding) {
         return binding.getKind() == ScriptBinding.Kind.FUNCTION_NAME && binding.getReferences().isEmpty();
@@ -715,6 +717,7 @@ public final class ScriptProtector {
 
             output.append(part);
             this.addExpectedTokens(token, replacement, expectedTokens);
+
             previous = token;
         }
 

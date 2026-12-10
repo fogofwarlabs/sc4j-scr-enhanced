@@ -28,9 +28,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * Tests the new script folder and TypeScript project of {@link ScriptProjectUtils} and that its declarations name exactly what a script sees:
- * every global, every member of the game API objects, the hooks and their event and decision objects, and the type constants; declared standard
- * objects exist. The prelude's hooks are those the runtime knows ({@link ScriptHook}).
+ * Tests the script and TypeScript projects of {@link ScriptProjectUtils} and that its declarations name exactly the globals, members, hooks and
+ * type constants a script sees.
  */
 final class ScriptProjectUtilsTest {
     private static final @NotNull String PRELUDE_FOLDER = "/org/fogofwarlabs/sc4j/screnhanced/script/prelude/";
@@ -453,6 +452,7 @@ final class ScriptProjectUtilsTest {
             }
 
             machine.run("values.js", EVENT_VALUES);
+
             names.put(HOOK_NAMES, new TreeSet<>(List.of(((String) machine.evaluate("hooks", "prelude.hookNames.join(',')")).split(","))));
 
             for (Map.Entry<String, String> expression : expressions.entrySet()) {
@@ -523,6 +523,7 @@ final class ScriptProjectUtilsTest {
             problems.add(subject + " does not declare: " + undeclared);
         }
     }
+
 
     @Test
     void write_project_should_write_a_folder_that_checks_and_packs(@TempDir @NotNull Path folder) throws IOException {

@@ -29,22 +29,28 @@ import java.util.regex.Pattern;
  * Checks a script folder before it is packed: the files {@link ScriptPackage#readFolder} reads, with the rules of the script runtime.
  * <p>
  * The manifest: present and valid, the main script in the folder, the script API {@value ScriptProjectUtils#API_VERSION} (a warning
- * otherwise); the names of the scripts and resources (errors of the folder {@value #FOLDER_FILE}).
+ * otherwise). The names of the scripts and resources (errors of the folder {@value #FOLDER_FILE}).
  * <p>
- * Each script, read as UTF-8: the source map file it names, which must be one ({@link ScriptCompiledMapUtils#inlineMap}, an error of the whole script
- * otherwise); the syntax error that the script host reports when it compiles the script alone, as the runtime does, with a note when the line starts
- * with {@code import} or {@code export}, which names the TypeScript setting that avoids them, and else a declaration that the runtime refuses when it
- * loads the script ({@link ScriptParser}); after a successful compile, references to the globals the runtime does not have ({@code eval},
+ * Each script, read as UTF-8:
+ * <ul>
+ * <li>the source map file it names, which must be one ({@link ScriptCompiledMapUtils#inlineMap}; an error of the whole script otherwise);</li>
+ * <li>the syntax error the script host reports when it compiles the script alone, with a note naming the TypeScript setting when the line starts
+ * with {@code import} or {@code export}; else a declaration the runtime refuses when it loads the script ({@link ScriptParser});</li>
+ * <li>after a successful compile, unless the script declares the name: references to the globals the runtime does not have ({@code eval},
  * {@code Date}, {@code WeakRef}, {@code FinalizationRegistry}, {@code java}, {@code Packages} and the timer globals) and calls of the
- * {@code Function} constructor (errors) unless the script declares the name, top-level functions with the form of a hook name that no hook has
- * (warnings, as the runtime warns), the properties of an object literal given to {@code defineHooks} whose name no hook has, and the hooks that two
- * {@code defineHooks} calls or a call and a top-level function define (errors, as the runtime throws), unless the script declares
- * {@code defineHooks}, a hook name assigned to {@code exports} or {@code module.exports}, whose function the runtime calls as a hook besides the
- * modules that call it (a warning, once per name), names under {@code core.dat} that the DAT tables do not have, a table or a function of a table
- * (errors), unless the script declares {@code core}, uses of {@code local.*} at the top level of a module or directly in a shared hook, a top-level
- * function or a method of {@code defineHooks}, where they throw (errors), unless the script declares {@code local}, and a top-level name or a name
- * the module assigns without declaring it that starts with {@value ScriptModuleNameUtils#RESERVED_PREFIX} (an error, as the runtime refuses the
- * module).
+ * {@code Function} constructor (errors);</li>
+ * <li>top-level functions with the form of a hook name that no hook has (warnings);</li>
+ * <li>unless the script declares {@code defineHooks}: properties of an object literal given to {@code defineHooks} whose name no hook has, and
+ * hooks that two {@code defineHooks} calls or a call and a top-level function define (errors);</li>
+ * <li>a hook name assigned to {@code exports} or {@code module.exports}, which the runtime calls as a hook besides the modules that call it (a
+ * warning, once per name);</li>
+ * <li>unless the script declares {@code core}: names under {@code core.dat} that the DAT tables do not have, a table or a function of a table
+ * (errors);</li>
+ * <li>unless the script declares {@code local}: uses of {@code local.*} at the top level of a module or directly in a shared hook, a top-level
+ * function or a method of {@code defineHooks} (errors);</li>
+ * <li>a top-level name, or a name the module assigns without declaring it, that starts with
+ * {@value ScriptModuleNameUtils#RESERVED_PREFIX} (an error).</li>
+ * </ul>
  * <p>
  * Each resource named {@code *.grp}, {@code *.anim}, {@code *.png} or {@code *.dds}, read as the runtime reads a GRP, an anim or an image.
  * The size: the script trailer with every file stored as it is against the largest map file (a warning).
@@ -539,7 +545,8 @@ public final class ScriptCheckUtils {
             value = chained.getValue();
         }
 
-        if (!(assignment.getTarget() instanceof MemberNode target) || target.isComputed() || !(target.getProperty() instanceof IdentifierNode property) ||
+        if (!(assignment.getTarget() instanceof MemberNode target) || target.isComputed() ||
+            !(target.getProperty() instanceof IdentifierNode property) ||
             value instanceof UnaryNode unary && unary.getOperator().equals(VOID_OPERATOR)) {
             return;
         }

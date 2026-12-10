@@ -21,13 +21,13 @@ public final class OriginalTextKey {
     public static final int VIRTUAL_KEY = VirtualKeys.OEM_GRAVE;
 
     /**
-     * The key of the run, which the game plugins and the text translation share.
-     */
-    private static final @NotNull OriginalTextKey SHARED = new OriginalTextKey();
-    /**
      * The end test of no game: the key is not held in any game.
      */
     private static final @NotNull BooleanSupplier NO_GAME = () -> true;
+    /**
+     * The key of the run, which the game plugins and the text translation share.
+     */
+    private static final @NotNull OriginalTextKey SHARED = new OriginalTextKey();
 
     /**
      * @return the key of the run

@@ -23,12 +23,8 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
 /**
- * Checks the classic image graphics rule with a GRP that EUD writes place in memory: a new image takes the GRP table entry written before it, an
- * image entry's pointer applies to the image that held the entry at the write, an image of another pool takes neither, the GRP decodes from its
- * absolute frame addresses frame by frame, written bytes decode the frames they hold again, and a written frame applies to images whose GRP can be
- * read. Anims in memory: a pointer to an anim or a GRP that links anims gives the HD and HD2 sheets with their fallback, a write parses the anim
- * again, a malformed anim gives none, and a copied installed table pointer draws that entry's image. A restore of the plugin's snapshot draws
- * every image as at the capture.
+ * Checks that {@link ClassicImageGraphics} draws the GRPs, anims, frames and draw functions that EUD writes and map scripts give each image, and
+ * draws every image as at the capture after a restore.
  */
 final class ClassicImageGraphicsTest {
     /**
@@ -604,7 +600,7 @@ final class ClassicImageGraphicsTest {
     }
 
     @Test
-    void a_script_frame_draw_function_and_graphics_of_one_image_win_until_the_image_changes_or_its_slot_is_reused() throws IOException {
+    void script_frame_draw_function_and_graphics_win_until_the_image_changes_or_its_slot_is_reused() throws IOException {
         ClassicAddressSpace space = createSpace();
         SpriteImagePool pool = new SpriteImagePool(1);
         ImageReplacements replacements = new ImageReplacements(() -> null);
@@ -682,8 +678,8 @@ final class ClassicImageGraphicsTest {
     }
 
     /**
-     * The writes after a capture are gone after a restore, also for an image that was alive at the capture and whose slot generation the restored
-     * game has again: every image draws its graphics, frame and draw function of the capture, and a new image takes the table writes before it.
+     * Checks that every image, also one alive at the capture, draws its graphics, frame and draw function of the capture after a restore, and that
+     * a new image takes only the table writes of the capture.
      */
     @Test
     void a_restore_draws_every_image_as_at_the_capture() throws IOException {
@@ -722,8 +718,8 @@ final class ClassicImageGraphicsTest {
     }
 
     /**
-     * A restore of a capture without an address space forgets the memory view and every write, so the images draw their installed graphics until
-     * the next address space; a capture with an address space does not fit a plugin without one.
+     * Checks that a restore of a capture without an address space drops the memory view and every write, and that a capture with an address
+     * space does not restore into a plugin without one.
      */
     @Test
     void a_restore_without_an_address_space_draws_the_installed_graphics() throws IOException {

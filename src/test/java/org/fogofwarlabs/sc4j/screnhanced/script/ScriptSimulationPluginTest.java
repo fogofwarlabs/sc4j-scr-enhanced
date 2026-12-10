@@ -40,16 +40,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * Tests the script of a map with a script package in a live melee game, run by the game's {@link ScriptSimulationPlugin}: the start and
- * frame hooks, the frame hook while the script pauses the game, live and in the replay, the map tile changes that move a unit at the frame
- * start, live and in the replay, the event hooks with their captured values and the position of a death, the decision hooks that change
- * damage, also of {@code applyDamage}, and reject orders, the requested position of an order and the ground queries, the stats of single units
- * that the simulation reads through the plugin, a unit's replacement with frame sets, a hidden shadow and hidden remains, the local code of
- * every player on its own peer of a game of two human peers, the read-only game in a decision with its refused trigger writes and its local
- * display, the channel messages of shared code and of the local hooks that the game's {@link ScriptInputPlugin} calls, live and in the replay,
- * the hooks of {@code defineHooks}, which play the game as top-level function hooks do, protected too, a map without a script package, and
- * the build of the script host while the DevTools console runs: the debug build in a single-player game, the release build in a multiplayer
- * game.
+ * Tests the hooks, decisions, local code and channels of a map script that {@link ScriptSimulationPlugin} runs in live games and replays.
  */
 @RequiresInstallation
 @ExtendWith(GameResourcesExtension.class)
@@ -1039,8 +1030,8 @@ final class ScriptSimulationPluginTest {
         List<ScriptMapGameScenario> scenarios = List.of(
                 ScriptMapGameScenario.startMelee(resources.getGameData(), folder.resolve("function"), SPAWN_SCRIPT + state + functionHooks),
                 ScriptMapGameScenario.startMelee(resources.getGameData(), folder.resolve("defined"), SPAWN_SCRIPT + state + definedHooks),
-                ScriptMapGameScenario.startMelee(resources.getGameData(), folder.resolve("protected"), SPAWN_SCRIPT + state + definedHooks, Map.of(),
-                                                 true)
+                ScriptMapGameScenario.startMelee(resources.getGameData(), folder.resolve("protected"), SPAWN_SCRIPT + state + definedHooks,
+                                                 Map.of(), true)
         );
 
         for (ScriptMapGameScenario scenario : scenarios) {
@@ -1107,7 +1098,7 @@ final class ScriptSimulationPluginTest {
             ScrTriggerContext triggers = Objects.requireNonNull(game.getTriggerContext());
             int[] controls = new int[ScrTriggerContext.CONTROL_COUNT];
 
-            // The trigger context says multiplayer from the start, as that of a network game does.
+            // Marks the trigger context as a multiplayer session from the start.
             controls[ScrTriggerContext.CONTROL_MULTIPLAYER_SESSION] = 1;
             controls[ScrTriggerContext.CONTROL_LOCAL_PLAYER]        = triggers.getLocalPlayer();
 

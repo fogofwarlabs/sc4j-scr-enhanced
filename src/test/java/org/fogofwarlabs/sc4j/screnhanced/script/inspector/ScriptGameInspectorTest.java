@@ -16,10 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Tests {@link ScriptGameInspector} with a scripted DevTools client against a script on a game without game data, whose console runs local
- * code: the local context, completion of the console's names, the log messages and errors of the script as console and exception events, the
- * last result and the modules, the refusals of local code, the step limit of the runtime, the scripts of the script package and a breakpoint;
- * and which games are inspectable and run the debug build.
+ * Tests {@link ScriptGameInspector} with a DevTools client against a script on a game without game data whose console runs local code.
  */
 final class ScriptGameInspectorTest {
     private static final @NotNull String MAIN_SCRIPT = """
@@ -160,6 +157,7 @@ final class ScriptGameInspectorTest {
             String globalId = (String) DevToolsClientScenario.asObject(global.get("result")).get("objectId");
 
             Assertions.assertNotNull(globalId, global::toString);
+
             Map<String, Object> properties = client.call("Runtime.getProperties", Map.of("objectId", globalId, "ownProperties", false,
                                                                                          "accessorPropertiesOnly", false, "generatePreview", false,
                                                                                          "nonIndexedPropertiesOnly", true));
@@ -202,8 +200,10 @@ final class ScriptGameInspectorTest {
             Assertions.assertEquals(70L, client.evaluateValue("$_ * 10").get("value"));
             Assertions.assertEquals(42L, client.evaluateValue("modules['util.js'].secret").get("value"));
             Assertions.assertEquals(3L, client.evaluateValue("modules['main.js'].counter").get("value"));
-            Assertions.assertEquals(List.of("main.js", "util.js"), DevToolsClientScenario.asObject(client.call("Runtime.evaluate", Map.of(
-                    "expression", "Object.keys(modules).sort()", "returnByValue", true)).get("result")).get("value"));
+
+            Map<String, Object> keys = client.call("Runtime.evaluate", Map.of("expression", "Object.keys(modules).sort()", "returnByValue", true));
+
+            Assertions.assertEquals(List.of("main.js", "util.js"), DevToolsClientScenario.asObject(keys.get("result")).get("value"));
         }
     }
 
@@ -244,11 +244,11 @@ final class ScriptGameInspectorTest {
             Assertions.assertEquals(InspectedRuntimeScenario.MAIN_NAME, main.get("url"));
             Assertions.assertEquals(UTIL_NAME, util.get("url"));
             Assertions.assertEquals(4, ((Number) util.get("endLine")).intValue());
-            Assertions.assertEquals(UTIL_SCRIPT, client.call("Debugger.getScriptSource", Map.of("scriptId", util.get("scriptId"))).get(
-                    "scriptSource"));
+            Assertions.assertEquals(UTIL_SCRIPT,
+                                    client.call("Debugger.getScriptSource", Map.of("scriptId", util.get("scriptId"))).get("scriptSource"));
             Assertions.assertNotNull(client.send("Debugger.getScriptSource", Map.of("scriptId", "missing")).get("error"));
-            Assertions.assertNotNull(client.send("Debugger.setBreakpoint", Map.of("location", Map.of("scriptId", "1", "lineNumber", 1))).get(
-                    "error"));
+            Assertions.assertNotNull(client.send("Debugger.setBreakpoint", Map.of("location", Map.of("scriptId", "1", "lineNumber", 1)))
+                                           .get("error"));
             Assertions.assertEquals(Map.of("locations", List.of()), client.call("Debugger.getPossibleBreakpoints", Map.of()));
         }
     }
@@ -284,8 +284,11 @@ final class ScriptGameInspectorTest {
             Assertions.assertEquals("add", top.get("functionName"));
             Assertions.assertEquals(3, ((Number) DevToolsClientScenario.asObject(top.get("location")).get("lineNumber")).intValue());
             Assertions.assertEquals("local", scope.get("type"));
-            Assertions.assertEquals(2, ((Number) DevToolsClientScenario.asObject(client.call("Debugger.evaluateOnCallFrame", Map.of(
-                    "callFrameId", top.get("callFrameId"), "expression", "doubled")).get("result")).get("value")).intValue());
+
+            Map<String, Object> evaluated = client.call("Debugger.evaluateOnCallFrame",
+                                                        Map.of("callFrameId", top.get("callFrameId"), "expression", "doubled"));
+
+            Assertions.assertEquals(2, ((Number) DevToolsClientScenario.asObject(evaluated.get("result")).get("value")).intValue());
 
             client.call("Debugger.stepOver", Map.of());
             client.awaitEvent("Debugger.resumed");

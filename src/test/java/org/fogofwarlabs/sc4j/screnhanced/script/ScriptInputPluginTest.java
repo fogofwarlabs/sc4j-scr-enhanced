@@ -18,10 +18,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Tests how {@link ScriptInputPlugin} hands the local keys, mouse buttons, chat lines and played frames to the local hooks: the event values,
- * the consumption, the script commands the hooks send, the local information and the local screen move of {@code onLocalFrame}, a replay,
- * a game without a submitter or a script, the refusal of the local information in shared code, and the camera lock and the pause switches of
- * local code, which stay after the script stops.
+ * Checks that {@link ScriptInputPlugin} hands the local keys, mouse buttons, chat lines and played frames to the local hooks, keeps the local
+ * information and the camera lock and pause switches to local code, and calls no local hook in a replay or without a submitter or a script.
  */
 final class ScriptInputPluginTest {
     private static final int KEY_Q = 0x51;
@@ -259,7 +257,8 @@ final class ScriptInputPluginTest {
     /**
      * Creates a started runtime of a script over a game with a step limit; its info messages go to a list.
      */
-    private static @NotNull ScriptRuntime startRuntime(@NotNull List<String> messages, @NotNull Game game, @NotNull String script, long stepLimit) throws IOException {
+    private static @NotNull ScriptRuntime startRuntime(@NotNull List<String> messages, @NotNull Game game, @NotNull String script,
+                                                       long stepLimit) throws IOException {
         ScriptPackage scriptPackage = ScriptPackage.create(ScriptManifest.parse(MANIFEST.getBytes(StandardCharsets.UTF_8)),
                                                            Map.of("main.js", script.getBytes(StandardCharsets.UTF_8)), Map.of());
         ScriptLogOutput logOutput = (level, moduleName, message) -> messages.add(level == LogLevel.INFO ? message : level + " " + message);
@@ -269,6 +268,7 @@ final class ScriptInputPluginTest {
 
         return runtime;
     }
+
 
     @Test
     void local_hooks_receive_the_keys_buttons_and_chat_lines_and_consume_when_asked() throws IOException {

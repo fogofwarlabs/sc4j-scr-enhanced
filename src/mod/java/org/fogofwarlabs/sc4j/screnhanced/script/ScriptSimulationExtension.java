@@ -80,7 +80,7 @@ public final class ScriptSimulationExtension implements ScrSimulationExtension {
 
         try {
             if (archive != null) {
-                ScriptTrailer trailer = ScriptStorageUtils.readTrailer(archive.getArchiveData(), MAP_DESCRIPTION);
+                ScriptTrailer trailer = ScriptStorageUtils.readTrailer(archive, MAP_DESCRIPTION);
 
                 if (trailer == null) {
                     return null;

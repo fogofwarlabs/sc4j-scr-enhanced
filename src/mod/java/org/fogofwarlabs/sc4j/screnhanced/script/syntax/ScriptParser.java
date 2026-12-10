@@ -304,9 +304,10 @@ public final class ScriptParser {
     }
 
     /**
+     * Checks whether a name is a keyword or a word that strict code reserves, which no variable of strict code may have.
+     *
      * @param name a name
-     * @return {@code true} if the name is a keyword or a word that strict code reserves, which no variable of strict code may have,
-     *         {@code false} otherwise
+     * @return {@code true} if the name is a keyword or a strict reserved word, {@code false} otherwise
      */
     public static boolean isReservedWord(@NotNull String name) {
         return KEYWORDS.contains(name) || STRICT_RESERVED_WORDS.contains(name);
@@ -1366,7 +1367,10 @@ public final class ScriptParser {
     }
 
     /**
-     * @return {@code true} if the current token ends a class member name, which makes a {@code static}, {@code async}, {@code get} or {@code set} before it the name, {@code false} otherwise
+     * Checks whether the current token ends a class member name, which makes a {@code static}, {@code async}, {@code get} or {@code set}
+     * before it the name.
+     *
+     * @return {@code true} if the current token ends a class member name, {@code false} otherwise
      */
     private boolean isClassMemberEnd() {
         return this.token.isPunctuator("(") || this.token.isPunctuator("=") || this.token.isPunctuator(";") || this.token.isPunctuator("}") ||

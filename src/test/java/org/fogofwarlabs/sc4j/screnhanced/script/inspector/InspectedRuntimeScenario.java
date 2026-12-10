@@ -15,10 +15,11 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Runs a script on a replay of a game without game data, a game of no player with an empty trigger context, with an inspector on a free port
- * whose log output the runtime writes to; the runtime runs on the debug build, has started and run its first frame, and the inspector has
- * attached to it, with only the context of local code, as for a replay. The pump runs the requests that wait, as the frame start of a game
- * does.
+ * Runs a script in replay playback of a game without game data, players or triggers, with an attached inspector on a free port that
+ * receives the log output.
+ * <p>
+ * The runtime runs on the debug build and has started and run its first frame. The inspector sees only the context of local code. The pump
+ * runs the waiting requests.
  */
 final class InspectedRuntimeScenario implements AutoCloseable {
     static final @NotNull String MAIN_NAME = "main.js";
@@ -29,21 +30,23 @@ final class InspectedRuntimeScenario implements AutoCloseable {
     private static final long SEED = 0x5C4E5L;
 
     /**
-     * Starts a script of a main script and other scripts with the default step limit.
+     * Starts a package of a main script and other scripts with the default step limit.
      *
      * @param namesAndSources the main script's text, then other script names and texts, alternating
      * @return the started scenario
+     * @throws IOException if the package cannot be created or the inspector cannot start
      */
     static @NotNull InspectedRuntimeScenario start(@NotNull String @NotNull ... namesAndSources) throws IOException {
         return start(ScriptRuntime.STEP_LIMIT, namesAndSources);
     }
 
     /**
-     * Starts a script of a main script and other scripts.
+     * Starts a package of a main script and other scripts.
      *
      * @param stepLimit       the step limit of one call
      * @param namesAndSources the main script's text, then other script names and texts, alternating
      * @return the started scenario
+     * @throws IOException if the package cannot be created or the inspector cannot start
      */
     static @NotNull InspectedRuntimeScenario start(long stepLimit, @NotNull String @NotNull ... namesAndSources) throws IOException {
         Map<String, byte[]> scripts = new LinkedHashMap<>();
@@ -99,7 +102,7 @@ final class InspectedRuntimeScenario implements AutoCloseable {
 
 
     /**
-     * Runs the game thread's part of a frame start: attaches the inspector and runs the requests that wait.
+     * Runs the game thread's part of a frame start: attaches the inspector and runs the waiting requests.
      */
     void pump() {
         this.inspector.onFrameStarted(this.game, this.runtime);
@@ -109,6 +112,8 @@ final class InspectedRuntimeScenario implements AutoCloseable {
      * Connects a DevTools client whose waits run the pump.
      *
      * @return the connected client
+     * @throws IOException          if the discovery request fails
+     * @throws InterruptedException if the thread is interrupted while waiting
      */
     @NotNull DevToolsClientScenario connect() throws IOException, InterruptedException {
         return DevToolsClientScenario.connect(this.port, this::pump);

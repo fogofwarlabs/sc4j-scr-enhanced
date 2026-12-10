@@ -10,7 +10,7 @@ import org.jetbrains.annotations.NotNull;
  * Generates the random numbers of a script runtime from the engine's standard generator ({@link PcgRandom}) seeded with the runtime's seed: a
  * number takes the high bits of as many draws as make its bits. The same seed gives the same numbers on every platform.
  * <p>
- * A locked generator ({@link #setLocked}), as while local code runs, refuses every draw, so that the numbers stay the same on every peer.
+ * A locked generator ({@link #setLocked}), as while local code runs, refuses every draw.
  */
 final class ScriptRandom {
     /**
@@ -41,7 +41,7 @@ final class ScriptRandom {
     }
 
     /**
-     * Sets whether a draw throws a {@code TypeError}, as it must while local code runs.
+     * Sets whether a draw throws a {@code TypeError}.
      *
      * @param locked {@code true} to refuse the draws
      */

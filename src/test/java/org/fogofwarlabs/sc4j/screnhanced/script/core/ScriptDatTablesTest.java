@@ -5,6 +5,7 @@ import org.fogofwarlabs.sc4j.scr.data.type.constant.UnitTypeFlags;
 import org.fogofwarlabs.sc4j.scr.data.type.constant.WeaponTargetFlags;
 import org.fogofwarlabs.sc4j.screnhanced.script.ScriptProjectUtils;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
@@ -15,9 +16,7 @@ import java.nio.file.Path;
 import java.util.*;
 
 /**
- * Tests that {@link ScriptDatTables} has one column for every field of the SC:R DAT schemas, named after the field's constant, the named bits of
- * the flag columns, unique method names on every type object, and that {@code scr-enhanced.d.ts} and {@code core.d.ts} declare exactly the
- * generated DAT methods of the upper and the lower layer.
+ * Tests that {@link ScriptDatTables} matches the SC:R DAT schemas and that the declaration files hold exactly its generated DAT methods.
  */
 final class ScriptDatTablesTest {
     private static final @NotNull String BLOCK_START = "// BEGIN GENERATED DAT";
@@ -25,11 +24,13 @@ final class ScriptDatTablesTest {
     private static final @NotNull String CORE_BLOCK_START = "// BEGIN GENERATED CORE DAT";
     private static final @NotNull String CORE_BLOCK_END = "// END GENERATED CORE DAT";
     private static final @NotNull String BLOCK_DESCRIPTION = ": the DAT columns of the game data tables.\n";
+
     /**
      * The files the expected blocks are written to when the declarations differ.
      */
     private static final @NotNull Path EXPECTED_BLOCK = Path.of("build", "script-declarations", "dat.d.ts");
     private static final @NotNull Path EXPECTED_CORE_BLOCK = Path.of("build", "script-declarations", "core-dat.d.ts");
+
     /**
      * The hand-written members of the type objects, which no DAT method may take.
      */
@@ -159,7 +160,8 @@ final class ScriptDatTablesTest {
     /**
      * @return the field name with the column's entry range when it holds part of the table, its limit and whether it is read only
      */
-    private static @NotNull String describe(ScriptDatTables.@NotNull Table table, ScriptDatTables.@NotNull Column column, ScriptDatTables.Flag flag) {
+    private static @NotNull String describe(ScriptDatTables.@NotNull Table table, ScriptDatTables.@NotNull Column column,
+                                            ScriptDatTables.@Nullable Flag flag) {
         List<String> notes = new ArrayList<>();
 
         if (column.getFirstId() != 0 || column.getCount() != table.getCount()) {
@@ -174,7 +176,8 @@ final class ScriptDatTablesTest {
             notes.add("read only");
         }
 
-        String description = flag == null ? column.getFieldName() : column.getFieldName() + " 0x" + Integer.toHexString(flag.getMask()).toUpperCase(Locale.ROOT);
+        String description = flag == null ? column.getFieldName()
+                                          : column.getFieldName() + " 0x" + Integer.toHexString(flag.getMask()).toUpperCase(Locale.ROOT);
 
         return notes.isEmpty() ? description : description + " (" + String.join(", ", notes) + ")";
     }
@@ -190,11 +193,45 @@ final class ScriptDatTablesTest {
         StringBuilder camelCase = new StringBuilder();
 
         for (String word : name.split(" ")) {
-            camelCase.append(camelCase.isEmpty() ? Character.toLowerCase(word.charAt(0)) : Character.toUpperCase(word.charAt(0))).append(word, 1, word.length());
+            camelCase.append(camelCase.isEmpty() ? Character.toLowerCase(word.charAt(0)) : Character.toUpperCase(word.charAt(0)))
+                     .append(word, 1, word.length());
         }
 
         return camelCase.toString();
     }
+
+    private static @NotNull String removeBlankLines(@NotNull String text) {
+        return text.replaceAll("(?m)^[ \\t]*\\n", "");
+    }
+
+    /**
+     * Compares a generated block of a declarations file with the expected one, blank lines aside, and writes the expected one to a file when
+     * they differ.
+     */
+    private static void checkBlock(@NotNull String fileName, @NotNull String start, @NotNull String end, @NotNull String expected,
+                                   @NotNull Path expectedFile, @NotNull List<String> problems) throws IOException {
+        String declarations = new String(ScriptProjectUtils.readDeclarations(fileName), StandardCharsets.UTF_8).replace("\r\n", "\n");
+        int startIndex = declarations.indexOf(start);
+        int endIndex = declarations.indexOf(end);
+        String actual = startIndex < 0 || endIndex < startIndex ? "" : declarations.substring(startIndex, endIndex + end.length() + 1);
+
+        if (!removeBlankLines(actual).equals(removeBlankLines(expected))) {
+            Files.createDirectories(expectedFile.getParent());
+            Files.writeString(expectedFile, expected, StandardCharsets.UTF_8);
+            problems.add("The generated DAT block of " + fileName + " differs; the expected block is in " + expectedFile.toAbsolutePath());
+        }
+    }
+
+    private static ScriptDatTables.@NotNull Column findColumn(@NotNull String tableName, @NotNull String columnName) {
+        for (ScriptDatTables.Column column : ScriptDatTables.findTable(tableName).getColumns()) {
+            if (column.getName().equals(columnName)) {
+                return column;
+            }
+        }
+
+        return Assertions.fail(columnName);
+    }
+
 
     @Test
     void every_field_of_the_dat_schemas_has_a_column_named_after_its_constant() throws ReflectiveOperationException {
@@ -293,41 +330,9 @@ final class ScriptDatTablesTest {
         List<String> problems = new ArrayList<>();
 
         checkBlock(ScriptProjectUtils.DECLARATIONS_FILE_NAME, BLOCK_START, BLOCK_END, writeDeclarations(), EXPECTED_BLOCK, problems);
-        checkBlock(ScriptProjectUtils.CORE_DECLARATIONS_FILE_NAME, CORE_BLOCK_START, CORE_BLOCK_END, writeCoreDeclarations(), EXPECTED_CORE_BLOCK,
-                   problems);
+        checkBlock(ScriptProjectUtils.CORE_DECLARATIONS_FILE_NAME, CORE_BLOCK_START, CORE_BLOCK_END, writeCoreDeclarations(),
+                   EXPECTED_CORE_BLOCK, problems);
 
         Assertions.assertEquals(List.of(), problems);
-    }
-
-    private static @NotNull String removeBlankLines(@NotNull String text) {
-        return text.replaceAll("(?m)^[ \\t]*\\n", "");
-    }
-
-    /**
-     * Compares a generated block of a declarations file with the expected one, blank lines aside, and writes the expected one to a file when
-     * they differ.
-     */
-    private static void checkBlock(@NotNull String fileName, @NotNull String start, @NotNull String end, @NotNull String expected,
-                                   @NotNull Path expectedFile, @NotNull List<String> problems) throws IOException {
-        String declarations = new String(ScriptProjectUtils.readDeclarations(fileName), StandardCharsets.UTF_8).replace("\r\n", "\n");
-        int startIndex = declarations.indexOf(start);
-        int endIndex = declarations.indexOf(end);
-        String actual = startIndex < 0 || endIndex < startIndex ? "" : declarations.substring(startIndex, endIndex + end.length() + 1);
-
-        if (!removeBlankLines(actual).equals(removeBlankLines(expected))) {
-            Files.createDirectories(expectedFile.getParent());
-            Files.writeString(expectedFile, expected, StandardCharsets.UTF_8);
-            problems.add("The generated DAT block of " + fileName + " differs; the expected block is in " + expectedFile.toAbsolutePath());
-        }
-    }
-
-    private static ScriptDatTables.@NotNull Column findColumn(@NotNull String tableName, @NotNull String columnName) {
-        for (ScriptDatTables.Column column : ScriptDatTables.findTable(tableName).getColumns()) {
-            if (column.getName().equals(columnName)) {
-                return column;
-            }
-        }
-
-        return Assertions.fail(columnName);
     }
 }

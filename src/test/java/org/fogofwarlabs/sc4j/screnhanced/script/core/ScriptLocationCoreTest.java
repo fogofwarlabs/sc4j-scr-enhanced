@@ -14,8 +14,7 @@ import java.io.IOException;
 import java.util.List;
 
 /**
- * Tests {@code core.location} and the {@code Location} objects of the prelude in a live Use Map Settings game: finding a location by its map string,
- * reading its bounds, setting them in the trigger state and moving it by its center.
+ * Tests finding, reading, moving and flagging locations through {@code core.location} and the prelude's {@code Location} objects in a live game.
  */
 @RequiresInstallation
 @ExtendWith(GameResourcesExtension.class)

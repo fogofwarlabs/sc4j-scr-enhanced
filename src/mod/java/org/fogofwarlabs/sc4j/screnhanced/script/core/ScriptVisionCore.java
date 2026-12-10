@@ -30,13 +30,14 @@ import org.jetbrains.annotations.NotNull;
  * {@code getExploredBrightness()} and {@code setExploredBrightness(level)} read and store the fog brightness of explored tiles that are not
  * visible, {@code 0} to {@value #MAXIMUM_FOG_BRIGHTNESS} ({@code 0} draws them black as unexplored tiles), or {@code null} for the native
  * brightness, half of the fog brightness of visible tiles. They are presentation of the world view as well, in shared and local code; the
- * script keeps the value, so a replay of the game shows it again.
+ * script keeps the value, and a replay of the game shows it again.
  */
 final class ScriptVisionCore {
     /**
      * The largest player mask of a reveal: players {@code 0} to {@code 7}.
      */
     private static final int MAXIMUM_REVEAL_MASK = 0xFF;
+
     /**
      * The largest fog brightness of visible and explored tiles, a byte.
      */

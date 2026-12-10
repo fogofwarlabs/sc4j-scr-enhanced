@@ -119,6 +119,8 @@ dependencies {
     testImplementation scrModule('scr-game')
     // The live map scenario of the local map check (ClassicMapCheckTest).
     testImplementation testFixtures(scrModule('scr-game'))
+    // The replays of the SC:R game tests, which the restore test of the graphics observers plays.
+    testRuntimeOnly files(new File(scrFolder, 'scr-game/src/test/resources'))
     // The service resources of the mod's own game extensions, which the games of the tests load.
     testRuntimeOnly files(modResources)
     // The SC:R network module and the lobby settings of the overlay (SC:R Enhanced's LAN join version), which the lobby tests read before

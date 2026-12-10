@@ -570,6 +570,7 @@ public final class ScriptCompatibilityScan {
 
             if (writeType == null || type != null && !type.equals(writeType)) {
                 type = null;
+
                 break;
             }
 

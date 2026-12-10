@@ -52,16 +52,17 @@ public final class SheetLayout {
      *                                  size or the anchor, the frame count is no multiple of the directions or the canvas exceeds {@code 255}
      *                                  map pixels
      */
-    public static @NotNull SheetLayout create(int pictureWidth, int pictureHeight, int frameWidth, int frameHeight, int frameCount, int directions,
+    public static @NotNull SheetLayout create(int pictureWidth, int pictureHeight,
+                                              int frameWidth, int frameHeight, int frameCount, int directions,
                                               int scale, int anchorX, int anchorY) {
         if (pictureWidth < 1 || pictureHeight < 1 || pictureWidth > MAXIMUM_PICTURE_SIZE || pictureHeight > MAXIMUM_PICTURE_SIZE) {
-            throw Exceptions.newIllegalArgumentException("The picture is {0} by {1} pixels; a sheet is at most {2} by {2}.", pictureWidth,
-                                                         pictureHeight, MAXIMUM_PICTURE_SIZE);
+            throw Exceptions.newIllegalArgumentException("The picture is {0} by {1} pixels; a sheet is at most {2} by {2}.",
+                                                         pictureWidth, pictureHeight, MAXIMUM_PICTURE_SIZE);
         }
 
         if (frameWidth < 1 || frameHeight < 1 || frameWidth > pictureWidth || frameHeight > pictureHeight) {
-            throw Exceptions.newIllegalArgumentException("The frame size {0} by {1} does not fit the picture of {2} by {3}.", frameWidth, frameHeight,
-                                                         pictureWidth, pictureHeight);
+            throw Exceptions.newIllegalArgumentException("The frame size {0} by {1} does not fit the picture of {2} by {3}.",
+                                                         frameWidth, frameHeight, pictureWidth, pictureHeight);
         }
 
         if (!isScale(scale)) {
@@ -100,8 +101,8 @@ public final class SheetLayout {
             int pixelY = anchorY == NO_ANCHOR ? frameHeight / 2 : anchorY;
 
             if (pixelX < 0 || pixelX >= frameWidth || pixelY < 0 || pixelY >= frameHeight) {
-                throw Exceptions.newIllegalArgumentException("The anchor ({0}, {1}) lies outside the frame of {2} by {3}.", pixelX, pixelY, frameWidth,
-                                                             frameHeight);
+                throw Exceptions.newIllegalArgumentException("The anchor ({0}, {1}) lies outside the frame of {2} by {3}.",
+                                                             pixelX, pixelY, frameWidth, frameHeight);
             }
 
             int mapX = pixelX / scale;
@@ -116,8 +117,8 @@ public final class SheetLayout {
         }
 
         if (canvasWidth > ImageFileWriterUtils.MAXIMUM_GRP_SIZE || canvasHeight > ImageFileWriterUtils.MAXIMUM_GRP_SIZE) {
-            throw Exceptions.newIllegalArgumentException("The canvas is {0} by {1} map pixels; a sheet's canvas is at most {2} by {2}.", canvasWidth,
-                                                         canvasHeight, ImageFileWriterUtils.MAXIMUM_GRP_SIZE);
+            throw Exceptions.newIllegalArgumentException("The canvas is {0} by {1} map pixels; a sheet's canvas is at most {2} by {2}.",
+                                                         canvasWidth, canvasHeight, ImageFileWriterUtils.MAXIMUM_GRP_SIZE);
         }
 
         return new SheetLayout(frameWidth, frameHeight, count, directions, scale, columns, canvasWidth, canvasHeight, paddingLeft, paddingTop);

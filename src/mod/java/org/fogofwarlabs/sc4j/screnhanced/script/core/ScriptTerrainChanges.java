@@ -1,6 +1,8 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
 import org.fogofwarlabs.sc4j.scr.content.ScrOrderIds;
 import org.fogofwarlabs.sc4j.scr.data.format.terrain.TerrainTileset;
 import org.fogofwarlabs.sc4j.scr.data.type.ScrUnitTypeView;
@@ -23,13 +25,12 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Changes the tiles of a running game's map for {@code core.terrain} ({@link ScriptTerrainCore}), so that the game continues as on a map that
- * had the new tiles from the start, as far as the game's routines allow.
+ * Changes the tiles of a running game's map for {@code core.terrain} ({@link ScriptTerrainCore}); the game continues as on a map that had the
+ * new tiles from the start, as far as the game's routines allow.
  * <p>
  * {@link #setTile} queues a change and {@link #getTile} reads the tile the map has after the queued changes; {@link #fillTiles},
- * {@link #copyTiles} and {@link #setTiles} queue the changes of a rectangle of tiles. The script's simulation plugin
- * applies the queued changes ({@link #applyChanges}) at the end of its frame start, before the triggers, the last change of a tile winning, so
- * every peer and every replay changes the same tiles at the same point of the same frame. Applying the changes:
+ * {@link #copyTiles} and {@link #setTiles} queue the changes of a rectangle of tiles. The script's simulation plugin applies the queued changes
+ * ({@link #applyChanges}) at the end of its frame start, before the triggers; the last change of a tile wins. Applying the changes:
  * <ul>
  * <li>replaces each changed tile ({@link GameMap#replaceTerrain}) with the terrain flags the map loader gives it (the tileset's walkability,
  * heights, sight blocking, buildability and creep bits, the bottom border rule), keeping the per-player visibility, the building occupancy and
@@ -40,8 +41,7 @@ import java.util.List;
  * new one;</li>
  * <li>moves each ground unit that the terrain under it no longer carries to the nearest free walkable position, searched in growing rectangles
  * around it over the whole map ({@link UnitRelocation#displace(Unit, int, int, int, int)}), in the order of the unit list, and restarts the
- * current order of a moved completed unit whose order can be interrupted (the order's first state), so a unit that was moving keeps moving to its
- * order's target; the queued orders stay.</li>
+ * current order of a moved completed unit whose order can be interrupted (the order's first state); the queued orders stay.</li>
  * </ul>
  * The computer players and the resource areas keep the regions the game started with ({@link PathSystem#getStartTerrainContours}).
  */
@@ -193,8 +193,8 @@ final class ScriptTerrainChanges {
         this.checkRectangle(left, top, width, height);
 
         if (tileIds.length != width * height) {
-            throw Exceptions.newIllegalArgumentException("A rectangle of {0}x{1} tiles takes {2} tiles, not {3}.", width, height, width * height,
-                                                         tileIds.length);
+            throw Exceptions.newIllegalArgumentException("A rectangle of {0}x{1} tiles takes {2} tiles, not {3}.",
+                                                         width, height, width * height, tileIds.length);
         }
 
         for (int tileId : tileIds) {
@@ -205,6 +205,39 @@ final class ScriptTerrainChanges {
 
         for (int index = 0; index < tileIds.length; index++) {
             this.setTile(left + index % width, top + index / width, tileIds[index]);
+        }
+    }
+
+    /**
+     * Writes the queued tile changes into a state snapshot: whether any tile is queued, then the queued tile of every map tile and their count.
+     *
+     * @param writer the writer of the snapshot
+     */
+    void writeSnapshot(@NotNull StateSnapshotWriter writer) {
+        int[] pending = this.pendingTiles;
+
+        if (writer.writePresence(this.pendingCount > 0 ? pending : null)) {
+            writer.writeInts(pending);
+            writer.writeInt(this.pendingCount);
+        }
+    }
+
+    /**
+     * Reads the queued tile changes back from a state snapshot, replacing the current ones.
+     *
+     * @param reader the reader of the snapshot
+     * @throws IOException if the snapshot ends early
+     */
+    void readSnapshot(@NotNull StateSnapshotReader reader) throws IOException {
+        if (reader.readBoolean()) {
+            this.pendingTiles = reader.readIntArray();
+            this.pendingCount = reader.readInt();
+        } else {
+            if (this.pendingTiles != null) {
+                Arrays.fill(this.pendingTiles, NO_CHANGE);
+            }
+
+            this.pendingCount = 0;
         }
     }
 
@@ -325,9 +358,8 @@ final class ScriptTerrainChanges {
     }
 
     /**
-     * Makes every unit that follows a path search a new one, then moves the ground units that the terrain no longer carries, found first, in the
-     * order of the unit list, to the nearest free walkable position on the map, and restarts the interruptible current order of a moved completed
-     * unit.
+     * Makes every unit that follows a path search a new one, then moves the ground units that the terrain no longer carries, in the order of the
+     * unit list, to the nearest free walkable position on the map, and restarts the interruptible current order of a moved completed unit.
      */
     private void updateUnits() {
         UnitPool pool = this.game.getUnitSystem().getUnitPool();

@@ -25,6 +25,10 @@ import java.util.function.Supplier;
  * <p>
  * A game without a submitter (a replay, or a local observer) calls no input hook and consumes nothing, but calls {@code onLocalFrame} and
  * {@code onRender}, whose script commands are dropped. A game without a script calls no local hook and draws nothing.
+ * <p>
+ * The input hooks and {@code onLocalFrame} run as actions of the game's local action journal ({@link ScriptRuntime#callLocalInput}): after a
+ * restore of the game they run again at their place between the ticks, with their effects held back, and the consumption of an input stays
+ * that of its first run. {@code onRender} runs only for the frame the client plays.
  */
 public final class ScriptInputPlugin implements ScrGamePlugin {
     private final @NotNull Supplier<@Nullable ScriptRuntime> runtime;

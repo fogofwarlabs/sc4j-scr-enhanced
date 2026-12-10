@@ -16,8 +16,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Creates script runtimes of the runtime tests from script texts, on a game without game data, and records their log output as lines
- * {@code LEVEL module: message}. Closing the scenario closes its runtime.
+ * Creates script runtimes from script texts on a game without game data and records their log output as lines {@code LEVEL module: message}.
+ * <p>
+ * Closing the scenario closes its runtime.
  */
 final class ScriptRuntimeScenario implements ScriptLogOutput, AutoCloseable {
     static final @NotNull String MAIN_NAME = "main.js";
@@ -38,6 +39,8 @@ final class ScriptRuntimeScenario implements ScriptLogOutput, AutoCloseable {
      * Creates a script package.
      *
      * @param namesAndSources the script names and texts, alternating; the main script is {@value #MAIN_NAME}
+     * @return the created {@link ScriptPackage} instance
+     * @throws IOException if the package cannot be created
      */
     static @NotNull ScriptPackage createPackage(@NotNull String @NotNull ... namesAndSources) throws IOException {
         Map<String, byte[]> scripts = new LinkedHashMap<>();
@@ -50,7 +53,8 @@ final class ScriptRuntimeScenario implements ScriptLogOutput, AutoCloseable {
     }
 
     /**
-     * Creates a scenario whose main script is the given text, with {@link #SEED} and the default step limit, and starts it.
+     * Creates a {@link ScriptRuntimeScenario} instance whose main script is the given text, with {@link #SEED} and the default step limit,
+     * and starts its runtime.
      */
     static @NotNull ScriptRuntimeScenario start(@NotNull String mainSource) throws IOException {
         ScriptRuntimeScenario scenario = new ScriptRuntimeScenario(createPackage(MAIN_NAME, mainSource), SEED, ScriptRuntime.STEP_LIMIT);

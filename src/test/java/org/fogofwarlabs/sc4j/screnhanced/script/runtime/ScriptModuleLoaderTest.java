@@ -72,7 +72,8 @@ final class ScriptModuleLoaderTest {
                             """
         );
 
-        Assertions.assertEquals(List.of("INFO main.js: main sees false true"), ScriptRuntimeScenario.run(scriptPackage, ScriptRuntimeScenario.SEED, 0));
+        Assertions.assertEquals(List.of("INFO main.js: main sees false true"),
+                                ScriptRuntimeScenario.run(scriptPackage, ScriptRuntimeScenario.SEED, 0));
     }
 
     @Test

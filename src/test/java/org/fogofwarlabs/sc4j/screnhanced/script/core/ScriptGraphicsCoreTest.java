@@ -18,9 +18,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Tests {@code core.resources}, {@code core.graphics} and their upper layer ({@code resources}, {@code graphics}, {@code ImageType}) on a game
- * without game data: resource handles, their checks and errors, the image type replacements they set, also while the game is read-only and
- * in local code.
+ * Tests the resource handles and image type replacements of {@code core.resources}, {@code core.graphics} and their upper layer.
  */
 final class ScriptGraphicsCoreTest {
     private static final int MAP_TILE_SIZE = 4;
@@ -63,6 +61,7 @@ final class ScriptGraphicsCoreTest {
 
         return ScriptMapScenario.createResources(files);
     }
+
 
     @Test
     void resource_handles_are_checked_once_and_kept_per_name() throws IOException {

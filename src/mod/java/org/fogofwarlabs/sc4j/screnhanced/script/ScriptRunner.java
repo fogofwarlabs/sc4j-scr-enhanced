@@ -24,10 +24,9 @@ import java.util.stream.Stream;
  *}
  * A melee run ends the command line with {@code --melee <packed map> --computer random} instead: one computer player of a random race against
  * the human of the client's default race, name and slot. A LAN run adds {@code --lan}: the client hosts the map as a LAN game and starts it
- * from the lobby, so it runs with the rules of a network game. A run with a DevTools port puts the system property
+ * from the lobby with the rules of a network game. A run with a DevTools port puts the system property
  * {@code -D}{@value ScriptGameInspector#PORT_PROPERTY}{@code =<port>} before the launch file's lines, which starts the client's DevTools server; a
- * LAN run has none, since the DevTools console serves no multiplayer game. The runtime takes the settings, storage and log folders of the mod
- * from the install.
+ * LAN run has none. The runtime takes the settings, storage and log folders of the mod from the install.
  * The packed map is {@code <install>/userdata/mods/scr-enhanced/script-run/<map file name>}, in the mod's storage outside the map folder the
  * client lists; the source map stays as it is.
  * <p>

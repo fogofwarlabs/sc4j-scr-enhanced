@@ -22,9 +22,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 
 /**
- * Tests seeking back in the replays of live SC:R Enhanced games: the replay of a game without a map script seeks back by a restore of a snapshot
- * that holds the state of the mod's game plugins, and the replay of a game with a script, whose script plugin cannot snapshot
- * ({@link ScriptSimulationPlugin#canSnapshot()}), seeks back by a restart; both reach the state hash of a straight playback.
+ * Tests that replays of SC:R Enhanced games with and without a map script seek back by a snapshot restore to the state of a straight playback.
  */
 @RequiresInstallation
 @ExtendWith(GameResourcesExtension.class)
@@ -107,7 +105,8 @@ final class ScriptReplaySeekTest {
     }
 
     @Test
-    void a_replay_with_a_script_seeks_back_by_a_restart(@NotNull InstallationTestResources resources, @TempDir @NotNull Path folder) throws IOException {
+    void a_replay_with_a_script_seeks_back_by_a_restore_of_the_script_state(@NotNull InstallationTestResources resources,
+                                                                            @TempDir @NotNull Path folder) throws IOException {
         ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SCRIPT);
         GamePlayback playback = playLive(resources, scenario);
 
@@ -115,23 +114,30 @@ final class ScriptReplaySeekTest {
 
         ReplayPlayer straight = playback.createPlayer(Game.FACTORY, ReplayPlayer.FORWARD_ONLY);
         ReplayPlayer player = playback.createPlayer(Game.FACTORY, ReplayPlayer.DEFAULT_SNAPSHOT_INTERVAL);
-
-        Assertions.assertNotNull(ScriptMapGameScenario.findPlugin(findGame(player)), "the replay holds the script");
-        Assertions.assertFalse(player.getSimulation().getGame().canSnapshot());
-        Assertions.assertNull(player.findTimeline(), "a game that cannot snapshot has no timeline");
-
-        player.seek(SEEK_FROM_TICK);
-
+        Timeline timeline = player.findTimeline();
         Game game = findGame(player);
 
+        Assertions.assertNotNull(ScriptMapGameScenario.findPlugin(game), "the replay holds the script");
+        Assertions.assertTrue(player.getSimulation().getGame().canSnapshot());
+        Assertions.assertNotNull(timeline, "a game with a script can snapshot");
+
+        player.seek(SEEK_FROM_TICK);
         player.seek(SEEK_TO_TICK);
         straight.seek(SEEK_TO_TICK);
 
         ScriptSimulationPlugin plugin = ScriptMapGameScenario.findPlugin(findGame(player));
 
-        Assertions.assertNotSame(game, findGame(player), "the seek back restarts on a new game");
-        Assertions.assertNotNull(plugin, "the new game runs the script");
+        Assertions.assertEquals(1, timeline.getRestoreCount());
+        Assertions.assertSame(game, findGame(player), "the seek back restores the same game");
+        Assertions.assertNotNull(plugin);
         Assertions.assertFalse(plugin.getRuntime().isStopped());
         Assertions.assertEquals(computeStateHash(straight), computeStateHash(player));
+        Assertions.assertArrayEquals(capturePluginState(straight), capturePluginState(player));
+
+        player.seek(SEEK_FROM_TICK);
+        straight.seek(SEEK_FROM_TICK);
+
+        Assertions.assertEquals(computeStateHash(straight), computeStateHash(player), "the restored script runs on as in the straight playback");
+        Assertions.assertArrayEquals(capturePluginState(straight), capturePluginState(player));
     }
 }

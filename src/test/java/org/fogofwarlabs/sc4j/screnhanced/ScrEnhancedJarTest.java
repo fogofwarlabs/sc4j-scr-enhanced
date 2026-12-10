@@ -28,12 +28,8 @@ import java.util.jar.JarFile;
 import java.util.stream.Stream;
 
 /**
- * Tests the built jar of SC:R Enhanced against the built SC:R mod jar: it holds every entry of the SC:R mod jar plus only its own classes
- * (package {@code org.fogofwarlabs.sc4j.screnhanced}), its own resources ({@code src/mod/resources}) and the files the overlay adds, no
- * {@code module-info.class} and in {@code META-INF} only the files of the SC:R mod jar and its own resources, and of the shared entries
- * exactly the files the overlay replaces differ (a replaced source as its class and nested classes) besides the notice of each build
- * ({@code META-INF/NOTICE}); its manifest has its own mod id with the SC:R mod's entry, engine version and settings, and declares exactly the tools of its tool
- * extensions; and its mod identity differs from the SC:R mod's first in the mod id.
+ * Checks the entries, {@code META-INF} files, manifest, declared tools and mod identity of the built jar of SC:R Enhanced against the built
+ * SC:R mod jar.
  */
 final class ScrEnhancedJarTest {
     private static final @NotNull String MOD_ID = "scr-enhanced";

@@ -1,18 +1,28 @@
 package org.fogofwarlabs.sc4j.screnhanced.net;
 
+import org.fogofwarlabs.sc4j.engine.session.InputMode;
+import org.fogofwarlabs.sc4j.engine.simulation.Simulation;
+import org.fogofwarlabs.sc4j.scr.core.test.ExternalInput;
+import org.fogofwarlabs.sc4j.scr.core.test.RequiresInstallation;
+import org.fogofwarlabs.sc4j.scr.game.session.LiveGame;
 import org.fogofwarlabs.sc4j.scr.game.session.PauseNotice;
 import org.fogofwarlabs.sc4j.scr.game.session.PauseState;
+import org.fogofwarlabs.sc4j.scr.game.state.GameData;
+import org.fogofwarlabs.sc4j.scr.game.test.SessionMapGameScenario;
+import org.fogofwarlabs.sc4j.scr.game.test.SystemSnapshotScenario;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 /**
- * Checks SC:R Enhanced's pause rule ({@link CooldownPauseRule}): the cooldown counts played frames and not the time paused, one human present
- * pauses and resumes with no limit, the pausing player resumes at once, the others after the grace and the game by itself after the maximum
- * pause, and two games fed the same turns decide the same.
+ * Checks the cooldown, grace and maximum pause of {@link CooldownPauseRule}, its deterministic decisions, and its state after a restore and in a
+ * rollback session game.
  */
 final class CooldownPauseRuleTest {
     /**
@@ -46,6 +56,28 @@ final class CooldownPauseRuleTest {
      * The frames a turn step runs while the game is not paused.
      */
     private static final int FRAMES_PER_TURN_STEP = 2;
+
+    private static final @NotNull String MAP_NAME = "(4)Blood Bath.scm";
+    private static final @NotNull String GAME_NAME = "cooldown";
+    private static final int SEED = 0xC001D;
+    /**
+     * The network ids of the peers: the second peer runs ahead and runs ticks again when the commands of the first peer arrive.
+     */
+    private static final int @NotNull [] PLAYER_IDS = {0, 1};
+    private static final int LEADING_PEER = 1;
+    private static final int PAUSING_PEER = 0;
+    /**
+     * The tick both peers run to, the tick the leading peer then runs to alone before its pause, and the game loops it runs at most for each of
+     * its pause and its resume to execute, waiting loops included.
+     */
+    private static final int PAUSE_TICK = 40;
+    private static final int LEADING_PAUSE_TICK = 41;
+    private static final int MAXIMUM_LEADING_LOOPS = 12;
+    private static final int PAUSED_TICK = 100;
+    private static final int RESUMED_TICK = 160;
+    private static final int PAUSED_AGAIN_TICK = 220;
+    private static final int RESUMED_AGAIN_TICK = 280;
+    private static final int LAST_TICK = 340;
 
     /**
      * A pause view whose values the test sets.
@@ -212,6 +244,32 @@ final class CooldownPauseRuleTest {
         return decisions;
     }
 
+    /**
+     * Runs game loops of the leading peer alone until a condition holds, at most {@value #MAXIMUM_LEADING_LOOPS}.
+     */
+    private static void stepLeadingUntil(@NotNull SessionMapGameScenario scenario, @NotNull BooleanSupplier condition, @NotNull String message) {
+        for (int loop = 0; loop < MAXIMUM_LEADING_LOOPS && !condition.getAsBoolean(); loop++) {
+            scenario.step(LEADING_PEER);
+        }
+
+        Assertions.assertTrue(condition.getAsBoolean(), message);
+    }
+
+    /**
+     * Checks that every peer is paused or running as expected, the paused peers at the frame of the first peer.
+     */
+    private static void assertPaused(@NotNull SessionMapGameScenario scenario, boolean paused, @NotNull String message) {
+        for (int peer = 0; peer < scenario.getPeerCount(); peer++) {
+            Assertions.assertEquals(paused, scenario.getLiveGame(peer).isPaused(), "peer " + peer + ": " + message);
+
+            if (paused) {
+                Assertions.assertEquals(scenario.getGame(0).getCurrentFrame(), scenario.getGame(peer).getCurrentFrame(),
+                                        "peer " + peer + ": " + message);
+            }
+        }
+    }
+
+
     @Test
     void cooldown_counts_played_frames_and_not_the_time_paused() {
         CooldownPauseRule rule = new CooldownPauseRule();
@@ -308,5 +366,90 @@ final class CooldownPauseRuleTest {
         Assertions.assertTrue(first.stream().anyMatch(decision -> decision.endsWith("pause 0 false")), "the cooldown refuses pauses");
         Assertions.assertTrue(first.stream().anyMatch(decision -> decision.endsWith("resume 1 false")), "the grace refuses resumes");
         Assertions.assertEquals(first, second);
+    }
+
+    @Test
+    void a_restore_gives_back_the_state_of_the_capture() throws IOException {
+        CooldownPauseRule rule = new CooldownPauseRule();
+        TestPauseState state = new TestPauseState(TWO_HUMANS);
+
+        Assertions.assertTrue(pause(rule, state, FIRST_PLAYER));
+
+        resume(rule, state, FIRST_PLAYER);
+
+        byte[] captured = SystemSnapshotScenario.captureSnapshot(rule);
+
+        state.turnSteps++;
+
+        Assertions.assertTrue(pause(rule, state, SECOND_PLAYER));
+        Assertions.assertEquals(GRACE_TURN_STEPS, resumeWhenAllowed(rule, state, FIRST_PLAYER));
+        Assertions.assertFalse(rule.mayPause(state, SECOND_PLAYER), "the pause after the capture starts the cooldown of the second player");
+
+        SystemSnapshotScenario.restoreSnapshot(captured, rule);
+
+        Assertions.assertArrayEquals(captured, SystemSnapshotScenario.captureSnapshot(rule));
+        Assertions.assertTrue(rule.mayPause(state, SECOND_PLAYER), "the restore drops the pause after the capture");
+        Assertions.assertFalse(rule.mayPause(state, FIRST_PLAYER), "the restore keeps the cooldown of the capture");
+    }
+
+    @Test
+    @RequiresInstallation
+    void cooldown_pause_rule_state_follows_the_restore() throws IOException {
+        try (GameData gameData = GameData.loadFrom(ExternalInput.INSTALLATION.getPath())) {
+            Path mapPath = ExternalInput.INSTALLATION.resolveFile(ExternalInput.MAPS_FOLDER, MAP_NAME);
+            SessionMapGameScenario scenario = SessionMapGameScenario.startMelee(gameData, mapPath, PLAYER_IDS, SEED, GAME_NAME, InputMode.ROLLBACK);
+            LiveGame pausing = scenario.getLiveGame(PAUSING_PEER);
+            LiveGame leading = scenario.getLiveGame(LEADING_PEER);
+            Simulation leadingSimulation = scenario.getRuntime(LEADING_PEER).getSimulation();
+            int leadingSlot = leading.getLocalPlayer();
+
+            Assertions.assertInstanceOf(CooldownPauseRule.class, leading.getPauseRule());
+
+            scenario.runTicks(PAUSE_TICK);
+            stepLeadingUntil(scenario, () -> leadingSimulation.getTick() >= LEADING_PAUSE_TICK, "the leading peer runs ahead");
+            leading.requestPause();
+            stepLeadingUntil(scenario, leading::isPaused, "the leading peer runs its own pause ahead of the other peer");
+            leading.requestResume();
+            stepLeadingUntil(scenario, () -> !leading.isPaused(), "the leading peer runs its own resume ahead of the other peer");
+
+            Assertions.assertFalse(leading.canPause(leadingSlot), "the resume ahead starts the cooldown of the leading player");
+
+            long rollbacks = scenario.getSession(LEADING_PEER).getStatistics().getRollbackCount();
+
+            pausing.requestPause();
+            scenario.runAhead(PAUSED_TICK, round -> {
+            });
+
+            Assertions.assertTrue(scenario.getSession(LEADING_PEER).getStatistics().getRollbackCount() > rollbacks,
+                                  "the earlier pause makes the leading peer run ticks again");
+            assertPaused(scenario, true, "the earlier pause");
+
+            pausing.requestResume();
+            scenario.runAhead(RESUMED_TICK, round -> {
+            });
+            assertPaused(scenario, false, "the resume of the pausing player");
+
+            byte[] rule = SystemSnapshotScenario.captureSnapshot(pausing.getPauseRule());
+
+            for (int peer = 0; peer < scenario.getPeerCount(); peer++) {
+                LiveGame live = scenario.getLiveGame(peer);
+
+                Assertions.assertArrayEquals(rule, SystemSnapshotScenario.captureSnapshot(live.getPauseRule()), "the rule state of peer " + peer);
+                Assertions.assertTrue(live.canPause(leadingSlot), "peer " + peer + " counts no cooldown of the pause that did not happen");
+            }
+
+            leading.requestPause();
+            scenario.runAhead(PAUSED_AGAIN_TICK, round -> {
+            });
+            assertPaused(scenario, true, "the pause of the leading player");
+
+            leading.requestResume();
+            scenario.runAhead(RESUMED_AGAIN_TICK, round -> {
+            });
+            assertPaused(scenario, false, "the resume of the leading player");
+
+            scenario.runTicks(LAST_TICK);
+            scenario.assertSameEnd();
+        }
     }
 }

@@ -9,6 +9,8 @@ import org.fogofwarlabs.sc4j.scr.data.format.mpq.MpqArchive;
  */
 public final class LargeMapExtension implements ScrDataExtension {
     /**
+     * Returns the largest {@code staredit\scenario.chk} size, in bytes, that the map reader accepts.
+     *
      * @return {@link MpqArchive#MAXIMUM_FILE_SIZE}
      */
     @Override

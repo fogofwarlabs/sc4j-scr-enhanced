@@ -47,7 +47,7 @@ public final class GameTerms {
      */
     private static final int @NotNull [] RACE_GROUP_FLAGS = {UnitGroupFlags.ZERG, UnitGroupFlags.TERRAN, UnitGroupFlags.PROTOSS};
     /**
-     * The stat_txt ID of unit type {@code 0}'s name; type {@code n} uses {@code n + 1}.
+     * The {@code stat_txt} ID of unit type {@code 0}'s name; type {@code n} uses {@code n + 1}.
      */
     private static final int FIRST_UNIT_NAME = 1;
     /**
@@ -228,7 +228,7 @@ public final class GameTerms {
      * by a space.
      *
      * @param names the names
-     * @param first whether the first word is looked for, else the last word
+     * @param first {@code true} to look for the first word, {@code false} for the last word
      * @return the most frequent such word, or {@code null} when no word is shared by at least half of the names
      */
     private static @Nullable String findSharedWord(@NotNull List<@NotNull String> names, boolean first) {
@@ -260,7 +260,7 @@ public final class GameTerms {
      *
      * @param name  the name
      * @param word  the race word
-     * @param first whether the word is a first word, else a last word
+     * @param first {@code true} if the word is a first word, {@code false} if it is a last word
      * @return the name without the word, or the name itself when it does not have the word
      */
     private static @NotNull String removeWord(@NotNull String name, @NotNull String word, boolean first) {

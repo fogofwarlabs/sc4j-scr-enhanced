@@ -127,10 +127,12 @@ final class ScriptUnitCore {
      * The fixed-point shift of hit points, shields and energy.
      */
     private static final int FIXED_POINT_SHIFT = 8;
+
     /**
      * The largest resource amount of a resource container, a WORD.
      */
     private static final int MAXIMUM_RESOURCES = 0xFFFF;
+
     /**
      * The largest value of a BYTE field, and the mask of a byte.
      */
@@ -139,25 +141,16 @@ final class ScriptUnitCore {
      * The largest value of a WORD field.
      */
     private static final int WORD_MAXIMUM = 0xFFFF;
+
     /**
      * The damage divisor of a full-damage hit.
      */
     private static final int FULL_DAMAGE_DIVISOR = 1;
+
     /**
      * The largest speed percentage of a unit.
      */
     private static final int MAXIMUM_SPEED_PERCENT = 10000;
-
-    private final @NotNull ScriptGame scriptGame;
-
-    /**
-     * Creates a {@link ScriptUnitCore} instance.
-     *
-     * @param scriptGame the game binding
-     */
-    ScriptUnitCore(@NotNull ScriptGame scriptGame) {
-        this.scriptGame = scriptGame;
-    }
 
     /**
      * Checks whether a slot holds a live unit.
@@ -200,6 +193,17 @@ final class ScriptUnitCore {
         }
 
         return ids;
+    }
+
+    private final @NotNull ScriptGame scriptGame;
+
+    /**
+     * Creates a {@link ScriptUnitCore} instance.
+     *
+     * @param scriptGame the game binding
+     */
+    ScriptUnitCore(@NotNull ScriptGame scriptGame) {
+        this.scriptGame = scriptGame;
     }
 
     /**
@@ -506,18 +510,17 @@ final class ScriptUnitCore {
 
             return null;
         });
-        this.defineStatusTimer(namespace, "EnsnareTimer", Unit::getSpeedDecreaseByte, Unit::setSpeedDecreaseByte, spells::applyEnsnare,
-                               spells::removeEnsnare);
-        this.defineStatusTimer(namespace, "LockdownTimer", Unit::getLockdownTimer, Unit::setLockdownTimer, spells::applyLockdown,
-                               spells::removeLockdown);
+        this.defineStatusTimer(namespace, "EnsnareTimer", Unit::getSpeedDecreaseByte, Unit::setSpeedDecreaseByte,
+                               spells::applyEnsnare, spells::removeEnsnare);
+        this.defineStatusTimer(namespace, "LockdownTimer", Unit::getLockdownTimer, Unit::setLockdownTimer,
+                               spells::applyLockdown, spells::removeLockdown);
         this.defineStatusTimer(namespace, "StasisTimer", Unit::getStasisTimer, Unit::setStasisTimer, spells::applyStasis, spells::removeStasis);
-        this.defineStatusTimer(namespace, "MaelstromTimer", Unit::getMaelstromTimer, Unit::setMaelstromTimer, spells::applyMaelstrom,
-                               spells::removeMaelstrom);
-        this.defineStatusTimer(namespace, "PlagueTimer", Unit::getPlagueTimer, Unit::setPlagueTimer, spells::applyPlague,
-                               (unit, instructionLimit) -> spells.removePlague(unit));
+        this.defineStatusTimer(namespace, "MaelstromTimer", Unit::getMaelstromTimer, Unit::setMaelstromTimer,
+                               spells::applyMaelstrom, spells::removeMaelstrom);
+        this.defineStatusTimer(namespace, "PlagueTimer", Unit::getPlagueTimer, Unit::setPlagueTimer,
+                               spells::applyPlague, (unit, instructionLimit) -> spells.removePlague(unit));
         this.defineStatusTimer(namespace, "IrradiateTimer", Unit::getIrradiateTimer, Unit::setIrradiateTimer,
-                               (unit, instructionLimit) -> spells.applyIrradiation(unit.getIrradiatedBy(), unit.getIrradiateOwner(), unit,
-                                                                                   instructionLimit),
+                               (unit, instructionLimit) -> spells.applyIrradiation(unit.getIrradiatedBy(), unit.getIrradiateOwner(), unit, instructionLimit),
                                (unit, instructionLimit) -> spells.removeIrradiate(unit));
 
         namespace.define("getDefensiveMatrixTimer", 1, call -> (double) this.readUnit(call, 0).getDefensiveMatrixTimer());
@@ -685,8 +688,9 @@ final class ScriptUnitCore {
      * routine (overlay, disabling, speed) and then takes the value, a timer set to {@code 0} runs the effect's end routine, any other value
      * replaces the timer.
      */
-    private void defineStatusTimer(@NotNull ScriptCoreNamespace namespace, @NotNull String name, @NotNull ToIntFunction<Unit> read,
-                                   @NotNull ObjIntConsumer<Unit> write, @NotNull ObjIntConsumer<Unit> apply, @NotNull ObjIntConsumer<Unit> remove) {
+    private void defineStatusTimer(@NotNull ScriptCoreNamespace namespace, @NotNull String name,
+                                   @NotNull ToIntFunction<Unit> read, @NotNull ObjIntConsumer<Unit> write,
+                                   @NotNull ObjIntConsumer<Unit> apply, @NotNull ObjIntConsumer<Unit> remove) {
         this.defineRead(namespace, "get" + name, read);
         namespace.define("set" + name, 2, call -> {
             this.scriptGame.checkWritable();
@@ -716,8 +720,8 @@ final class ScriptUnitCore {
     /**
      * Defines the read and the write of a field that no routine keeps, which the write stores as an EUD write does.
      */
-    private void defineFieldWrite(@NotNull ScriptCoreNamespace namespace, @NotNull String name, @NotNull ToIntFunction<Unit> read,
-                                  @NotNull ObjIntConsumer<Unit> write, int maximum) {
+    private void defineFieldWrite(@NotNull ScriptCoreNamespace namespace, @NotNull String name,
+                                  @NotNull ToIntFunction<Unit> read, @NotNull ObjIntConsumer<Unit> write, int maximum) {
         this.defineRead(namespace, "get" + name, read);
         namespace.define("set" + name, 2, call -> {
             this.scriptGame.checkWritable();
@@ -1012,8 +1016,8 @@ final class ScriptUnitCore {
             int animation = call.getInt(1);
 
             if (animation <= IscriptExecutor.ANIMATION_DEATH || animation > IscriptExecutor.ANIMATION_ENABLE) {
-                throw ScriptCoreException.newRangeError("The animation {0} is not from {1} to {2}.", animation,
-                                                        IscriptExecutor.ANIMATION_DEATH + 1, IscriptExecutor.ANIMATION_ENABLE);
+                throw ScriptCoreException.newRangeError("The animation {0} is not from {1} to {2}.",
+                                                        animation, IscriptExecutor.ANIMATION_DEATH + 1, IscriptExecutor.ANIMATION_ENABLE);
             }
 
             this.getGame().getIscriptExecutor().runSpriteAnimation(unit.requireSprite(), unit, animation, 0, this.scriptGame.getInstructionLimit());

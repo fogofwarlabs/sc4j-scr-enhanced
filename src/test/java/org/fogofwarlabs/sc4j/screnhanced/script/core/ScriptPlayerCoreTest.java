@@ -25,10 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Tests {@code core.player} and the {@code Player} objects of the prelude in a live melee game: identity, resources through the Set
- * Resources routine, supply, alliances, printed texts, game results, the centering of the local view, the counters and unit removals of the
- * trigger routines, AI scripts, mission objectives as registered map strings, the local display routines, the upgrade, technology and unit
- * availability state with its effect on the player's units and production, and the player colors, presentation outside the game state.
+ * Tests {@code core.player} and the {@code Player} objects of the prelude in live games.
  */
 @RequiresInstallation
 @ExtendWith(GameResourcesExtension.class)
@@ -39,13 +36,29 @@ final class ScriptPlayerCoreTest {
     private static final int CUSTOM_SCORE = 7;
 
     /**
-     * The frames the counter test runs after its start, so that the killed units are gone.
+     * The frames the counter test runs after its start, after which the killed units are gone.
      */
     private static final int COUNTED_FRAMES = 24;
     /**
      * The frames the determinism test runs after its start.
      */
     private static final int CHANGE_FRAMES = 4;
+
+    /**
+     * Runs a melee game with a script for {@link #CHANGE_FRAMES} frames.
+     *
+     * @return the state hash of the game at the end
+     */
+    private static long runPlayerChanges(@NotNull InstallationTestResources resources, @NotNull String source) throws IOException {
+        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), source)) {
+            for (int frame = 0; frame < CHANGE_FRAMES; frame++) {
+                scenario.stepFrame();
+            }
+
+            return scenario.getGame().getEngineGame().computeStateHash();
+        }
+    }
+
 
     @Test
     void upgrade_levels_refresh_the_existing_units_and_technologies_change_their_state(@NotNull InstallationTestResources resources) throws IOException {
@@ -496,20 +509,5 @@ final class ScriptPlayerCoreTest {
 
         Assertions.assertEquals(first, second);
         Assertions.assertNotEquals(first, unchanged);
-    }
-
-    /**
-     * Runs a melee game with a script for four frames.
-     *
-     * @return the state hash of the game at the end
-     */
-    private static long runPlayerChanges(@NotNull InstallationTestResources resources, @NotNull String source) throws IOException {
-        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), source)) {
-            for (int frame = 0; frame < CHANGE_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
-
-            return scenario.getGame().getEngineGame().computeStateHash();
-        }
     }
 }

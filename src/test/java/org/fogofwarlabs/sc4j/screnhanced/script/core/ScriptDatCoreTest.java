@@ -17,9 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Tests {@code core.dat} and the DAT methods of the type objects on the installed DAT tables: every column reads, writes and round-trips
- * through both layers, the writes refuse values the column does not hold, and a change takes effect in a live game where the game reads the
- * table (a unit's cost, a weapon's cooldown, a flingy's top speed).
+ * Tests that {@code core.dat} and the DAT methods of the type objects read, write and check every column and that changes reach a live game.
  */
 @RequiresInstallation
 @ExtendWith(GameResourcesExtension.class)
@@ -28,7 +26,7 @@ final class ScriptDatCoreTest {
     private static final int MAP_TILESET = 0;
 
     /**
-     * The frames the cooldown test runs, long enough for the first shot of a Marine next to its target.
+     * The frames the cooldown test runs, which cover the first shot of a Marine next to its target.
      */
     private static final int ATTACK_FRAMES = 24;
     /**
@@ -114,7 +112,7 @@ final class ScriptDatCoreTest {
     /**
      * Writes the round trip script: one check per column of every table, at the first entry the column holds.
      *
-     * @return the script and the number of columns
+     * @return the script
      */
     private static @NotNull String writeRoundTripScript() {
         StringBuilder script = new StringBuilder(ROUND_TRIP_CHECK);
@@ -153,6 +151,22 @@ final class ScriptDatCoreTest {
 
         return Game.create(resources.getGameData(), map, 0);
     }
+
+    /**
+     * Runs a melee game with a script for {@link #CHANGE_FRAMES} frames.
+     *
+     * @return the state hash of the game at the end
+     */
+    private static long runChanges(@NotNull InstallationTestResources resources, @NotNull String source) throws IOException {
+        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), source)) {
+            for (int frame = 0; frame < CHANGE_FRAMES; frame++) {
+                scenario.stepFrame();
+            }
+
+            return scenario.getGame().getEngineGame().computeStateHash();
+        }
+    }
+
 
     @Test
     void every_dat_column_round_trips_through_both_layers(@NotNull InstallationTestResources resources) throws IOException {
@@ -275,20 +289,5 @@ final class ScriptDatCoreTest {
 
         Assertions.assertEquals(first, second);
         Assertions.assertNotEquals(first, unchanged);
-    }
-
-    /**
-     * Runs a melee game with a script for {@link #CHANGE_FRAMES} frames.
-     *
-     * @return the state hash of the game at the end
-     */
-    private static long runChanges(@NotNull InstallationTestResources resources, @NotNull String source) throws IOException {
-        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), source)) {
-            for (int frame = 0; frame < CHANGE_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
-
-            return scenario.getGame().getEngineGame().computeStateHash();
-        }
     }
 }

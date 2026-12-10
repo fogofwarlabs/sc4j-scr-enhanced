@@ -14,23 +14,21 @@ import java.io.IOException;
 import java.util.List;
 
 /**
- * Tests {@code core.vision}, the sight functions of {@code core.unit} and {@code core.player} and the {@code player.vision} and
- * {@code game.vision} groups of the prelude in a live melee game: the tiles and units each player sees, a reveal through the native sight
- * routine, the shared vision of the relations and the sight coverage, the writes of a tile's visibility, the fog brightness of visible tiles and
- * of explored tiles, the sightless unit types, the shared and local code checks, and the same game state from the same writes.
+ * Tests that {@code core.vision} and the prelude {@code player.vision} and {@code game.vision} groups read and change player vision and fog
+ * brightness in a live melee game.
  */
 @RequiresInstallation
 @ExtendWith(GameResourcesExtension.class)
 final class ScriptVisionCoreTest {
     /**
-     * The frames the shared vision test runs: more than the hundred frames after which the game marks every tile unseen and the units' sight
-     * reveals the tiles to the players they share it with.
+     * The frames the shared vision test runs, more than the hundred frames after which the game resets the tile visibility.
      */
     private static final int VISIBILITY_RESET_FRAMES = 110;
     /**
      * The frames the determinism test runs after its start.
      */
     private static final int CHANGE_FRAMES = 4;
+
     /**
      * The fog brightness of visible tiles that the local code of the tile test sets.
      */
@@ -61,6 +59,24 @@ final class ScriptVisionCoreTest {
                                                             human.vision.setExplored(game.units.findOne({type: UnitType.ZergHatchery}).getPosition(), true);
                                                         }
                                                         """;
+
+    /**
+     * Runs a melee game with the given script for {@link #CHANGE_FRAMES} frames.
+     *
+     * @param resources the installation resources
+     * @param source    the main script
+     * @return the state hash of the game at the end
+     */
+    private static long runChanges(@NotNull InstallationTestResources resources, @NotNull String source) throws IOException {
+        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), source)) {
+            for (int frame = 0; frame < CHANGE_FRAMES; frame++) {
+                scenario.stepFrame();
+            }
+
+            return scenario.getGame().getEngineGame().computeStateHash();
+        }
+    }
+
 
     @Test
     void players_see_their_own_units_and_a_reveal(@NotNull InstallationTestResources resources) throws IOException {
@@ -350,20 +366,5 @@ final class ScriptVisionCoreTest {
 
         Assertions.assertEquals(first, second);
         Assertions.assertNotEquals(first, unchanged);
-    }
-
-    /**
-     * Runs a melee game with a script for {@link #CHANGE_FRAMES} frames.
-     *
-     * @return the state hash of the game at the end
-     */
-    private static long runChanges(@NotNull InstallationTestResources resources, @NotNull String source) throws IOException {
-        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), source)) {
-            for (int frame = 0; frame < CHANGE_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
-
-            return scenario.getGame().getEngineGame().computeStateHash();
-        }
     }
 }

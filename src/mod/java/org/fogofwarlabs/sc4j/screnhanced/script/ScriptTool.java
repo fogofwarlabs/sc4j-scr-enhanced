@@ -21,21 +21,26 @@ import java.util.concurrent.TimeUnit;
 /**
  * The command line tool of SC:R Enhanced Script.
  * <p>
- * Commands: {@code init <folder> [--ts]} writes a new script folder, with {@code --ts} a TypeScript project ({@link ScriptProjectUtils});
- * {@code check <folder>} prints one line per finding of a script folder ({@link ScriptCheckUtils}); {@code pack <map> --script <folder> -o
- * <output> [--protect] [--compatibility <mark>]} writes the map with the package of the script folder to the output file, the bytes of the
- * map followed by the script trailer ({@link ScriptStorageUtils}), which replaces an old one; a script keeps the source map file that tsc
- * wrote for it inside ({@link ScriptPackage#readFolder}), shrunk to its lines ({@link ScriptCompiledMapUtils#shrinkMap}), while {@code run}
- * keeps the whole map. With {@code --protect} the map is protected: its scripts are packed in protected form without their source maps
+ * Commands:
+ * <ul>
+ * <li>{@code init <folder> [--ts]} writes a new script folder, with {@code --ts} a TypeScript project ({@link ScriptProjectUtils});</li>
+ * <li>{@code check <folder>} prints one line per finding of a script folder ({@link ScriptCheckUtils});</li>
+ * <li>{@code pack <map> --script <folder> -o <output> [--protect] [--compatibility <mark>]} writes the map with the package of the script
+ * folder to the output file: the bytes of the map followed by the script trailer ({@link ScriptStorageUtils}), which replaces an old one. A
+ * script keeps the source map file that tsc wrote for it inside ({@link ScriptPackage#readFolder}), shrunk to its lines
+ * ({@link ScriptCompiledMapUtils#shrinkMap}). With {@code --protect} the scripts are packed in protected form without their source maps
  * ({@link ScriptProtector}) and the source map of the protected scripts and their sources is written next to the output file
- * ({@link ScriptSourceMap#resolveFile}), not into the map. {@code unpack <map> -o <folder>} writes the package of the map to the folder,
- * which must be absent or hold only hidden entries, and refuses a protected map; {@code trace <source map> --at <script>:<line>} prints the
- * original location of a location of a protected script, and {@code trace <source map> --log <file>} prints the file, such as a player's
- * log, with the original locations; {@code run <map> --script <folder> [--melee] [--lan] [--watch] [--inspect[=<port>]] [--install <folder>]}
- * packs the script folder into a copy of the map and runs SC:R Enhanced of an SC4J install on it until the game ends ({@link ScriptRunner}),
- * as a melee game with {@code --melee}, else as a Use Map Settings game, hosted as a LAN game with {@code --lan}, packing again on every
- * change of the folder with {@code --watch}, with the DevTools console on the port, by default {@value ScriptGameInspector#DEFAULT_PORT}, with
- * {@code --inspect}, which {@code --lan} refuses. The install is the one {@code --install} names, else {@link ScriptRunner#findInstall()}.
+ * ({@link ScriptSourceMap#resolveFile}), not into the map;</li>
+ * <li>{@code unpack <map> -o <folder>} writes the package of the map to the folder, which must be absent or hold only hidden entries, and
+ * refuses a protected map;</li>
+ * <li>{@code trace <source map> --at <script>:<line>} prints the original location of a location of a protected script, and
+ * {@code trace <source map> --log <file>} prints the file, such as a player's log, with the original locations;</li>
+ * <li>{@code run <map> --script <folder> [--melee] [--lan] [--watch] [--inspect[=<port>]] [--install <folder>]} packs the script folder, with
+ * whole source maps, into a copy of the map and runs SC:R Enhanced of an SC4J install on it until the game ends ({@link ScriptRunner}): as a
+ * melee game with {@code --melee}, else as a Use Map Settings game; hosted as a LAN game with {@code --lan}; packing again on every change of
+ * the folder with {@code --watch}; with the DevTools console on the port, by default {@value ScriptGameInspector#DEFAULT_PORT}, with
+ * {@code --inspect}, which {@code --lan} refuses. The install is the one {@code --install} names, else {@link ScriptRunner#findInstall()}.</li>
+ * </ul>
  * <p>
  * The compatibility mark of {@code pack} ({@link ScriptCompatibility}) is the one of {@code --compatibility}, else that of the manifest;
  * with {@code auto} the scan of the scripts picks it ({@link ScriptCompatibilityScan}). The mark decides the extension of the output file: an
@@ -261,7 +266,8 @@ public final class ScriptTool {
      */
     private static int runPack(@NotNull String @NotNull [] arguments, @NotNull Path map, @NotNull PrintStream output) throws IOException {
         List<String> options = List.of(SCRIPT_OPTION, OUTPUT_OPTION);
-        Map<String, String> values = readOptions(arguments, List.of(SCRIPT_OPTION, OUTPUT_OPTION, COMPATIBILITY_OPTION), List.of(PROTECT_OPTION), options);
+        Map<String, String> values = readOptions(arguments, List.of(SCRIPT_OPTION, OUTPUT_OPTION, COMPATIBILITY_OPTION), List.of(PROTECT_OPTION),
+                                                 options);
         ScriptPackage scriptPackage = ScriptCompiledMapUtils.shrinkMaps(ScriptPackage.readFolder(Path.of(values.get(SCRIPT_OPTION))));
         byte[] mapFile = Files.readAllBytes(map);
         ScriptCompatibility mark = values.containsKey(COMPATIBILITY_OPTION) ? readCompatibility(values.get(COMPATIBILITY_OPTION))
@@ -332,7 +338,8 @@ public final class ScriptTool {
             if (mapExtension != null && !mapExtension.equalsIgnoreCase(ScriptCompatibility.ENHANCED_MAP_EXTENSION)) {
                 extension = mapExtension.toLowerCase(Locale.ROOT);
             } else {
-                extension = isExpansionMap(mapFile, map.toString()) ? FileBrowserScreen.EXPANSION_MAP_EXTENSION : FileBrowserScreen.ORIGINAL_MAP_EXTENSION;
+                extension = isExpansionMap(mapFile, map.toString()) ? FileBrowserScreen.EXPANSION_MAP_EXTENSION
+                                                                    : FileBrowserScreen.ORIGINAL_MAP_EXTENSION;
             }
         }
 
@@ -368,7 +375,8 @@ public final class ScriptTool {
     private static void printCompatibility(@NotNull PrintStream output, boolean fromOption, @NotNull ScriptCompatibility mark,
                                            @NotNull ScriptCompatibility compatibility, @Nullable ScriptCompatibilityScan scan) {
         if (mark != ScriptCompatibility.AUTO) {
-            output.println(Exceptions.format("The map is {0}, as {1} says.", compatibility.getName(), fromOption ? COMPATIBILITY_OPTION : "the manifest"));
+            output.println(Exceptions.format("The map is {0}, as {1} says.", compatibility.getName(),
+                                             fromOption ? COMPATIBILITY_OPTION : "the manifest"));
 
             if (scan != null && scan.getCompatibility() == ScriptCompatibility.ENHANCED_ONLY) {
                 ScriptCompatibilityScan.Reason reason = scan.getUses().isEmpty() ? scan.getWarnings().getFirst() : scan.getUses().getFirst();
@@ -544,7 +552,8 @@ public final class ScriptTool {
                 throw Exceptions.newIllegalArgumentException("Repeated option: {0}", INSPECT_OPTION);
             }
 
-            port = argument.equals(INSPECT_OPTION) ? ScriptGameInspector.DEFAULT_PORT : parsePort(argument.substring(INSPECT_OPTION.length() + 1));
+            port = argument.equals(INSPECT_OPTION) ? ScriptGameInspector.DEFAULT_PORT
+                                                   : parsePort(argument.substring(INSPECT_OPTION.length() + 1));
 
             arguments.remove(index);
         }

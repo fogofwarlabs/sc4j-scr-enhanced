@@ -33,11 +33,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Tests the types a script registers in a live melee game ({@code ImageType.create}, {@code SpriteType.create}, {@code FlingyType.create} and
- * their lower layer): ids in call order after the native entries, names, counts and DAT values; the end of the reserved entries; the
- * registration at the module top level and in onStart only and not in local code; an effect of a registered sprite type with the canvas of its
- * sheet and its Death; a unit type with a registered flingy type; a bullet with a registered flingy type, a target unit and a direction, ended
- * by its detonation; and the same game state from the same script, local code included.
+ * Tests the image, sprite and flingy types a script registers in a live melee game and the effects, units and bullets that use them.
  */
 @RequiresInstallation
 final class ScriptContentCoreTest {
@@ -214,6 +210,7 @@ final class ScriptContentCoreTest {
 
         return LiveScriptGameScenario.startMelee(data, source, resources);
     }
+
 
     @Test
     void registered_types_take_reserved_entries_and_draw_their_sheets() throws IOException {

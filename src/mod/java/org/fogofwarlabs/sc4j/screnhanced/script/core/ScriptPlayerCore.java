@@ -36,28 +36,27 @@ import java.util.List;
  * {@value PlayerTable#PLAYABLE_PLAYER_SLOTS} keep their resources. {@code getResources(player, resourceType)} reads ore, gas, or ore and gas
  * ({@code 0} to {@code 2}) as the Accumulate condition does.
  * <p>
- * The counters of the trigger conditions and actions take a unit operand, a unit type or a unit group from
- * {@value TriggerUnitGroups#ANY_UNIT} (any unit, men, buildings, factories):
- * {@code getDeaths(player, unitType)}, {@code setDeaths}, {@code addDeaths} and {@code subtractDeaths(player, unitType, amount)} (Deaths and
- * Set Deaths), {@code getKills(player, unitType)} (Kill), {@code getScore(player, scoreType)}, {@code setScore}, {@code addScore} and
- * {@code subtractScore(player, scoreType, amount)} (Score and Set Score, score types {@code 0} to {@code 7}, set for players below
- * {@value PlayerTable#PLAYABLE_PLAYER_SLOTS}), {@code countUnits(player, unitType, completed)} (Command), {@code countUnitsAt(player,
- * unitType, location, completed)} (Bring) and {@code countOpponents(player)} (Opponents). {@code killUnits} and
- * {@code removeUnits(player, unitType, location, count)} kill or remove units of the player as Kill Unit and Remove Unit do, at a location or
- * everywhere for location {@code -1}, at most {@code count} units or all for {@code 0}. {@code runAiScript(player, script)} and
- * {@code runAiScriptAt(player, script, location)} start an AI script by its four-character id, its first character in the low byte, and
- * return {@code false} when the player may not run it.
+ * The counters of the trigger conditions and actions take a unit operand, a unit type or a unit group from {@value TriggerUnitGroups#ANY_UNIT}
+ * (any unit, men, buildings, factories): {@code getDeaths(player, unitType)}, {@code setDeaths}, {@code addDeaths} and
+ * {@code subtractDeaths(player, unitType, amount)} (Deaths and Set Deaths), {@code getKills(player, unitType)} (Kill),
+ * {@code getScore(player, scoreType)}, {@code setScore}, {@code addScore} and {@code subtractScore(player, scoreType, amount)} (Score and Set
+ * Score, score types {@code 0} to {@code 7}, set for players below {@value PlayerTable#PLAYABLE_PLAYER_SLOTS}),
+ * {@code countUnits(player, unitType, completed)} (Command), {@code countUnitsAt(player, unitType, location, completed)} (Bring) and
+ * {@code countOpponents(player)} (Opponents). {@code killUnits} and {@code removeUnits(player, unitType, location, count)} kill or remove units
+ * of the player as Kill Unit and Remove Unit do, at a location or everywhere for location {@code -1}, at most {@code count} units or all for
+ * {@code 0}. {@code runAiScript(player, script)} and {@code runAiScriptAt(player, script, location)} start an AI script by its four-character
+ * id, its first character in the low byte, and return {@code false} when the player may not run it.
  * <p>
  * {@code setMissionObjectives(player, text)} sets the mission objectives as Set Mission Objectives does, with the text as a registered map
  * string ({@link ScriptGame#findStringIndex}).
  * <p>
- * The local display functions act when the player is the local player and change no game state, so they run in a read-only game too:
+ * The local display functions act when the player is the local player, change no game state and run in a read-only game too:
  * {@code print(player, text, forced)} (Display Text Message: a forced text always shows, another one when the subtitle option is on),
  * {@code pingMinimap(player, x, y)} (Minimap Ping at a map position), {@code playSound(player, path)} (Play WAV with a sound file path of the
  * map archive), {@code showTalkingPortrait(player, unitType, milliseconds)} (Talking Portrait), {@code setUnitSpeechMuted(player, muted)}
  * (Mute and Unmute Unit Speech) and {@code centerView(player, x, y)}, which centers the local screen on a map position at once, as the
- * multiplayer Center View action moves it ({@link LocalView#centerScreen}); it returns nothing, so the simulation does not depend on the local
- * screen, and does nothing while the local view or its display geometry is unknown.
+ * multiplayer Center View action moves it ({@link LocalView#centerScreen}); it returns nothing and does nothing while the local view or its
+ * display geometry is unknown.
  * <p>
  * The upgrade, technology and unit availability state of a player, which EUD writes change too: {@code getUpgradeLevel(player, upgrade)},
  * {@code setUpgradeLevel(player, upgrade, level)} (then refreshes the upgrade flags of the player's units, as a finished upgrade does),
@@ -644,7 +643,8 @@ final class ScriptPlayerCore {
             }
 
             if (ids.length > UnitSelection.MAXIMUM_SELECTED) {
-                throw ScriptCoreException.newRangeError("A selection holds at most {0} units, not {1}.", UnitSelection.MAXIMUM_SELECTED, ids.length);
+                throw ScriptCoreException.newRangeError("A selection holds at most {0} units, not {1}.",
+                                                        UnitSelection.MAXIMUM_SELECTED, ids.length);
             }
 
             Unit[] units = new Unit[ids.length];
@@ -685,8 +685,9 @@ final class ScriptPlayerCore {
     private void defineVisionFunctions(@NotNull ScriptCoreNamespace namespace) {
         namespace.define("getSharedVision", 1, call -> {
             int player = this.readPlayerId(call, 0);
+            int mask = this.scriptGame.getGame().getPlayerTable().requirePlayerRelations().getSharedVision(player);
 
-            return (double) Integer.toUnsignedLong(this.scriptGame.getGame().getPlayerTable().requirePlayerRelations().getSharedVision(player));
+            return (double) Integer.toUnsignedLong(mask);
         });
         namespace.define("setSharedVision", 2, call -> {
             this.scriptGame.checkWritable();

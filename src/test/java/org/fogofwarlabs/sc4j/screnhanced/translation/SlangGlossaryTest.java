@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Checks the players' terms of the resource and their glossary entries per target language.
+ * Tests that {@link SlangGlossary} reads the players' terms and creates their glossary entries per target language.
  */
 final class SlangGlossaryTest {
     @Test

@@ -1,21 +1,16 @@
 package org.fogofwarlabs.sc4j.screnhanced.net;
 
-import org.fogofwarlabs.sc4j.beaconlink.api.ParticipantIdentity;
-import org.fogofwarlabs.sc4j.beaconlink.client.BeaconLinkClient;
-import org.fogofwarlabs.sc4j.beaconlink.peer.PeerSocket;
 import org.fogofwarlabs.sc4j.beaconlink.test.client.ClientScenario;
-import org.fogofwarlabs.sc4j.engine.map.storage.MapFolders;
+import org.fogofwarlabs.sc4j.engine.net.lobby.LobbyMapState;
+import org.fogofwarlabs.sc4j.engine.net.lobby.RoomMember;
 import org.fogofwarlabs.sc4j.net.udp.DatagramEndpoint;
 import org.fogofwarlabs.sc4j.net.udp.UdpDatagramEndpoint;
+import org.fogofwarlabs.sc4j.scr.data.format.chk.ChkFile;
 import org.fogofwarlabs.sc4j.scr.game.frame.GameSpeed;
-import org.fogofwarlabs.sc4j.scr.net.beaconlink.BeaconLinkProvider;
-import org.fogofwarlabs.sc4j.scr.net.lan.LanClient;
-import org.fogofwarlabs.sc4j.scr.net.lan.LanLobby;
-import org.fogofwarlabs.sc4j.scr.net.lan.LanMapTransfer;
-import org.fogofwarlabs.sc4j.scr.net.provider.ProviderSession;
-import org.fogofwarlabs.sc4j.scr.net.room.ListedGame;
+import org.fogofwarlabs.sc4j.scr.net.room.EngineGameRoom;
+import org.fogofwarlabs.sc4j.scr.net.room.EngineRoomClient;
 import org.fogofwarlabs.sc4j.scr.net.room.RoomGameOptions;
-import org.fogofwarlabs.sc4j.scr.net.room.ScrGameRoom;
+import org.fogofwarlabs.sc4j.scr.net.room.ScrRoomClient;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Assertions;
@@ -32,14 +27,14 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * Checks lobbies of SC:R Enhanced in a Beacon.Link room on 127.0.0.1 whose datagrams are lost and arrive in another order: three joiners join
- * one after another while the map downloads through the engine's transfer, the second leaves during the download and joins again, and every
- * joiner ends with the map, every lobby shows every player and the host sees every download at {@code 100} percent.
+ * Checks that in a Beacon.Link room with lost and reordered datagrams, joiners, one of them leaving and joining again during its download, end
+ * with the map, every room shows every player and the host sees every download complete.
  */
 final class LinkLobbyLossTest {
-    private static final @NotNull String GAME_NAME = "s4jlossyroom";
-    private static final @NotNull String MAP_NAME = "lossy map.scx";
-    private static final int MAP_SIZE = 4_000_000;
+    private static final @NotNull String ROOM_NAME = "s4jlossyroom";
+    private static final @NotNull String MAP_FILE_NAME = "lossy map.chk";
+    private static final @NotNull String MAP_NAME = "lossy map";
+    private static final int MAP_FILLER_LENGTH = 8_000_000;
     private static final long MAP_SEED = 17L;
     private static final long LOSS_SEED = 23L;
     private static final int CLIENTS = 4;
@@ -124,25 +119,28 @@ final class LinkLobbyLossTest {
         }
     }
 
-    private static boolean isSettled(@NotNull List<@NotNull LanClient> clients) {
-        LanLobby host = clients.getFirst().getLobby();
+    /**
+     * Tells whether every room settled: each client is in the room with the map and sees every client's player in a slot, and the host sees
+     * every member's map at {@value #COMPLETE_PERCENT} percent.
+     */
+    private static boolean isSettled(@NotNull List<@NotNull EngineRoomClient<?>> clients) {
+        EngineGameRoom host = clients.getFirst().getRoom();
 
         if (host == null || !host.isMapTransferComplete()) {
             return false;
         }
 
-        for (LanClient client : clients) {
-            LanLobby lobby = client.getLobby();
+        for (EngineRoomClient<?> client : clients) {
+            EngineGameRoom room = client.getRoom();
 
-            if (lobby == null || (client != clients.getFirst() && lobby.getMapFile() == null)) {
+            if (room == null || client.getState() != ScrRoomClient.State.LOBBY || client.getMapPath() == null) {
                 return false;
             }
 
-            for (LanClient other : clients) {
-                ProviderSession session = other.getSession();
-                int player = session == null ? -1 : session.getLocalId();
+            for (EngineRoomClient<?> other : clients) {
+                int player = LinkRoomScenario.findPlayerId(other);
 
-                if (lobby.getPlayerSlot(player) < 0 || (lobby == host && lobby.getDownloadPercent(player) != COMPLETE_PERCENT)) {
+                if (player < 0 || room.getPlayerSlot(player) < 0 || (room == host && room.getDownloadPercent(player) != COMPLETE_PERCENT)) {
                     return false;
                 }
             }
@@ -151,84 +149,47 @@ final class LinkLobbyLossTest {
         return true;
     }
 
-    private static void join(@NotNull LinkMapExtensionTest.Driver driver, @NotNull LanClient joiner) throws Exception {
-        ListedGame[] listed = new ListedGame[1];
-
-        driver.runUntil(() -> {
-            for (ListedGame game : joiner.getGames()) {
-                if (game.getInformation().getName().equals(GAME_NAME)) {
-                    listed[0] = game;
-                }
-            }
-
-            return listed[0] != null;
-        }, () -> {
-        }, "the joiner lists the room");
-        joiner.join(listed[0]);
-        driver.runUntil(() -> {
-                            LanLobby lobby = joiner.getLobby();
-
-                            return joiner.getState() == LanClient.State.LOBBY && lobby != null &&
-                                   lobby.getState().compareTo(ScrGameRoom.State.LOBBY) >= 0;
-                        }, () -> Assertions.assertNotEquals(LanClient.State.FAILED, joiner.getState(), () -> "the join failed: " + joiner.getJoinFailure()),
-                        "the joiner reaches the lobby");
-    }
 
     @Test
     void joiners_download_the_map_and_see_every_player_in_a_lossy_room(@TempDir @NotNull Path folder) throws Exception {
-        byte[] contents = new byte[MAP_SIZE];
-
-        new Random(MAP_SEED).nextBytes(contents);
-
+        byte[] contents = LinkRoomScenario.createScenarioData(CLIENTS, MAP_FILLER_LENGTH, MAP_SEED);
         Path hostMaps = Files.createDirectories(folder.resolve("host"));
-        Path mapPath = Files.write(hostMaps.resolve(MAP_NAME), contents);
-        List<LanClient> clients = new ArrayList<>();
-        List<LossyEndpoint> endpoints = new ArrayList<>();
+        Path mapPath = Files.write(hostMaps.resolve(MAP_FILE_NAME), contents);
+        List<EngineRoomClient<?>> clients = new ArrayList<>();
 
-        try (ClientScenario link = new ClientScenario()) {
-            ParticipantIdentity identity = ParticipantIdentity.of(ClientScenario.createIdentity("1.0.0"));
-            PeerSocket node = link.openNode(ClientScenario.createNodeConfiguration());
-            LinkMapExtensionTest.Driver driver = new LinkMapExtensionTest.Driver(link, clients);
+        try (LinkRoomScenario scenario = new LinkRoomScenario()) {
+            for (int index = 0; index < CLIENTS; index++) {
+                LossyEndpoint endpoint = new LossyEndpoint(UdpDatagramEndpoint.open(new InetSocketAddress(ClientScenario.LOOPBACK, 0)),
+                                                           LOSS_SEED + index);
+                Path maps = index == 0 ? hostMaps : Files.createDirectories(folder.resolve("joiner" + index));
 
-            try {
-                for (int index = 0; index < CLIENTS; index++) {
-                    LossyEndpoint endpoint = new LossyEndpoint(UdpDatagramEndpoint.open(new InetSocketAddress(ClientScenario.LOOPBACK, 0)),
-                                                               LOSS_SEED + index);
-                    BeaconLinkClient session = link.openClient(identity, List.of(ClientScenario.listed(node)), endpoint);
-                    Path maps = index == 0 ? hostMaps : Files.createDirectories(folder.resolve("joiner" + index));
+                clients.add(scenario.openClient("player" + index, endpoint, maps));
+                endpoint.lossy = true;
+            }
 
-                    link.await(() -> session.getObservedAddress() != null, "the session registers");
-                    endpoint.lossy = true;
-                    endpoints.add(endpoint);
-                    clients.add(LanClient.open("player" + index, new BeaconLinkProvider(session),
-                                               MapFolders.of(List.of(maps), LanMapTransfer.DOWNLOAD_FOLDER)));
-                }
+            clients.getFirst().host(ROOM_NAME, ScrRoomClient.HostedMap.read(mapPath, ChkFile.parseTolerant(contents), MAP_NAME),
+                                    RoomGameOptions.MELEE, GameSpeed.FASTEST);
 
-                clients.getFirst().host(GAME_NAME, LanClient.HostedMap.read(mapPath, LinkMapExtensionTest.createScenario(CLIENTS), MAP_NAME),
-                                        RoomGameOptions.MELEE, GameSpeed.FASTEST);
+            for (int index = 1; index < CLIENTS; index++) {
+                scenario.join(clients.get(index), ROOM_NAME);
+            }
 
-                for (int index = 1; index < CLIENTS; index++) {
-                    join(driver, clients.get(index));
-                }
+            EngineRoomClient<?> rejoining = clients.get(REJOINING_CLIENT);
+            EngineGameRoom left = rejoining.getRoom();
+            RoomMember leaving = left == null ? null : left.getLobby().getLocalMember();
 
-                LanClient rejoining = clients.get(REJOINING_CLIENT);
+            Assertions.assertNotNull(leaving);
+            Assertions.assertNotEquals(LobbyMapState.PRESENT, leaving.getMapState(), "the joiner leaves during its download");
 
-                rejoining.leave();
-                join(driver, rejoining);
-                driver.runUntil(() -> isSettled(clients), () -> {
-                }, "every lobby settles");
+            rejoining.leave();
+            scenario.join(rejoining, ROOM_NAME);
+            scenario.runUntil(() -> isSettled(clients), "every room settles");
 
-                for (int index = 1; index < CLIENTS; index++) {
-                    LanLobby lobby = LinkMapExtensionTest.requireLobby(clients.get(index));
-                    Path downloaded = lobby.getMapFile();
+            for (int index = 1; index < CLIENTS; index++) {
+                Path downloaded = clients.get(index).getMapPath();
 
-                    Assertions.assertNotNull(downloaded);
-                    Assertions.assertArrayEquals(contents, Files.readAllBytes(downloaded));
-                }
-            } finally {
-                for (LanClient client : clients) {
-                    client.close();
-                }
+                Assertions.assertNotNull(downloaded);
+                Assertions.assertArrayEquals(contents, Files.readAllBytes(downloaded));
             }
         }
     }

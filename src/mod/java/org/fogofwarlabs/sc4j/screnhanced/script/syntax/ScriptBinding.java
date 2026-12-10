@@ -132,7 +132,10 @@ public final class ScriptBinding {
     }
 
     /**
-     * @return for a function declaration in a block of non-strict code, the {@link Kind#HOISTED_FUNCTION} variable that it also binds in its function or script, which refers to the same function after the block runs; {@code null} otherwise
+     * Returns the {@link Kind#HOISTED_FUNCTION} variable that a function declaration in a block of non-strict code also binds in its function or
+     * script. The variable refers to the same function after the block runs.
+     *
+     * @return the hoisted variable, or {@code null} if the binding is not a function declaration in a block of non-strict code
      */
     public @Nullable ScriptBinding getHoistedFunction() {
         return this.hoistedFunction;

@@ -1,6 +1,10 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.engine.state.StateHash;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.LocalActionJournal;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
 import org.fogofwarlabs.sc4j.scr.content.ScrImages;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrButtonInput;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrCameraInput;
@@ -18,6 +22,7 @@ import org.fogofwarlabs.sc4j.scr.game.unit.Unit;
 import org.fogofwarlabs.sc4j.scr.game.unit.UnitPool;
 import org.fogofwarlabs.sc4j.screnhanced.graphics.ConsoleSettings;
 import org.fogofwarlabs.sc4j.screnhanced.graphics.ImageReplacements;
+import org.fogofwarlabs.sc4j.screnhanced.graphics.SnapshotReferences;
 import org.fogofwarlabs.sc4j.screnhanced.graphics.TerrainReplacements;
 import org.fogofwarlabs.sc4j.screnhanced.script.ScriptContentExtension;
 import org.fogofwarlabs.sc4j.screnhanced.script.ScriptResources;
@@ -29,11 +34,9 @@ import org.fogofwarlabs.sc4j.screnhanced.script.sync.ScriptValueUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.EnumSet;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 /**
  * Binds a script runtime to one SC:R {@link Game}: the {@code core} global, the lower layer of the game API, and the shared, local and
@@ -133,6 +136,16 @@ public final class ScriptGame {
         return scriptGame;
     }
 
+    /**
+     * Counts the image types that may take graphics: the native ones and the entries {@link ScriptContentExtension} reserved.
+     */
+    private static int countImageTypes(@NotNull Game game) {
+        GameData gameData = game.getGameData();
+        ScriptContentExtension.Entries entries = gameData == null ? null : ScriptContentExtension.findEntries(gameData.getAddedGraphics());
+
+        return entries == null ? ScrImages.COUNT : entries.getFirstImage() + ScriptContentExtension.IMAGE_COUNT;
+    }
+
 
     private final @NotNull Game game;
     private final @NotNull ScriptCoreNamespace core;
@@ -151,6 +164,11 @@ public final class ScriptGame {
     private @Nullable ScriptContentCore contentCore;
 
     private final @NotNull Map<String, Integer> registeredTexts;
+    /**
+     * The numbers of the graphics, units and images the snapshots of the replacements refer to.
+     */
+    private final @NotNull SnapshotReferences snapshotReferences;
+
     /**
      * The kinds of the local player's camera input that local code blocks ({@code core.local}), which stay blocked after the script stops.
      */
@@ -205,7 +223,9 @@ public final class ScriptGame {
         this.screenCore  = null;
         this.contentCore = null;
 
-        this.registeredTexts          = new HashMap<>();
+        this.registeredTexts    = new HashMap<>();
+        this.snapshotReferences = new SnapshotReferences();
+
         this.blockedCameraInputs      = EnumSet.noneOf(ScrCameraInput.class);
         this.keyInputWhilePaused      = false;
         this.pointerRecentredAtResume = true;
@@ -215,16 +235,6 @@ public final class ScriptGame {
         this.readOnly         = false;
         this.local            = false;
         this.typeRegistration = false;
-    }
-
-    /**
-     * Counts the image types that may take graphics: the native ones and the entries {@link ScriptContentExtension} reserved.
-     */
-    private static int countImageTypes(@NotNull Game game) {
-        GameData gameData = game.getGameData();
-        ScriptContentExtension.Entries entries = gameData == null ? null : ScriptContentExtension.findEntries(gameData.getAddedGraphics());
-
-        return entries == null ? ScrImages.COUNT : entries.getFirstImage() + ScriptContentExtension.IMAGE_COUNT;
     }
 
     /**
@@ -310,7 +320,7 @@ public final class ScriptGame {
     }
 
     /**
-     * Ends a render call: its draw list becomes the drawn one, or is dropped so that nothing is drawn.
+     * Ends a render call: its draw list becomes the drawn one, or is dropped and nothing is drawn.
      *
      * @param completed {@code true} to draw the call's list, {@code false} to drop it
      */
@@ -463,6 +473,24 @@ public final class ScriptGame {
      */
     public void setLocal(boolean local) {
         this.local = local;
+    }
+
+    /**
+     * Tells whether local code runs again after a restore of the game: the game's local action journal replays the local input or local frame
+     * that ran it ({@link LocalActionJournal#isReplaying()}). Local code then rebuilds its own state as on the first run, but its effects outside
+     * the script are held back: it submits no script command, moves no screen, sends no pause request and changes no button set.
+     *
+     * @return {@code true} if local code runs again with its effects held back, {@code false} otherwise
+     */
+    public boolean isEffectsHeldBack() {
+        return this.local && this.getLocalActions().isReplaying();
+    }
+
+    /**
+     * @return the local action journal of the game's engine game, which keeps the local calls of the script between ticks for a restore
+     */
+    public @NotNull LocalActionJournal getLocalActions() {
+        return this.game.getEngineGame().getLocalActions();
     }
 
     /**
@@ -702,8 +730,8 @@ public final class ScriptGame {
      * Finds the map string index of a text for the routines that show a map string: the empty text has no map string, any other text is
      * registered in the map strings ({@link MapStringSection#registerString}) as UTF-8, the encoding the map strings decode first.
      * <p>
-     * An identical text registers once and keeps its index for the whole game, so a text set every frame does not grow the map strings. The
-     * indices follow the order of the first registrations, the same on every peer.
+     * An identical text registers once and keeps its index for the whole game. The indices follow the order of the first registrations, the
+     * same on every peer.
      *
      * @param text the text
      * @return the map string index, {@code 0} for the empty text
@@ -853,6 +881,121 @@ public final class ScriptGame {
 
             return null;
         });
+    }
+
+    /**
+     * Writes the state of the game binding into a state snapshot: the waiting and the frame's events, the open, waiting and frame's script
+     * commands, the local inputs, the waiting sounds of local code, the unit stats, the queued tile changes, the registered types, the registered
+     * texts by map string index, the local switches, the fog level of explored tiles, and the image replacements, terrain replacements and
+     * console settings, whose graphics, units and images are written as numbers valid in this process ({@link SnapshotReferences}). The outbox
+     * of the local player's outgoing commands, the loaded resources, which keep their handles for the whole game, and the drawn list are not
+     * written.
+     *
+     * @param writer the writer of the snapshot
+     */
+    public void writeSnapshot(@NotNull StateSnapshotWriter writer) {
+        this.eventCore.writeSnapshot(writer);
+        this.commandCore.writeSnapshot(writer);
+        this.localCore.writeSnapshot(writer);
+        this.soundCore.writeSnapshot(writer);
+        this.unitStats.writeSnapshot(writer);
+        this.terrainChanges.writeSnapshot(writer);
+
+        ScriptContentCore content = this.contentCore;
+
+        if (writer.writePresence(content)) {
+            content.writeSnapshot(writer);
+        }
+
+        List<Map.Entry<String, Integer>> texts = new ArrayList<>(this.registeredTexts.entrySet());
+
+        texts.sort(Map.Entry.comparingByValue());
+        writer.writeInt(texts.size());
+
+        for (Map.Entry<String, Integer> text : texts) {
+            writer.writeBytes(text.getKey().getBytes(StandardCharsets.UTF_8));
+            writer.writeInt(text.getValue());
+        }
+
+        for (ScrCameraInput input : ScrCameraInput.values()) {
+            writer.writeBoolean(this.blockedCameraInputs.contains(input));
+        }
+
+        writer.writeBoolean(this.keyInputWhilePaused);
+        writer.writeBoolean(this.pointerRecentredAtResume);
+
+        writer.writeInt(this.exploredFogLevel);
+
+        this.imageReplacements.writeSnapshot(writer, this.snapshotReferences);
+        this.terrainReplacements.writeSnapshot(writer, this.snapshotReferences);
+        this.consoleSettings.writeSnapshot(writer, this.snapshotReferences);
+    }
+
+    /**
+     * Reads the state of the game binding back from a state snapshot that {@link #writeSnapshot} wrote in this process, replacing the current
+     * one.
+     *
+     * @param reader the reader of the snapshot
+     * @throws IOException if the snapshot ends early or holds values that do not fit the game binding
+     */
+    public void readSnapshot(@NotNull StateSnapshotReader reader) throws IOException {
+        this.eventCore.readSnapshot(reader);
+        this.commandCore.readSnapshot(reader);
+        this.localCore.readSnapshot(reader);
+        this.soundCore.readSnapshot(reader);
+        this.unitStats.readSnapshot(reader);
+        this.terrainChanges.readSnapshot(reader);
+
+        ScriptContentCore content = this.contentCore;
+
+        if (reader.readPresence(content, "script type registration")) {
+            content.readSnapshot(reader);
+        }
+
+        this.registeredTexts.clear();
+
+        int textCount = reader.readCount(Integer.BYTES);
+
+        for (int index = 0; index < textCount; index++) {
+            String text = new String(reader.readByteArray(), StandardCharsets.UTF_8);
+
+            this.registeredTexts.put(text, reader.readInt());
+        }
+
+        this.blockedCameraInputs.clear();
+
+        for (ScrCameraInput input : ScrCameraInput.values()) {
+            if (reader.readBoolean()) {
+                this.blockedCameraInputs.add(input);
+            }
+        }
+
+        this.keyInputWhilePaused      = reader.readBoolean();
+        this.pointerRecentredAtResume = reader.readBoolean();
+
+        this.exploredFogLevel = reader.readInt();
+
+        this.imageReplacements.readSnapshot(reader, this.snapshotReferences);
+        this.terrainReplacements.readSnapshot(reader, this.snapshotReferences);
+        this.consoleSettings.readSnapshot(reader, this.snapshotReferences);
+    }
+
+    /**
+     * Mixes the shared state of the game binding that the game's own state hash does not cover into a state hash: the waiting and the frame's
+     * events, the open, waiting and frame's script commands, the unit stats and the number of registered types. Local code changes none of it.
+     *
+     * @param hash the hash being computed
+     */
+    public void contributeStateHash(@NotNull StateHash hash) {
+        this.eventCore.contributeStateHash(hash);
+        this.commandCore.contributeStateHash(hash);
+        this.unitStats.contributeStateHash(hash);
+
+        ScriptContentCore content = this.contentCore;
+
+        if (content != null) {
+            content.contributeStateHash(hash);
+        }
     }
 
     /**

@@ -1,8 +1,12 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
+import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.engine.content.table.GameContent;
 import org.fogofwarlabs.sc4j.engine.script.ScriptCall;
 import org.fogofwarlabs.sc4j.engine.script.ScriptException;
+import org.fogofwarlabs.sc4j.engine.state.StateHash;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
 import org.fogofwarlabs.sc4j.scr.content.table.ScrDatBindingUtils;
 import org.fogofwarlabs.sc4j.scr.content.table.ScrDatKind;
 import org.fogofwarlabs.sc4j.scr.data.format.dat.FlingyDat;
@@ -18,6 +22,8 @@ import org.fogofwarlabs.sc4j.screnhanced.script.ScriptContentExtension;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -33,16 +39,16 @@ import java.util.function.Function;
  * registered type has the next id after the native types and the types registered before; {@code getCount()} and {@code getName(id)} count and
  * name it, and {@code core.dat} reads and writes its values.
  * <p>
- * {@code core.imageType.create(sheet, name, script, scriptImageType, frameSets, drawFunction, animationFrameSets, animationFrameTime)} registers an
- * image type that draws a sheet ({@code core.resources.getSheet}). Its iscript is a generic script ({@code script} {@value #STILL_SCRIPT} for
- * {@code Still}, {@value #PROJECTILE_SCRIPT} for {@code Projectile}, {@value #UNIT_SCRIPT} for {@code Unit}, which needs
- * {@link ScriptContentExtension#UNIT_FRAME_SETS} frame sets of {@value SheetLayout#TURNING_DIRECTIONS} directions and makes the image clickable)
- * or that of an image type ({@code scriptImageType}, {@code script} {@code -1}), whose iscript, draw function, color shift, Clickable, Use Full
- * Iscript, Draw If Cloaked and overlay files it copies.
- * {@code frameSets} ({@code null} for the sheet's own order) names for each frame set the script plays the frame set of the sheet that draws it;
- * the game's frames of the type, which the simulation reads, are the sheet's frames in that order, quantized in shared code from the map's
- * resource bytes and the layout ({@link org.fogofwarlabs.sc4j.screnhanced.graphics.PictureSheetConverter}). {@code drawFunction} is {@code -1}
- * for that of the script; {@code animationFrameSets} ({@code null} for none) loop for every image of the type, each for
+ * {@code core.imageType.create(sheet, name, script, scriptImageType, frameSets, drawFunction, animationFrameSets, animationFrameTime)}
+ * registers an image type that draws a sheet ({@code core.resources.getSheet}). Its iscript is a generic script ({@code script}
+ * {@value #STILL_SCRIPT} for {@code Still}, {@value #PROJECTILE_SCRIPT} for {@code Projectile}, {@value #UNIT_SCRIPT} for {@code Unit}, which
+ * needs {@link ScriptContentExtension#UNIT_FRAME_SETS} frame sets of {@value SheetLayout#TURNING_DIRECTIONS} directions and makes the image
+ * clickable) or that of an image type ({@code scriptImageType}, {@code script} {@code -1}), whose iscript, draw function, color shift,
+ * Clickable, Use Full Iscript, Draw If Cloaked and overlay files it copies.
+ * {@code frameSets} ({@code null} for the sheet's own order) names for each frame set the script plays the frame set of the sheet that draws
+ * it; the game's frames of the type, which the simulation reads, are the sheet's frames in that order, quantized in shared code from the
+ * map's resource bytes and the layout ({@link org.fogofwarlabs.sc4j.screnhanced.graphics.PictureSheetConverter}). {@code drawFunction} is
+ * {@code -1} for that of the script; {@code animationFrameSets} ({@code null} for none) loop for every image of the type, each for
  * {@code animationFrameTime} game frames, as presentation.
  * <p>
  * {@code core.spriteType.create(image, name, selectionCircle, selectionCircleOffset, healthBarWidth, visible)} and
@@ -68,6 +74,7 @@ final class ScriptContentCore {
     private static final @NotNull String IMAGE_NAME_PREFIX = "Image";
     private static final @NotNull String SPRITE_NAME_PREFIX = "Sprite";
     private static final @NotNull String FLINGY_NAME_PREFIX = "Flingy";
+
     /**
      * The {@code images.dat} fields an image type copies from the image type whose iscript it takes.
      */
@@ -81,8 +88,10 @@ final class ScriptContentCore {
      */
     private static final @NotNull List<String> MOTION_FIELDS = List.of(FlingyDat.TOP_SPEED, FlingyDat.ACCELERATION, FlingyDat.HALT_DISTANCE,
                                                                        FlingyDat.TURN_RATE, FlingyDat.UNUSED, FlingyDat.MOVEMENT_CONTROL);
+
     private static final int BYTE_MAXIMUM = 0xFF;
     private static final int WORD_MAXIMUM = 0xFFFF;
+
     /**
      * The motion fields {@code core.flingyType.create} takes, in argument order, and their largest values.
      */
@@ -93,6 +102,7 @@ final class ScriptContentCore {
      * The argument of {@code core.flingyType.create} of the first motion field.
      */
     private static final int FIRST_MOTION_ARGUMENT = 3;
+
     /**
      * The largest selection circle size, the solid circles from {@code 0}.
      */
@@ -106,6 +116,39 @@ final class ScriptContentCore {
         while (names.size() < firstReserved) {
             names.add(prefix + names.size());
         }
+    }
+
+    /**
+     * Writes the names of the last registered types of a list: their count and the UTF-8 bytes of each.
+     */
+    private static void writeNames(@NotNull StateSnapshotWriter writer, @NotNull List<String> names, int count) {
+        writer.writeInt(count);
+
+        for (String name : names.subList(names.size() - count, names.size())) {
+            writer.writeBytes(name.getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    /**
+     * Replaces the names of the last registered types of a list with those {@link #writeNames} wrote.
+     *
+     * @return the number of registered types read
+     */
+    private static int readNames(@NotNull StateSnapshotReader reader, @NotNull List<String> names, int count, int maximumCount) throws IOException {
+        int readCount = reader.readCount(Integer.BYTES);
+
+        if (readCount > maximumCount) {
+            throw Exceptions.newIOException("The state snapshot holds {0} registered types, more than the {1} reserved entries.",
+                                            readCount, maximumCount);
+        }
+
+        names.subList(names.size() - count, names.size()).clear();
+
+        for (int index = 0; index < readCount; index++) {
+            names.add(new String(reader.readByteArray(), StandardCharsets.UTF_8));
+        }
+
+        return readCount;
     }
 
     private static @Nullable String readName(@NotNull ScriptCall call, int index) throws ScriptException {
@@ -218,6 +261,42 @@ final class ScriptContentCore {
      */
     void writeValue(@NotNull ScrDatKind kind, @NotNull String field, int id, int value) {
         this.findAddedColumns(kind).apply(field).set(id - kind.getTypeCount(), value);
+    }
+
+    /**
+     * Writes the registered types into a state snapshot: the names of the registered image, sprite and flingy types, in the order they were
+     * registered.
+     *
+     * @param writer the writer of the snapshot
+     */
+    void writeSnapshot(@NotNull StateSnapshotWriter writer) {
+        writeNames(writer, this.imageNames, this.imageCount);
+        writeNames(writer, this.spriteNames, this.spriteCount);
+        writeNames(writer, this.flingyNames, this.flingyCount);
+    }
+
+    /**
+     * Reads the registered types back from a state snapshot, replacing the current ones; their DAT values and graphics are the game's and the
+     * replacements' own state.
+     *
+     * @param reader the reader of the snapshot
+     * @throws IOException if the snapshot ends early or holds more types than the reserved entries take
+     */
+    void readSnapshot(@NotNull StateSnapshotReader reader) throws IOException {
+        this.imageCount  = readNames(reader, this.imageNames, this.imageCount, ScriptContentExtension.IMAGE_COUNT);
+        this.spriteCount = readNames(reader, this.spriteNames, this.spriteCount, ScriptContentExtension.SPRITE_COUNT);
+        this.flingyCount = readNames(reader, this.flingyNames, this.flingyCount, ScriptContentExtension.FLINGY_COUNT);
+    }
+
+    /**
+     * Mixes the number of registered image, sprite and flingy types into a state hash.
+     *
+     * @param hash the hash being computed
+     */
+    void contributeStateHash(@NotNull StateHash hash) {
+        hash.mix(this.imageCount);
+        hash.mix(this.spriteCount);
+        hash.mix(this.flingyCount);
     }
 
     /**
@@ -403,7 +482,8 @@ final class ScriptContentCore {
     }
 
     private int readImageValue(@NotNull GameData gameData, @NotNull String field, int imageType) {
-        return imageType < ImagesDat.IMAGE_COUNT ? gameData.getImages().get(field, imageType) : this.readValue(ScrDatKind.IMAGES, field, imageType);
+        return imageType < ImagesDat.IMAGE_COUNT ? gameData.getImages().get(field, imageType)
+                                                 : this.readValue(ScrDatKind.IMAGES, field, imageType);
     }
 
     private @NotNull Function<String, @NotNull DatColumn> findAddedColumns(@NotNull ScrDatKind kind) {

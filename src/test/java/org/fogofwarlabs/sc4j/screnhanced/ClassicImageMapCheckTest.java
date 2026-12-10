@@ -29,10 +29,9 @@ import java.util.TreeSet;
 import java.util.stream.Stream;
 
 /**
- * Runs every raw map ({@code .chk}) in the folder that the system property {@value #MAPS_PROPERTY} names (a local check; the maps stay outside
- * the repository) twice with the classic memory of SC:R Enhanced: once with its plugins asked for every image's graphics every frame as a renderer
- * asks, once with the plugins replaced by plugins that give nothing. The state hash of every frame is the same, and an image of each map draws an
- * anim or another image's installed graphics.
+ * Checks that every raw map ({@code .chk}) in the folder the system property {@value #MAPS_PROPERTY} names keeps the state hash of every frame
+ * with the classic memory of SC:R Enhanced whether its plugins are asked for every image's graphics or give nothing, and that an image of each
+ * map draws an anim or another image's installed graphics.
  */
 @RequiresInstallation
 @EnabledIfSystemProperty(named = ClassicImageMapCheckTest.MAPS_PROPERTY, matches = ".+")

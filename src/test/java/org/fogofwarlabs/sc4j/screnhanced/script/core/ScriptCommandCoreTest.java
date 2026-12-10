@@ -15,10 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Tests the script commands of {@code core.command} and the channels and per-player values of {@code sync} over them between two peers of one
- * game: the delivery to every peer at the frame the command runs, the order, the split of a large value, the commands that wait for room, the
- * values that can be submitted, the creation of channels in shared code, the commands of other shapes, and the local hooks that read and
- * submit but cannot change the game.
+ * Tests the script commands of {@code core.command} and the channels and per-player values of {@code sync} between two peers of one game.
  */
 final class ScriptCommandCoreTest {
     private static final int MAP_TILE_SIZE = 4;
@@ -108,6 +105,7 @@ final class ScriptCommandCoreTest {
             return consumed;
         }
 
+
         @Override
         public void close() {
             this.scenario.close();
@@ -154,7 +152,7 @@ final class ScriptCommandCoreTest {
     }
 
     /**
-     * Runs the commands on every peer in their order at a frame, as the command stream does, then the frame.
+     * Runs the commands on every peer in their order at a frame, then the frame.
      */
     private static void runCommands(int frame, @NotNull List<Command> commands, @NotNull Peer @NotNull ... peers) {
         for (Peer peer : peers) {
@@ -165,6 +163,7 @@ final class ScriptCommandCoreTest {
             peer.runFrame(frame);
         }
     }
+
 
     @Test
     void a_message_reaches_every_peer_at_the_frame_its_command_runs_in_command_order() throws IOException {

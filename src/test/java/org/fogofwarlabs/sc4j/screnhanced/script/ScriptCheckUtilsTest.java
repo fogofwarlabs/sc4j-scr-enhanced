@@ -49,6 +49,7 @@ final class ScriptCheckUtilsTest {
                               new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8));
     }
 
+
     @Test
     void check_should_find_nothing_in_a_clean_folder(@TempDir @NotNull Path folder) throws IOException {
         Assertions.assertEquals(List.of(), check(folder, withManifest(

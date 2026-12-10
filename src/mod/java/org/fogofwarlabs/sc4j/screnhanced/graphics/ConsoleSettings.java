@@ -1,11 +1,15 @@
 package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
+import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.Picture;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrConsoleArt;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrConsolePlacement;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -17,8 +21,8 @@ import java.util.Map;
  * and of the controls of a dialog in the classic screen, the interface edge the classic screen of a dialog stands at
  * ({@link ScrConsolePlacement.Anchor}), the size of the minimap area, the pictures drawn instead of the console art files ({@link ScrConsoleArt})
  * and the pictures of the resource icons. The console is shown while any part is shown ({@link #isConsoleVisible}). An item the script never set,
- * or restored, is unset, so that the classic console ({@link ClassicConsoleGraphics}) shows what EUD memory gives for it; an item the script set
- * wins over EUD memory from then on. The change count grows with every change.
+ * or restored, is unset: the classic console ({@link ClassicConsoleGraphics}) shows what EUD memory gives for it. An item the script set wins
+ * over EUD memory. The change count grows with every change.
  */
 public final class ConsoleSettings {
     /**
@@ -53,6 +57,29 @@ public final class ConsoleSettings {
             this.top         = 0;
         }
     }
+
+    private static boolean isMinimapOnlyPart(ScrConsolePlacement.@NotNull Dialog dialog) {
+        return dialog == ScrConsolePlacement.Dialog.MINIMAP || dialog == ScrConsolePlacement.Dialog.TEXT_BOX;
+    }
+
+    /**
+     * Reads an enum ordinal below a count.
+     *
+     * @param reader the reader of the snapshot
+     * @param count  the number of enum constants
+     * @return the ordinal
+     * @throws IOException if the snapshot ends early or the ordinal is not below the count
+     */
+    private static int readOrdinal(@NotNull StateSnapshotReader reader, int count) throws IOException {
+        int ordinal = reader.readInt();
+
+        if (ordinal < 0 || ordinal >= count) {
+            throw Exceptions.newIOException("The state snapshot holds the console value {0}, out of 0..{1}.", ordinal, count - 1);
+        }
+
+        return ordinal;
+    }
+
 
     private boolean artVisible;
 
@@ -113,7 +140,7 @@ public final class ConsoleSettings {
     }
 
     /**
-     * @return {@code true} if any console part is shown: the art, a dialog or a readout ({@link #isDialogVisible}, {@link #isReadoutVisible}), {@code false} if the script hid every part
+     * @return {@code true} if the art, a dialog or a readout is shown ({@link #isDialogVisible}, {@link #isReadoutVisible}), {@code false} otherwise
      */
     public boolean isConsoleVisible() {
         if (this.artVisible) {
@@ -202,10 +229,6 @@ public final class ConsoleSettings {
                 this.setReadoutVisible(readout, true);
             }
         }
-    }
-
-    private static boolean isMinimapOnlyPart(ScrConsolePlacement.@NotNull Dialog dialog) {
-        return dialog == ScrConsolePlacement.Dialog.MINIMAP || dialog == ScrConsolePlacement.Dialog.TEXT_BOX;
     }
 
     /**
@@ -470,7 +493,7 @@ public final class ConsoleSettings {
     }
 
     /**
-     * Forgets what the script set on a control of a dialog, so that EUD memory drives it again, or it keeps its place in its dialog.
+     * Forgets what the script set on a control of a dialog: EUD memory drives the control again, or it keeps its place in its dialog.
      *
      * @param dialog  the dialog
      * @param control the control ID in the dialog's definition
@@ -568,5 +591,126 @@ public final class ConsoleSettings {
             this.resourceIcons[icon] = picture;
             this.changeCount++;
         }
+    }
+
+
+    /**
+     * Writes the settings into a state snapshot: the visibility of the art, the visibility, position and anchor of each dialog, the settings of
+     * the controls in the order the script first set them, the minimap size, the visibility of each readout, and the art and resource icon
+     * pictures as numbers of the references, valid in this process. The change count is not written.
+     *
+     * @param writer     the writer of the snapshot
+     * @param references the numbers of the objects the settings refer to
+     */
+    public void writeSnapshot(@NotNull StateSnapshotWriter writer, @NotNull SnapshotReferences references) {
+        writer.writeBoolean(this.artVisible);
+
+        writer.writeBooleans(this.visibilitySet);
+        writer.writeBooleans(this.visible);
+
+        writer.writeBooleans(this.positionSet);
+        writer.writeInts(this.lefts);
+        writer.writeInts(this.tops);
+
+        for (ScrConsolePlacement.Anchor anchor : this.anchors) {
+            writer.writeInt(anchor.ordinal());
+        }
+
+        writer.writeInt(this.controls.size());
+
+        for (Map.Entry<ScrConsolePlacement.Dialog, Map<Integer, ControlSetting>> dialog : this.controls.entrySet()) {
+            writer.writeInt(dialog.getKey().ordinal());
+            writer.writeInt(dialog.getValue().size());
+
+            for (Map.Entry<Integer, ControlSetting> control : dialog.getValue().entrySet()) {
+                ControlSetting setting = control.getValue();
+
+                writer.writeInt(control.getKey());
+                writer.writeBoolean(setting.visibilitySet);
+                writer.writeBoolean(setting.visible);
+                writer.writeBoolean(setting.positionSet);
+                writer.writeInt(setting.left);
+                writer.writeInt(setting.top);
+            }
+        }
+
+        writer.writeInt(this.minimapSize);
+
+        writer.writeBooleans(this.readoutVisibilitySet);
+        writer.writeBooleans(this.readoutVisible);
+
+        for (Picture art : this.arts) {
+            references.write(writer, art);
+        }
+
+        for (Picture icon : this.resourceIcons) {
+            references.write(writer, icon);
+        }
+    }
+
+    /**
+     * Reads the settings back from a state snapshot that {@link #writeSnapshot} wrote in this process, replacing the current ones; the change
+     * count grows.
+     *
+     * @param reader     the reader of the snapshot
+     * @param references the numbers of the objects the settings refer to, those the writer used
+     * @throws IOException if the snapshot ends early or holds values or numbers that do not fit the settings
+     */
+    public void readSnapshot(@NotNull StateSnapshotReader reader, @NotNull SnapshotReferences references) throws IOException {
+        ScrConsolePlacement.Anchor[] anchorValues = ScrConsolePlacement.Anchor.values();
+        ScrConsolePlacement.Dialog[] dialogValues = ScrConsolePlacement.Dialog.values();
+
+        this.artVisible = reader.readBoolean();
+
+        reader.readBooleans(this.visibilitySet);
+        reader.readBooleans(this.visible);
+
+        reader.readBooleans(this.positionSet);
+        reader.readInts(this.lefts);
+        reader.readInts(this.tops);
+
+        for (int index = 0; index < this.anchors.length; index++) {
+            this.anchors[index] = anchorValues[readOrdinal(reader, anchorValues.length)];
+        }
+
+        this.controls.clear();
+
+        int dialogCount = reader.readCount(Integer.BYTES);
+
+        for (int dialogIndex = 0; dialogIndex < dialogCount; dialogIndex++) {
+            Map<Integer, ControlSetting> settings = new LinkedHashMap<>();
+            ScrConsolePlacement.Dialog dialog = dialogValues[readOrdinal(reader, dialogValues.length)];
+            int controlCount = reader.readCount(Integer.BYTES);
+
+            for (int controlIndex = 0; controlIndex < controlCount; controlIndex++) {
+                int control = reader.readInt();
+                ControlSetting setting = new ControlSetting();
+
+                setting.visibilitySet = reader.readBoolean();
+                setting.visible       = reader.readBoolean();
+                setting.positionSet   = reader.readBoolean();
+                setting.left          = reader.readInt();
+                setting.top           = reader.readInt();
+
+                settings.put(control, setting);
+            }
+
+            this.controls.put(dialog, settings);
+        }
+
+        this.minimapSize = reader.readInt();
+
+        reader.readBooleans(this.readoutVisibilitySet);
+        reader.readBooleans(this.readoutVisible);
+
+        for (int index = 0; index < this.arts.length; index++) {
+            this.arts[index] = references.read(reader, Picture.class);
+        }
+
+        for (int index = 0; index < this.resourceIcons.length; index++) {
+            this.resourceIcons[index] = references.read(reader, Picture.class);
+        }
+
+        this.changeCount++;
     }
 }

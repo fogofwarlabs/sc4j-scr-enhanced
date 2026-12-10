@@ -81,7 +81,7 @@ public final class ScriptValueUtils {
         }
 
         /**
-         * Reads a length or count, which cannot exceed the bytes left since every element takes one byte at least.
+         * Reads a length or count, at most the number of bytes left.
          */
         private int readLength() {
             int value = 0;

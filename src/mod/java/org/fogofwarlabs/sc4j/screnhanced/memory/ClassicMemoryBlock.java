@@ -150,10 +150,10 @@ public final class ClassicMemoryBlock implements ClassicRegion {
     /**
      * Reads this part of the simulation state back, replacing the current values.
      * <p>
-     * The change count grows, so what readers derived from the bytes before is read again.
+     * The change count grows.
      *
      * @param reader the reader of the snapshot
-     * @throws IOException if the snapshot ends early or holds bytes that do not fit this block
+     * @throws IOException if the snapshot ends early or its values do not fit this part
      */
     @Override
     public void readSnapshot(@NotNull StateSnapshotReader reader) throws IOException {

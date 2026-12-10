@@ -20,6 +20,7 @@ public final class ScriptModuleNameUtils {
      * The prefix of the names of the module wrapper.
      */
     public static final @NotNull String RESERVED_PREFIX = "__sc4j";
+
     /**
      * The parameters of the module wrapper: the names that each module has besides the hook names.
      */

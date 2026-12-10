@@ -21,24 +21,24 @@ import java.nio.charset.StandardCharsets;
  * <p>
  * Single-player games and replays are inspectable ({@link #isInspectable}); a game whose type is not known yet and a live multiplayer game are
  * not. The script runtime of a game moves to the debug build at its first frame start only while the server runs and the game is inspectable
- * ({@link #isDebuggable}), so that a live multiplayer game always runs the release build. The inspector attaches to the inspectable game
- * whose debuggable script runtime calls {@link #onFrameStarted} while the server runs, and leaves the previous one. Console code of DevTools
- * runs when the game thread calls {@link #onFrameStarted}, at the frame start, after the script's frame, or within a pause of the debugger. A
+ * ({@link #isDebuggable}); a live multiplayer game always runs the release build. The inspector attaches to the inspectable game whose
+ * debuggable script runtime calls {@link #onFrameStarted} while the server runs, and leaves the previous one. Console code of DevTools runs
+ * when the game thread calls {@link #onFrameStarted}, at the frame start, after the script's frame, or within a pause of the debugger. A
  * single-player game ({@link #isSharedGame}) has a context of shared code, the default one, and a context of local code; a replay has only the
- * local context, so that the console cannot make the replay differ from the game. The log output of a game ({@link #createLogOutput}) sends
- * the script's {@code log} messages and errors of the attached game to the sessions.
+ * local context. The log output of a game ({@link #createLogOutput}) sends the script's {@code log} messages and errors of the attached game
+ * to the sessions.
  * <p>
  * The game thread calls {@link #onFrameStarted}, {@link #onFramePlayed} and the log outputs; any thread starts and stops the server of
  * {@link #getInspector()}.
  */
 public final class ScriptGameInspector {
     /**
-     * The default port of the server, next to the ports of the Node.js inspector (9229) and of Chrome's remote debugging (9222).
+     * The default port of the server.
      */
     public static final int DEFAULT_PORT = 9339;
+
     /**
-     * The system property whose port starts the server of {@link #getShared()}; internal: {@code run --inspect} sets it for the client it
-     * starts.
+     * The system property whose port starts the server of {@link #getShared()}; {@code run --inspect} sets it for the client it starts.
      */
     public static final @NotNull String PORT_PROPERTY = "sc4j.scr-enhanced.inspect";
 
@@ -74,8 +74,7 @@ public final class ScriptGameInspector {
     }
 
     /**
-     * Tells whether the console of a game runs shared code by default: in a single-player game, which has no peer whose game could differ.
-     * Replays run local code only.
+     * Tells whether the console of a game runs shared code by default: in a live single-player game. Replays run local code only.
      *
      * @param game the game
      * @return {@code true} if the game is a live single-player game, {@code false} otherwise
@@ -87,8 +86,8 @@ public final class ScriptGameInspector {
     }
 
     /**
-     * Tells whether the inspector may attach to a game: a replay or a single-player game, so that no player's debugger or console can make the
-     * game differ between the players. A live game without a trigger context, whose type is not known yet, is not inspectable.
+     * Tells whether the inspector may attach to a game: a replay or a single-player game. A live game without a trigger context, whose type is
+     * not known yet, is not inspectable.
      *
      * @param game the game
      * @return {@code true} if the game is a replay or a single-player game, {@code false} otherwise
@@ -165,12 +164,11 @@ public final class ScriptGameInspector {
         }
 
         String code = current.isShared() ? "shared code" : "local code";
-        String announcement = Exceptions.format("DevTools console: {0}:{1}, {2}", ScriptInspector.HOST, Integer.toString(this.inspector.getPort()),
-                                                code);
+        String announcement = Exceptions.format("DevTools console: {0}:{1}, {2}",
+                                                ScriptInspector.HOST, Integer.toString(this.inspector.getPort()), code);
 
         current.setAnnounced();
-        current.getGame().getInterfaceLink().getMessageLines().writeGameMessage(announcement.getBytes(StandardCharsets.UTF_8),
-                                                                                ANNOUNCE_MILLISECONDS);
+        current.getGame().getInterfaceLink().getMessageLines().writeGameMessage(announcement.getBytes(StandardCharsets.UTF_8), ANNOUNCE_MILLISECONDS);
     }
 
     /**

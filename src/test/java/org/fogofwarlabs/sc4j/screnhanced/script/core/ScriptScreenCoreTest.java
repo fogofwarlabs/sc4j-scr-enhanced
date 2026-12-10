@@ -23,10 +23,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Tests the drawing of map scripts ({@code onRender}, {@code screen}, {@code core.screen}, {@code core.world}, {@code core.ground},
- * {@code core.minimap}) on a game without game data: the draw list of each space in call order, the refusal outside {@code onRender}, the
- * dropped list of a call over its budget, the local screen and its scale, the colour, font and alignment values, the images, the classic screen
- * pixels and the call without a submitter, as in a replay.
+ * Tests the map script drawing API ({@code onRender}, {@code screen}, {@code core.screen}, {@code core.world}, {@code core.ground},
+ * {@code core.minimap}), its values, images and classic screen pixels on a game without game data.
  */
 final class ScriptScreenCoreTest {
     private static final int MAP_TILE_SIZE = 4;
@@ -63,7 +61,7 @@ final class ScriptScreenCoreTest {
     }
 
     /**
-     * Creates a runtime of a main script, whose log lines go to a list.
+     * Creates a {@link ScriptRuntime} instance that runs the given main script and adds its log lines to {@code lines}.
      */
     private static @NotNull ScriptRuntime createRuntime(@NotNull Game game, @NotNull String source, @NotNull List<String> lines) throws IOException {
         ScriptPackage scriptPackage = ScriptPackage.create(ScriptManifest.parse(MANIFEST.getBytes(StandardCharsets.UTF_8)),

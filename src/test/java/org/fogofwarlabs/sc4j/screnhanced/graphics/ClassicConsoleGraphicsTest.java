@@ -21,13 +21,8 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 
 /**
- * Checks the classic console: a written dialog rectangle moves the dialog, the text box included, a written control rectangle moves the control in
- * its dialog, a cleared visible flag hides the control, a written picture size hides the dialog and shows its picture at its rectangle, and a
- * written console transparency shows the console and the pictures only at its shown pixels, a console area owner shows its written picture, and
- * written resource icons replace the installed ones; a map script's console settings, those of the controls included, win over EUD memory for
- * the items they set until the script restores them; the script's art and readout settings reach the placement on their own, minimap-only
- * hides the art and every part but the minimap, the text box and the message lines, the console is hidden exactly while every part is, a
- * hidden art makes the play view the whole screen height, and a restore places the console as at the capture.
+ * Checks that {@link ClassicConsoleGraphics} places, hides, masks and pictures the console dialogs, controls, readouts and resource icons from
+ * EUD memory and map script settings, and restores the placement of a capture.
  */
 final class ClassicConsoleGraphicsTest {
     private static final int WIDTH = ClassicMemory.SCREEN_WIDTH;
@@ -164,6 +159,7 @@ final class ClassicConsoleGraphicsTest {
         space.writeDword(dialog + ClassicDialogStructure.PICTURE_SIZE_OFFSET, PICTURE_HEIGHT << Short.SIZE | PICTURE_WIDTH);
         space.writeDword(picture, PICTURE_ROW);
     }
+
 
     @Test
     void the_installed_console_stays_until_a_map_writes_it() {

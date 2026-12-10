@@ -12,8 +12,7 @@ import java.io.IOException;
 import java.util.List;
 
 /**
- * Tests the frame's events of {@code core.events}: the records of the events delivered at a frame start, which reading does not take, the
- * event objects of the hooks over the same records, and the kinds and their names.
+ * Tests the frame's event records of {@code core.events}, the hook event objects over them and the event kind names.
  */
 final class ScriptEventCoreTest {
     private static final int MAP_TILE_SIZE = 4;
@@ -32,6 +31,7 @@ final class ScriptEventCoreTest {
 
         return game;
     }
+
 
     @Test
     void get_frame_events_returns_the_records_of_the_frame_without_taking_them() throws IOException {

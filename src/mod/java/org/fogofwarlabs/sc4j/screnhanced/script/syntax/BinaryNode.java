@@ -52,6 +52,9 @@ public final class BinaryNode extends SyntaxNode {
     }
 
 
+    /**
+     * Adds the children of the node in source order.
+     */
     @Override
     void addChildren(@NotNull List<SyntaxNode> children) {
         children.add(this.left);

@@ -19,9 +19,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * Tests a script button of {@code display.commandCard.createButton} in live melee games: the local state from {@code isEnabled} over the
- * local selection, and the press that reaches {@code onPressed} with the units the sender had selected when the command ran, filtered by
- * {@code isEnabled}, the same in the pressing game and in a game that only replays the command.
+ * Tests that a script button press reaches {@code onPressed} with the selection at command execution, filtered by {@code isEnabled}.
  */
 @RequiresInstallation
 @ExtendWith(GameResourcesExtension.class)
@@ -63,6 +61,7 @@ final class ScriptButtonGameTest {
     private static int @NotNull [] readIds(@NotNull String text) {
         return Arrays.stream(text.split(",")).mapToInt(Integer::parseInt).toArray();
     }
+
 
     @Test
     void a_press_runs_on_pressed_with_the_selection_of_its_execution_filtered_by_is_enabled(@NotNull InstallationTestResources resources) throws IOException {

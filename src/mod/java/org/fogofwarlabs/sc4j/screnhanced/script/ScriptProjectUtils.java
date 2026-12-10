@@ -27,8 +27,8 @@ import java.util.stream.Stream;
  * but the two declaration files, every file its own module, the sources {@value #SOURCE_FOLDER} compiled into {@value #SCRIPT_FOLDER}), the
  * two declaration files, {@value #SOURCE_FOLDER}/{@value #MAIN_SOURCE_FILE_NAME} (the example in TypeScript, with {@code defineHooks}) and
  * the script folder {@value #SCRIPT_FOLDER} with {@value ScriptManifest#FILE_NAME} (the project folder name and the main script
- * {@value #MAIN_FILE_NAME}, which tsc writes) and the empty resource folder. The sources and the declarations lie outside the script folder, so
- * that {@code pack} reads only the manifest, the compiled scripts with their source maps and the resources.
+ * {@value #MAIN_FILE_NAME}, which tsc writes) and the empty resource folder. The sources and the declarations lie outside the script folder;
+ * {@code pack} reads only the manifest, the compiled scripts with their source maps and the resources.
  */
 public final class ScriptProjectUtils {
     /**

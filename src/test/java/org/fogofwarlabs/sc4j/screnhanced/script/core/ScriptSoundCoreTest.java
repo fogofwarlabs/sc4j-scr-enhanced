@@ -19,9 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Tests {@code core.sound} and {@code display.sound} on a game without game data: a sound of shared code joins the game's sounds at once,
- * a sound of local code at the next frame start, a sound file of the resources as a sound id past the sound table that the runtime answers with
- * the file, and the refusals.
+ * Tests that {@code core.sound} and {@code display.sound} queue table sounds and resource sound files on a game without game data.
  */
 final class ScriptSoundCoreTest {
     private static final int MAP_TILE_SIZE = 4;

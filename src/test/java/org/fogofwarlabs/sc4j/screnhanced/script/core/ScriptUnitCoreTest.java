@@ -12,22 +12,37 @@ import java.io.IOException;
 import java.util.List;
 
 /**
- * Tests {@code core.unit} and the {@code Unit} objects of the prelude in a live melee game: reading the start units, shown and raw hit
- * points, creating and killing through the trigger routines, damage with and without the weapon damage routine, one object per unit with one
- * {@code timers} object, {@code exists()} after death, the doodad state, resource amount and hangar routines, and the quiet creation with
- * its placement search.
+ * Tests that {@code core.unit} and the prelude {@code Unit} objects read and change units in a live melee game.
  */
 @RequiresInstallation
 @ExtendWith(GameResourcesExtension.class)
 final class ScriptUnitCoreTest {
     /**
-     * The frames the doodad test runs after its start, so that the disabled unit runs its DisableDoodad order.
+     * The frames the doodad test runs after its start.
      */
     private static final int DOODAD_FRAMES = 8;
     /**
      * The frames the status timer test runs after its start, two status steps of eight frames.
      */
     private static final int STATUS_FRAMES = 16;
+
+    /**
+     * Runs a melee game with the given script for {@link #STATUS_FRAMES} frames.
+     *
+     * @param resources the installation resources
+     * @param source    the main script
+     * @return the state hash of the game at the end
+     */
+    private static long runUnitChanges(@NotNull InstallationTestResources resources, @NotNull String source) throws IOException {
+        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), source)) {
+            for (int frame = 0; frame < STATUS_FRAMES; frame++) {
+                scenario.stepFrame();
+            }
+
+            return scenario.getGame().getEngineGame().computeStateHash();
+        }
+    }
+
 
     @Test
     void units_read_the_start_units_in_slot_order(@NotNull InstallationTestResources resources) throws IOException {
@@ -545,20 +560,5 @@ final class ScriptUnitCoreTest {
 
         Assertions.assertEquals(first, second);
         Assertions.assertNotEquals(first, unchanged);
-    }
-
-    /**
-     * Runs a melee game with a script for the status frames.
-     *
-     * @return the state hash of the game at the end
-     */
-    private static long runUnitChanges(@NotNull InstallationTestResources resources, @NotNull String source) throws IOException {
-        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), source)) {
-            for (int frame = 0; frame < STATUS_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
-
-            return scenario.getGame().getEngineGame().computeStateHash();
-        }
     }
 }

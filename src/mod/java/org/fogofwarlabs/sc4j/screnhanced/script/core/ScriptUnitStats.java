@@ -1,28 +1,32 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.engine.state.StateHash;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
 import org.fogofwarlabs.sc4j.scr.game.unit.Unit;
 import org.fogofwarlabs.sc4j.scr.game.unit.UnitPool;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.function.Supplier;
 
 /**
  * The stats a game's script gives single units ({@code core.unit}): a weapon range bonus added to the maximum range of the unit's weapons, a speed
  * percentage of its movement speeds and acceleration, and its maximum hit points. The simulation reads them through the adjustments of the
- * script's simulation plugin, so they answer without allocating.
+ * script's simulation plugin; the reads do not allocate.
  * <p>
  * A unit's stats last while its unit pool slot holds the same unit (the slot is allocated and keeps its generation); a slot that holds another
- * unit has the native stats. The stats are written in shared code only, so every peer and every replay holds the same stats; a game with a
- * script cannot be saved, so the stats are not saved.
+ * unit has the native stats. The stats are written in shared code only. They are not saved; a game with a script cannot be saved.
  */
 public final class ScriptUnitStats {
     /**
      * The speed percentage of a unit without one: the native speeds.
      */
     public static final int NATIVE_SPEED_PERCENT = 100;
+
     /**
      * The maximum hit points of a unit without its own: those of its type.
      */
@@ -113,8 +117,7 @@ public final class ScriptUnitStats {
      * Sets the unit's own maximum hit points.
      *
      * @param unit             a live unit
-     * @param maximumHitPoints the maximum hit points with eight fractional bits, at least {@code 1}, or {@link #TYPE_MAXIMUM_HIT_POINTS} for
-     *                         those of its type
+     * @param maximumHitPoints the maximum hit points with eight fractional bits, at least {@code 1}, or {@link #TYPE_MAXIMUM_HIT_POINTS} for those of its type
      */
     public void setMaximumHitPoints(@NotNull Unit unit, int maximumHitPoints) {
         int index = this.claimIndex(unit);
@@ -164,6 +167,54 @@ public final class ScriptUnitStats {
         int index = this.findIndex(unit);
 
         return index < 0 || this.maximumHitPoints[index] == TYPE_MAXIMUM_HIT_POINTS ? maximumHitPoints : this.maximumHitPoints[index];
+    }
+
+    /**
+     * Writes the stats by slot into a state snapshot: the generation the stats belong to, the weapon range bonus, the speed percentage and the
+     * maximum hit points of every slot.
+     *
+     * @param writer the writer of the snapshot
+     */
+    public void writeSnapshot(@NotNull StateSnapshotWriter writer) {
+        writer.writeInts(this.generations);
+        writer.writeInts(this.weaponRangeBonuses);
+        writer.writeInts(this.speedPercents);
+        writer.writeInts(this.maximumHitPoints);
+    }
+
+    /**
+     * Reads the stats by slot back from a state snapshot, replacing the current ones.
+     *
+     * @param reader the reader of the snapshot
+     * @throws IOException if the snapshot ends early or its arrays differ in length
+     */
+    public void readSnapshot(@NotNull StateSnapshotReader reader) throws IOException {
+        int[] readGenerations = reader.readIntArray();
+        int[] readBonuses = reader.readIntArray();
+        int[] readPercents = reader.readIntArray();
+        int[] readMaximumHitPoints = reader.readIntArray();
+
+        if (readBonuses.length != readGenerations.length || readPercents.length != readGenerations.length ||
+            readMaximumHitPoints.length != readGenerations.length) {
+            throw Exceptions.newIOException("The state snapshot holds unit stats of different lengths.");
+        }
+
+        this.generations        = readGenerations;
+        this.weaponRangeBonuses = readBonuses;
+        this.speedPercents      = readPercents;
+        this.maximumHitPoints   = readMaximumHitPoints;
+    }
+
+    /**
+     * Mixes the stats by slot into a state hash.
+     *
+     * @param hash the hash being computed
+     */
+    public void contributeStateHash(@NotNull StateHash hash) {
+        hash.mixArray(this.generations);
+        hash.mixArray(this.weaponRangeBonuses);
+        hash.mixArray(this.speedPercents);
+        hash.mixArray(this.maximumHitPoints);
     }
 
     /**

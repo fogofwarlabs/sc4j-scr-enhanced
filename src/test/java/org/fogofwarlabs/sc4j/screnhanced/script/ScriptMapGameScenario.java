@@ -53,6 +53,7 @@ final class ScriptMapGameScenario implements AutoCloseable {
      * @param folder     the folder of the packed map
      * @param mainSource the text of the main script, or {@code null} for the installed map without a script
      * @return the started scenario
+     * @throws IOException if a map file cannot be read or written
      */
     static @NotNull ScriptMapGameScenario startMelee(@NotNull GameData gameData, @NotNull Path folder, @Nullable String mainSource) throws IOException {
         return startMelee(gameData, folder, mainSource, Map.of());
@@ -66,6 +67,7 @@ final class ScriptMapGameScenario implements AutoCloseable {
      * @param mainSource the text of the main script, or {@code null} for the installed map without a script
      * @param resources  the resource contents by name
      * @return the started scenario
+     * @throws IOException if a map file cannot be read or written
      */
     static @NotNull ScriptMapGameScenario startMelee(@NotNull GameData gameData, @NotNull Path folder, @Nullable String mainSource,
                                                      @NotNull Map<String, byte[]> resources) throws IOException {
@@ -81,10 +83,12 @@ final class ScriptMapGameScenario implements AutoCloseable {
      * @param resources    the resource contents by name
      * @param protectedMap whether the packed map is protected, with the main script in protected form
      * @return the started scenario
+     * @throws IOException if a map file cannot be read or written
      */
     static @NotNull ScriptMapGameScenario startMelee(@NotNull GameData gameData, @NotNull Path folder, @Nullable String mainSource,
                                                      @NotNull Map<String, byte[]> resources, boolean protectedMap) throws IOException {
-        Path map = mainSource == null ? ExternalInput.INSTALLATION.getPath().resolve(MAP_PATH) : packMap(folder, mainSource, resources, protectedMap);
+        Path map = mainSource == null ? ExternalInput.INSTALLATION.getPath().resolve(MAP_PATH)
+                                      : packMap(folder, mainSource, resources, protectedMap);
 
         return new ScriptMapGameScenario(gameData, map);
     }
@@ -97,6 +101,7 @@ final class ScriptMapGameScenario implements AutoCloseable {
      * @param resources    the resource contents by name
      * @param protectedMap whether the packed map is protected, with the main script in protected form
      * @return the packed map
+     * @throws IOException if a map file cannot be read or written
      */
     static @NotNull Path packMap(@NotNull Path folder, @NotNull String mainSource, @NotNull Map<String, byte[]> resources, boolean protectedMap) throws IOException {
         Path map = ExternalInput.INSTALLATION.getPath().resolve(MAP_PATH);

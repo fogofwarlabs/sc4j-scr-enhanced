@@ -34,7 +34,7 @@ import java.util.zip.Deflater;
  * zlib stream is not smaller.
  * <p>
  * The padding keeps every MPQ range that the map reader reads past the end of the map, the header, the hash table and the block table, read as
- * zeros as before, and the trailer outside the archive size of the header; it is empty for a map whose archive ends at its last byte. An archive
+ * zeros, and the trailer outside the archive size of the header; it is empty for a map whose archive ends at its last byte. An archive
  * size more than {@value #MAXIMUM_PADDING} bytes past the end of the map gets no padding.
  * <p>
  * A replay section ({@value #REPLAY_SECTION}) holds a trailer with the flag {@value #REFERENCED_RESOURCES_FLAG}, no padding and the resources
@@ -178,6 +178,44 @@ public final class ScriptStorageUtils {
         }
 
         return readContents(mapFile, footer, trailerStart + footer.paddingSize, trailerDescription);
+    }
+
+    /**
+     * Reads the script trailer of a map archive as {@link #readTrailer(byte[], String)} does, reading only the footer and the trailer bytes of the
+     * archive.
+     *
+     * @param archive     the map archive, opened from contents or from its file
+     * @param description the map name used in messages
+     * @return the trailer, or {@code null} if the archive does not end with the trailer magic
+     * @throws IOException if the archive cannot be read, or it ends with the trailer magic but the trailer is not valid
+     */
+    public static @Nullable ScriptTrailer readTrailer(@NotNull MpqArchive archive, @NotNull String description) throws IOException {
+        long archiveLength = archive.getArchiveLength();
+
+        if (archiveLength < FOOTER_SIZE) {
+            return null;
+        }
+
+        String trailerDescription = "script trailer of " + description;
+        byte[] footerBytes = new byte[FOOTER_SIZE];
+
+        archive.readArchiveBytes(archiveLength - FOOTER_SIZE, footerBytes, 0, FOOTER_SIZE);
+
+        Footer footer = readFooter(ByteBuffer.wrap(footerBytes), archiveLength, trailerDescription);
+
+        if (footer == null) {
+            return null;
+        }
+
+        if (footer.trailerSize > MpqArchive.MAXIMUM_FILE_SIZE) {
+            throw Exceptions.newIOException("The {0} declares {1} trailer bytes, more than an array holds.", trailerDescription, footer.trailerSize);
+        }
+
+        byte[] trailer = new byte[(int) footer.trailerSize];
+
+        archive.readArchiveBytes(archiveLength - trailer.length, trailer, 0, trailer.length);
+
+        return readTrailer(trailer, description);
     }
 
     /**

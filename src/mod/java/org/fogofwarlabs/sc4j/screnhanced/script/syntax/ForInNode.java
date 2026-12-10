@@ -10,6 +10,7 @@ import java.util.List;
 public final class ForInNode extends LoopNode {
     private final boolean of;
     private final boolean await;
+
     private final @NotNull SyntaxNode left;
     private final @NotNull SyntaxNode right;
 
@@ -18,6 +19,7 @@ public final class ForInNode extends LoopNode {
 
         this.of    = of;
         this.await = await;
+
         this.left  = left;
         this.right = right;
     }
@@ -51,6 +53,9 @@ public final class ForInNode extends LoopNode {
     }
 
 
+    /**
+     * Adds the children of the node in source order.
+     */
     @Override
     void addChildren(@NotNull List<SyntaxNode> children) {
         children.add(this.left);

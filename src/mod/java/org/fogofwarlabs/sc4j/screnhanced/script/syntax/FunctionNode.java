@@ -42,8 +42,8 @@ public final class FunctionNode extends SyntaxNode {
     private final boolean generator;
     private final boolean strict;
 
-    FunctionNode(@NotNull Kind kind, @Nullable IdentifierNode name, @NotNull List<SyntaxNode> parameters, @NotNull SyntaxNode body, boolean async,
-                 boolean generator, boolean strict) {
+    FunctionNode(@NotNull Kind kind, @Nullable IdentifierNode name, @NotNull List<SyntaxNode> parameters, @NotNull SyntaxNode body,
+                 boolean async, boolean generator, boolean strict) {
         this.kind       = kind;
         this.name       = name;
         this.parameters = parameters;
@@ -117,6 +117,9 @@ public final class FunctionNode extends SyntaxNode {
     }
 
 
+    /**
+     * Adds the children of the node in source order.
+     */
     @Override
     void addChildren(@NotNull List<SyntaxNode> children) {
         if (this.name != null) {

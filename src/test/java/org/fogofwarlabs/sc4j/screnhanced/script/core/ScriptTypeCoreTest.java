@@ -14,8 +14,8 @@ import java.io.IOException;
 import java.util.List;
 
 /**
- * Tests the {@code ImageType} names that {@code core.imageType} builds from the installed GRP paths and drawing functions, the {@code SpriteType}
- * and {@code FlingyType} names from their images, and the image types whose HD anims the image types draw after the installed {@code images.rel}.
+ * Tests the {@code ImageType}, {@code SpriteType} and {@code FlingyType} names and the HD anim image types the scripts read from the installed
+ * game data.
  */
 @RequiresInstallation
 @ExtendWith(GameResourcesExtension.class)

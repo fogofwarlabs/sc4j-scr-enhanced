@@ -13,9 +13,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
- * Tests {@code core.strings}, {@code core.messages} and their upper layer ({@code strings}, {@code messages}, {@code UnitType.setName}) on a game
- * without game data: the {@code stat_txt} strings the game's text lookup shows instead, in shared and in local code, the cleared message lines,
- * and the message lines and the next line read and written as EUD writes, which keep the lines' expiry.
+ * Tests that {@code core.strings}, {@code core.messages} and their prelude layer override {@code stat_txt} strings and read and write the
+ * message lines on a game without game data.
  */
 final class ScriptTextCoreTest {
     private static final int MAP_TILE_SIZE = 4;

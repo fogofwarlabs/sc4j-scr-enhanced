@@ -13,17 +13,14 @@ public final class ScrEnhancedTestResources {
      * The system property, set by the build for every test task, that names the built mod jar {@code scr-enhanced.jar}.
      */
     public static final @NotNull String MOD_JAR_PROPERTY = "sc4j.screnhanced.jar";
-
     /**
      * The system property, set by the build for every test task, that names the built SC:R mod jar {@code scr.jar}.
      */
     public static final @NotNull String SCR_MOD_JAR_PROPERTY = "sc4j.scr.jar";
-
     /**
      * The system property, set by the build for every test task, that names the overlay folder {@code overlay}.
      */
     public static final @NotNull String OVERLAY_PROPERTY = "sc4j.screnhanced.overlay";
-
     /**
      * The system property, set by the build for every test task, that names the folder of the mod's own resources {@code src/mod/resources}.
      */

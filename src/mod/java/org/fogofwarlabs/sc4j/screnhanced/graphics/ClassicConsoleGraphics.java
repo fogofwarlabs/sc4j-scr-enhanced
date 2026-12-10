@@ -67,8 +67,10 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin, SnapshotCont
 
     private static final int TOP_OFFSET = ClassicDialogStructure.RECTANGLE_OFFSET + Short.BYTES;
     private static final int HEIGHT_OFFSET = ClassicDialogStructure.PICTURE_SIZE_OFFSET + Short.BYTES;
+
     private static final int BYTE_SHIFT = 8;
     private static final int BYTE_MASK = 0xFF;
+
     private static final int TABLE_ROW_SIZE = 2;
     private static final int TRANSPARENCY_PAIR_SIZE = 2;
 
@@ -124,6 +126,43 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin, SnapshotCont
             return (short) LittleEndianUtils.readUnsigned16(this.image, TOP_OFFSET);
         }
     }
+
+    /**
+     * Decodes a console transparency into a mask of the shown pixels.
+     *
+     * @param data  the transparency data
+     * @param width the screen width in pixels
+     * @param mask  the mask of one screen, rows from the top, set to the shown pixels
+     */
+    static void decodeTransparency(byte @NotNull [] data, int width, boolean @NotNull [] mask) {
+        Arrays.fill(mask, false);
+
+        int index = 0;
+
+        for (int row = 0; row < mask.length / width; row++) {
+            int column = 0;
+
+            while (index + 1 < data.length) {
+                int skipped = data[index] & BYTE_MASK;
+                int copied = data[index + 1] & BYTE_MASK;
+
+                index += TRANSPARENCY_PAIR_SIZE;
+
+                if (skipped == 0 && copied == 0) {
+                    break;
+                }
+
+                column += skipped;
+
+                for (int pixel = 0; pixel < copied; pixel++, column++) {
+                    if (column < width) {
+                        mask[row * width + column] = true;
+                    }
+                }
+            }
+        }
+    }
+
 
     private final @NotNull Supplier<@Nullable ConsoleSettings> settingsSource;
     private @Nullable ConsoleSettings settings;
@@ -281,12 +320,12 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin, SnapshotCont
     }
 
     /**
-     * Reads this part of the simulation state back, replacing the current values. The game's address space is restored before, so the plugin
-     * observes the same dialogs as the written one, or forgets them for a snapshot without an address space; the placement and the resource icons
-     * are made again at their next use.
+     * Reads this part of the simulation state back, replacing the current values.
+     * <p>
+     * The game's address space must be restored first. A snapshot without an address space clears the observed dialogs.
      *
      * @param reader the reader of the snapshot
-     * @throws IOException if the snapshot ends early, holds observed dialogs where the game has no address space or other dialogs, or bytes that do not fit them
+     * @throws IOException if the snapshot ends early or its values do not fit this part
      */
     @Override
     public void readSnapshot(@NotNull StateSnapshotReader reader) throws IOException {
@@ -512,6 +551,7 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin, SnapshotCont
         if (this.changed || change != this.settingsChange) {
             this.changed        = false;
             this.settingsChange = change;
+
             this.update(current);
         }
 
@@ -683,42 +723,6 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin, SnapshotCont
 
                     this.pixels[offset] = observed.picture[source];
                     this.shown[offset]  = true;
-                }
-            }
-        }
-    }
-
-    /**
-     * Decodes a console transparency into a mask of the shown pixels.
-     *
-     * @param data  the transparency data
-     * @param width the screen width in pixels
-     * @param mask  the mask of one screen, rows from the top, set to the shown pixels
-     */
-    static void decodeTransparency(byte @NotNull [] data, int width, boolean @NotNull [] mask) {
-        Arrays.fill(mask, false);
-
-        int index = 0;
-
-        for (int row = 0; row < mask.length / width; row++) {
-            int column = 0;
-
-            while (index + 1 < data.length) {
-                int skipped = data[index] & BYTE_MASK;
-                int copied = data[index + 1] & BYTE_MASK;
-
-                index += TRANSPARENCY_PAIR_SIZE;
-
-                if (skipped == 0 && copied == 0) {
-                    break;
-                }
-
-                column += skipped;
-
-                for (int pixel = 0; pixel < copied; pixel++, column++) {
-                    if (column < width) {
-                        mask[row * width + column] = true;
-                    }
                 }
             }
         }

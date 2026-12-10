@@ -26,13 +26,12 @@ import java.util.WeakHashMap;
 /**
  * Reserves the image, sprite and flingy entries that map scripts register types in ({@code ImageType.create} and the others) and adds the
  * generic scripts of those image types: {@value #IMAGE_COUNT} images, one shadow image, {@value #SPRITE_COUNT} sprites and {@value #FLINGY_COUNT}
- * flingy entries after the native entries ({@link ScrAddedGraphics}), the same in every session, so every game, replay and peer has the same
- * tables.
+ * flingy entries after the native entries ({@link ScrAddedGraphics}), the same in every session.
  * <p>
  * A reserved image starts as a copy of the Terran Marine's image with the {@code Still} script; a reserved sprite as a copy of the Marine's
  * sprite naming its reserved image, a reserved flingy entry as a copy of the Marine's flingy entry naming its reserved sprite. Each reserved
  * image and the shadow image read frames of their own path in the mod files: a one-pixel GRP until a game gives the path a file of its own
- * ({@link GameData#putGameFile}). No reserved image has an anim of its own, so the HD graphics load the base image's anim for all of them.
+ * ({@link GameData#putGameFile}). No reserved image has an anim of its own; the HD graphics load the base image's anim for all of them.
  * <p>
  * The scripts use native opcodes only: {@code Still} shows frame {@code 0} and waits until Death, which ends it a frame later;
  * {@code StillShadow} does the same after creating the shadow image below; {@code Shadow} follows the main image's frame each frame; and

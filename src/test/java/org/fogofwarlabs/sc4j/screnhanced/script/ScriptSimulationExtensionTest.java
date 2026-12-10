@@ -24,9 +24,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Tests which games {@link ScriptSimulationExtension} gives a script plugin and the resources it gets: a live game reads them from its map file
- * and stores its script with resource references in its replay, and the replay played back reads the resources from the map file of the install's
- * map folders, or fails without it; the replay of a protected map holds the protected scripts and the protected mark.
+ * Tests that {@link ScriptSimulationExtension} gives live and replayed games a script plugin with the resources of the map file.
  */
 @RequiresInstallation
 @ExtendWith(GameResourcesExtension.class)

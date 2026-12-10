@@ -9,9 +9,8 @@ import java.io.IOException;
 import java.util.List;
 
 /**
- * The classic memory of one game: the classic structures ({@link #createStructures}) that SC:R serves as zero or write-protected values, as nodes
- * of its own or smaller than the classic game, each served as the classic game laid it out, with its buffers on a heap of the game's own
- * ({@link ClassicHeap}). Every other address keeps what SC:R serves.
+ * The classic memory of one game: the classic structures ({@link #createStructures}) that SC:R does not serve in the classic layout, each
+ * served in the classic layout with its buffers on a heap of the game ({@link ClassicHeap}). Every other address keeps what SC:R serves.
  */
 public final class ClassicMemory implements ClassicMemorySource {
     /**

@@ -7,8 +7,8 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 /**
- * Tests the frame layout of a sheet: frame counts and positions, turning frame sets, the scale, the canvas an anchor widens, the limits, and the
- * extra pictures a sheet checks against its picture.
+ * Checks the frame counts, positions, turning frame sets, scale, anchored canvas and limits of {@link SheetLayout}, and the extra picture sizes
+ * {@link PictureSheet} accepts.
  */
 final class SheetLayoutTest {
     private static @NotNull SheetLayout create(int pictureWidth, int pictureHeight, int frameWidth, int frameHeight, int frameCount, int directions,
@@ -19,6 +19,7 @@ final class SheetLayoutTest {
     private static @NotNull Picture createPicture(int width, int height) {
         return new Picture(width, height, PixelLayer.ofRgba(new int[width * height]));
     }
+
 
     @Test
     void create_should_cut_every_whole_frame_row_by_row() {

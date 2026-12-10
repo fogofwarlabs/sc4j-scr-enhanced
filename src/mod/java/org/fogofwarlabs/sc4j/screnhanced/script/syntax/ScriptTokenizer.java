@@ -12,8 +12,8 @@ import java.util.TreeMap;
  * Splits the text of a script into tokens, one at a time, and records its comments.
  * <p>
  * A {@code /}, {@code /=} or <code>}</code> is read as a punctuator; the parser reads such a token again as a regular expression
- * ({@link #rescanRegExp}) or as the continuation of a template ({@link #rescanTemplate}) where its grammar expects one. Lines end with a line feed, a
- * carriage return, both, or a line or paragraph separator; columns count characters from {@code 1}.
+ * ({@link #rescanRegExp}) or as the continuation of a template ({@link #rescanTemplate}) where its grammar expects one.
+ * Lines end with a line feed, a carriage return, both, or a line or paragraph separator; columns count characters from {@code 1}.
  */
 final class ScriptTokenizer {
     private static final int LONGEST_PUNCTUATOR = 4;

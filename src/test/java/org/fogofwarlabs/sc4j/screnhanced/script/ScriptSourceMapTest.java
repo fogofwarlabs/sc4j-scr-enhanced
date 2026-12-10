@@ -19,9 +19,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Tests the file round trip of {@link ScriptSourceMap}, the lookup of original lines and of original locations through the protected lines and
- * the sources of compiled scripts, and the translation of the error locations that the script runtime logs for protected scripts back to the
- * original lines.
+ * Tests the file round trip of {@link ScriptSourceMap} and its translation of protected and compiled script locations to original locations.
  */
 final class ScriptSourceMapTest {
     private static final @NotNull String MAIN_SCRIPT = "main.js";
@@ -58,6 +56,7 @@ final class ScriptSourceMapTest {
 
         return Integer.parseInt(matcher.group(1));
     }
+
 
     @Test
     void write_then_read_gives_the_same_map(@TempDir @NotNull Path folder) throws IOException {

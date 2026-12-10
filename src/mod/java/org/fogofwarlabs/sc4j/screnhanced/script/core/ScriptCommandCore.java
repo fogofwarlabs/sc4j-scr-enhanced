@@ -1,5 +1,8 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
+import org.fogofwarlabs.sc4j.engine.state.StateHash;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
 import org.fogofwarlabs.sc4j.scr.game.order.UnitSelection;
 import org.fogofwarlabs.sc4j.scr.game.player.PlayerTable;
 import org.fogofwarlabs.sc4j.scr.game.presentation.LocalSelection;
@@ -12,18 +15,20 @@ import org.fogofwarlabs.sc4j.screnhanced.script.sync.ScriptValueUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.IOException;
 import java.util.*;
 
 /**
  * Defines {@code core.command}: the script commands, mod commands that carry one value from a peer to the scripts of every peer.
  * <p>
  * {@code submit(value)} encodes the value ({@link ScriptValueUtils}) and queues its commands for the local player's outgoing turn
- * ({@link ScriptCommandOutbox}): when the turn is full they wait for the next one, and in a replay or for an observer they are dropped. It
- * changes no game state and works anywhere; shared code, which runs on every peer, submits once per human peer. The mod commands of the
- * players join into values ({@link ScriptCommands}); each frame start ({@link #startFrame()}) makes the values that completed since the
- * previous one the frame's commands, in the order they ran. {@code getExecuted()} returns them as new records
- * {@code {player, value, selection, selectionGenerations}}: the sending player's slot id, a new copy of the value, and the ids and generations
- * of the live units the player had selected when the command that completed the value ran, on every call; it works in shared code only.
+ * ({@link ScriptCommandOutbox}): when the turn is full they wait for the next one, and in a replay, for an observer and while the local code's
+ * effects are held back ({@link ScriptGame#isEffectsHeldBack()}) they are dropped. It changes no game state and works anywhere; shared code,
+ * which runs on every peer, submits once per human peer. The mod commands of the players join into values ({@link ScriptCommands}); each
+ * frame start ({@link #startFrame()}) makes the values that completed since the previous one the frame's commands, in the order they ran.
+ * {@code getExecuted()} returns them as new records {@code {player, value, selection, selectionGenerations}}: the sending player's slot id, a
+ * new copy of the value, and the ids and generations of the live units the player had selected when the command that completed the value
+ * ran, on every call; it works in shared code only.
  */
 final class ScriptCommandCore {
     /**
@@ -142,6 +147,51 @@ final class ScriptCommandCore {
     }
 
     /**
+     * Writes the open values of the players, the waiting values and the frame's commands into a state snapshot; the outbox, which holds the
+     * local player's outgoing commands, is not written.
+     *
+     * @param writer the writer of the snapshot
+     */
+    void writeSnapshot(@NotNull StateSnapshotWriter writer) {
+        this.commands.writeSnapshot(writer);
+        writeCommands(writer, this.waiting);
+        writeCommands(writer, this.frameCommands);
+    }
+
+    /**
+     * Reads the open values, the waiting values and the frame's commands back from a state snapshot, replacing the current ones.
+     *
+     * @param reader the reader of the snapshot
+     * @throws IOException if the snapshot ends early
+     */
+    void readSnapshot(@NotNull StateSnapshotReader reader) throws IOException {
+        this.commands.readSnapshot(reader);
+        readCommands(reader, this.waiting);
+        readCommands(reader, this.frameCommands);
+    }
+
+    /**
+     * Mixes the open values, the waiting values and the frame's commands into a state hash: the player, the hash code of the value and the
+     * selection of each.
+     *
+     * @param hash the hash being computed
+     */
+    void contributeStateHash(@NotNull StateHash hash) {
+        this.commands.contributeStateHash(hash);
+
+        for (List<ExecutedCommand> executed : List.of(this.waiting, this.frameCommands)) {
+            hash.mix(executed.size());
+
+            for (ExecutedCommand command : executed) {
+                hash.mix(command.message.getPlayer());
+                hash.mix(Arrays.hashCode(command.message.getValue()));
+                hash.mixArray(command.units);
+                hash.mixArray(command.generations);
+            }
+        }
+    }
+
+    /**
      * Defines the functions of {@code core.command}.
      *
      * @param namespace the namespace
@@ -150,7 +200,9 @@ final class ScriptCommandCore {
         namespace.define("submit", 1, call -> {
             byte[] value = ScriptValueUtils.encode(call.getPlainValue(0));
 
-            this.outbox.add(ScriptCommands.split(value));
+            if (!this.scriptGame.isEffectsHeldBack()) {
+                this.outbox.add(ScriptCommands.split(value));
+            }
 
             return null;
         });
@@ -172,6 +224,35 @@ final class ScriptCommandCore {
 
             return records;
         });
+    }
+
+    /**
+     * Writes the values of a list: their count, then the player, the value and the selection of each.
+     */
+    private static void writeCommands(@NotNull StateSnapshotWriter writer, @NotNull List<ExecutedCommand> executed) {
+        writer.writeInt(executed.size());
+
+        for (ExecutedCommand command : executed) {
+            writer.writeInt(command.message.getPlayer());
+            writer.writeBytes(command.message.getValue());
+            writer.writeInts(command.units);
+            writer.writeInts(command.generations);
+        }
+    }
+
+    /**
+     * Reads the values {@link #writeCommands} wrote into a list.
+     */
+    private static void readCommands(@NotNull StateSnapshotReader reader, @NotNull List<ExecutedCommand> executed) throws IOException {
+        executed.clear();
+
+        int count = reader.readCount(Integer.BYTES);
+
+        for (int index = 0; index < count; index++) {
+            ScriptCommandMessage message = new ScriptCommandMessage(reader.readInt(), reader.readByteArray());
+
+            executed.add(new ExecutedCommand(message, reader.readIntArray(), reader.readIntArray()));
+        }
     }
 
     private static @NotNull List<Integer> createNumbers(int @NotNull [] values) {

@@ -29,14 +29,14 @@ import java.util.*;
  * Defines {@code core.resources} and {@code core.graphics}: the GRPs, anims, images and sounds of the map's resources, and the graphics they
  * replace.
  * <p>
- * {@code core.resources}: {@code has(name)}, {@code getGrp(name)}, {@code getAnim(name)}, {@code getImage(name)} and {@code getSound(name)}, and
- * {@code getImageWidth(id)} and {@code getImageHeight(id)} (the pixel size of an image handle). A resource name is relative to the resource folder
- * with {@code /} separators. {@code getGrp}, {@code getAnim}, {@code getImage} and {@code getSound} return the id of a resource handle, the same
- * id for the same name, after checking the resource once: a GRP header with a readable frame table whose frames decode, a single-entry anim of
- * asset scale {@code 4} (HD) or {@code 2} (HD2) with a canvas and a {@code diffuse} layer, a PNG or DDS picture that decodes
- * ({@link PictureFileUtils}), or a sound file that decodes ({@link WaveData#decode}: a RIFF WAVE of 8-bit, 16-bit or 24-bit PCM, mono or stereo,
- * or an Ogg Vorbis file), which {@code core.sound.playResourceAt} plays ({@link ScriptSoundCore}).
- * A missing or invalid resource throws an {@code Error}.
+ * {@code core.resources}: {@code has(name)}, {@code getGrp(name)}, {@code getAnim(name)}, {@code getImage(name)} and {@code getSound(name)},
+ * and {@code getImageWidth(id)} and {@code getImageHeight(id)} (the pixel size of an image handle). A resource name is relative to the resource
+ * folder with {@code /} separators. {@code getGrp}, {@code getAnim}, {@code getImage} and {@code getSound} return the id of a resource handle,
+ * the same id for the same name, after checking the resource once: a GRP header with a readable frame table whose frames decode, a
+ * single-entry anim of asset scale {@code 4} (HD) or {@code 2} (HD2) with a canvas and a {@code diffuse} layer, a PNG or DDS picture that
+ * decodes ({@link PictureFileUtils}), or a sound file that decodes ({@link WaveData#decode}: a RIFF WAVE of 8-bit, 16-bit or 24-bit PCM, mono
+ * or stereo, or an Ogg Vorbis file), which {@code core.sound.playResourceAt} plays ({@link ScriptSoundCore}). A missing or invalid resource
+ * throws an {@code Error}.
  * <p>
  * {@code getSheet(name, frameWidth, frameHeight, frameCount, directions, scale, anchorX, anchorY, teamColor, shadow, sd)} reads a PNG or DDS
  * picture as a sheet of frames ({@link PictureSheet}, {@link SheetLayout}): {@code frameCount}, {@code anchorX} and {@code anchorY} are
@@ -69,13 +69,13 @@ import java.util.*;
  * <p>
  * One image of {@code core.image}, while its slot holds it: {@code replaceImageGraphics(image, grp, hdAnim, hd2Anim)} and
  * {@code restoreImageGraphics(image)} (its graphics win over those of its unit and image type); {@code setImageFrame(image, frame)} (a drawn
- * frame from {@code 0} to {@value #MAXIMUM_FRAME}) and {@code setImageDrawFunction(image, drawFunction)} (from {@code 0} to
- * {@code 17}) draw that frame or draw function until the image's own drawn frame or draw function changes, as an EUD write of the image's
- * entry does; {@code -1} gives back the image's own. {@code holdImageFrame(image, frame)} draws the frame while the image's iscript steps its
- * own frame, until {@code -1} releases it, another frame is set or the image is gone. A frame or draw function a script set wins over an EUD
- * write. {@code playImage(image, frameSets, frameTime, loop, grp, hdAnim, hd2Anim)} shows frame sets one after another, each for
- * {@code frameTime} game frames from the call, of the given graphics or of the image's own when all three are {@code -1}; the image's direction
- * is added to the frame sets of turning graphics. {@code stopPlayingImage(image)} ends a play; a frame set or held frame ends it as well. The
+ * frame from {@code 0} to {@value #MAXIMUM_FRAME}) and {@code setImageDrawFunction(image, drawFunction)} (from {@code 0} to {@code 17}) draw
+ * that frame or draw function until the image's own drawn frame or draw function changes, as an EUD write of the image's entry does;
+ * {@code -1} gives back the image's own. {@code holdImageFrame(image, frame)} draws the frame while the image's iscript steps its own frame,
+ * until {@code -1} releases it, another frame is set or the image is gone. A frame or draw function a script set wins over an EUD write.
+ * {@code playImage(image, frameSets, frameTime, loop, grp, hdAnim, hd2Anim)} shows frame sets one after another, each for {@code frameTime}
+ * game frames from the call, of the given graphics or of the image's own when all three are {@code -1}; the image's direction is added to the
+ * frame sets of turning graphics. {@code stopPlayingImage(image)} ends a play; a frame set or held frame ends it as well. The
  * {@code core.graphics} functions change no game state and work anywhere: shared code replaces on every peer, local code on the local machine
  * only.
  */
@@ -91,6 +91,7 @@ final class ScriptGraphicsCore {
     private static final int SHEET_TEAM_COLOR_ARGUMENT = 8;
     private static final int SHEET_SHADOW_ARGUMENT = 9;
     private static final int SHEET_SD_ARGUMENT = 10;
+
     /**
      * The largest drawn frame of an image, a WORD.
      */
@@ -99,6 +100,7 @@ final class ScriptGraphicsCore {
      * The byte order mark a text resource may start with, which {@code readText} leaves out.
      */
     private static final char BYTE_ORDER_MARK = '\uFEFF';
+
     /**
      * The block-compressed bytes of the sheet anims of a game, in mebibytes.
      */
@@ -459,8 +461,8 @@ final class ScriptGraphicsCore {
             throw ScriptCoreException.newError("The sheet {0} cannot be converted: {1}", sheet.getName(), exception.getMessage());
         }
 
-        this.sheetGraphicsBytes.put(graphics, PictureSheetConverter.countAnimBytes(sheet.getLayout(), frames, sheet.hasTeamColor(),
-                                                                                   sheet.hasShadow()));
+        this.sheetGraphicsBytes.put(graphics,
+                                    PictureSheetConverter.countAnimBytes(sheet.getLayout(), frames, sheet.hasTeamColor(), sheet.hasShadow()));
         this.countSheetGraphics(sheet, graphics);
 
         return graphics;
@@ -730,9 +732,8 @@ final class ScriptGraphicsCore {
     }
 
     /**
-     * Counts the anim bytes of graphics of sheet frames a call gives, once per graphics, by the distinct sheet frames they show, so the frames of a
-     * sheet no graphics shows take nothing: shared code counts the graphics shared code was given, so its budget check is the same on every
-     * peer; local code counts all graphics.
+     * Counts the anim bytes of graphics of sheet frames a call gives, once per graphics, by the distinct sheet frames they show. Shared code
+     * counts the graphics shared code was given, the same on every peer; local code counts all graphics.
      *
      * @throws ScriptCoreException if the anims would exceed the budget
      */
@@ -742,8 +743,8 @@ final class ScriptGraphicsCore {
 
         if (local ? !this.countedSheetGraphics.contains(graphics) && this.sheetBytes + bytes > ANIMATION_BUDGET
                   : !this.sharedSheetGraphics.contains(graphics) && this.sharedSheetBytes + bytes > ANIMATION_BUDGET) {
-            throw ScriptCoreException.newRangeError("The sheet {0} would take the anims of the map past {1} MiB.", sheet.getName(),
-                                                    ANIMATION_BUDGET_MEBIBYTES);
+            throw ScriptCoreException.newRangeError("The sheet {0} would take the anims of the map past {1} MiB.",
+                                                    sheet.getName(), ANIMATION_BUDGET_MEBIBYTES);
         }
 
         if (!local && this.sharedSheetGraphics.add(graphics)) {

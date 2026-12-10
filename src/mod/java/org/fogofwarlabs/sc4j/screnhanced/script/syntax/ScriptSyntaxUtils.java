@@ -25,9 +25,10 @@ public final class ScriptSyntaxUtils {
     private static final char PARAGRAPH_SEPARATOR = '\u2029';
 
     /**
+     * Checks whether a character ends a line: a line feed, a carriage return, or a line or paragraph separator.
+     *
      * @param character a character
-     * @return {@code true} if the character ends a line: a line feed, a carriage return, or a line or paragraph separator, {@code false}
-     *         otherwise
+     * @return {@code true} if the character ends a line, {@code false} otherwise
      */
     public static boolean isLineTerminator(char character) {
         return character == LINE_FEED || character == CARRIAGE_RETURN || character == LINE_SEPARATOR || character == PARAGRAPH_SEPARATOR;

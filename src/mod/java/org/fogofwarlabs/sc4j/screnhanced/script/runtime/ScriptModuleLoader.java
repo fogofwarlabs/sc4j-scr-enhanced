@@ -19,7 +19,7 @@ import java.util.*;
  * <p>
  * {@code require(id)} returns the {@code module.exports} of a script: an id that starts with {@code ./} or {@code ../} names a script relative
  * to the folder of the requiring script, any other id a script relative to the package root, and {@value ScriptPackage#SCRIPT_EXTENSION} is
- * added when the id does not end with it. Local code ({@link #setLocal}) loads no new module, which would run on one machine only.
+ * added when the id does not end with it. Local code ({@link #setLocal}) loads no new module.
  */
 final class ScriptModuleLoader {
     private static final char NAME_SEPARATOR = '/';

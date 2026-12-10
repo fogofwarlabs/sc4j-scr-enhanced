@@ -20,11 +20,12 @@ import java.util.function.ToIntFunction;
  * Defines {@code core.sprite} and {@code core.image}: the sprites of the sprite pool and the images of the image pool, by their slot from
  * {@code 0} to {@code getCapacity()} minus one.
  * <p>
- * A slot holds a sprite or an image while it is allocated; {@code getGeneration(id)} tells apart the sprites, or the images, that one slot holds in
- * turn: every allocation advances the generation of its slot, so a sprite or an image is its slot and generation, and generations of different
- * slots are not related. {@code getIds()} lists the allocated sprites in slot order. Every other function needs an allocated slot and throws a
- * {@code RangeError} for another id. The pools also hold the sprites and images of the buildings the local player remembers in the fog of war, so
- * the slots and generations can differ from peer to peer in a network game: shared code may show them but should not let them decide the game.
+ * A slot holds a sprite or an image while it is allocated; {@code getGeneration(id)} tells apart the sprites, or the images, that one slot
+ * holds in turn: every allocation advances the generation of its slot, so a sprite or an image is its slot and generation, and generations of
+ * different slots are not related. {@code getIds()} lists the allocated sprites in slot order. Every other function needs an allocated slot
+ * and throws a {@code RangeError} for another id. The pools also hold the sprites and images of the buildings the local player remembers in
+ * the fog of war, so the slots and generations can differ from peer to peer in a network game: shared code may show them but should not let
+ * them decide the game.
  * <p>
  * {@code core.sprite}: {@code getType} (the {@code sprites.dat} entry), {@code getX}, {@code getY}, {@code getOwner}, {@code getElevation},
  * {@code getFlags}, {@code getVisibilityFlags} (the players that see the sprite, one bit per player), {@code getImages(id)} (the images of the

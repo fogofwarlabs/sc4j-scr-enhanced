@@ -73,8 +73,10 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin, SnapshotCont
      * The bytes of one installed {@code .vx4ex} megatile entry: one DWORD reference per minitile.
      */
     private static final int INSTALLED_MEGATILE_ENTRY_SIZE = MEGATILE_MINITILES * Integer.BYTES;
+
     private static final int MIRRORED = 1;
     private static final int INDEX_SHIFT = 1;
+
     private static final int WORD_MASK = 0xFFFF;
     private static final int WORD_SHIFT = 16;
     private static final int DWORD_MASK = Integer.BYTES - 1;
@@ -110,6 +112,13 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin, SnapshotCont
             this.picture = picture;
         }
     }
+
+    private static int readPointer(@NotNull ClassicMemoryView memory, int address) {
+        byte[] pointer = new byte[Integer.BYTES];
+
+        return memory.read(address, pointer, 0, pointer.length) == pointer.length ? LittleEndianUtils.readInt32(pointer, 0) : 0;
+    }
+
 
     private final @NotNull InstalledTileset installed;
     private final @NotNull Supplier<@Nullable TerrainReplacements> replacementSource;
@@ -218,11 +227,10 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin, SnapshotCont
     }
 
     /**
-     * Reads this part of the simulation state back, replacing the current values. The pictures are composed again at their next use; a picture
-     * equal to the last one keeps its array.
+     * Reads this part of the simulation state back, replacing the current values.
      *
      * @param reader the reader of the snapshot
-     * @throws IOException if the snapshot ends early or holds a minitile or megatile entry of another size
+     * @throws IOException if the snapshot ends early or its values do not fit this part
      */
     @Override
     public void readSnapshot(@NotNull StateSnapshotReader reader) throws IOException {
@@ -269,6 +277,7 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin, SnapshotCont
     public byte @Nullable [] findTerrainTile(int megatile) {
         if (this.changed) {
             this.changed = false;
+
             this.compose();
         }
 
@@ -339,12 +348,6 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin, SnapshotCont
         return this.loadInstalled() ? this.composeMegatile(megatile) : new byte[TerrainTileset.TILE_SIZE * TerrainTileset.TILE_SIZE];
     }
 
-    private static int readPointer(@NotNull ClassicMemoryView memory, int address) {
-        byte[] pointer = new byte[Integer.BYTES];
-
-        return memory.read(address, pointer, 0, pointer.length) == pointer.length ? LittleEndianUtils.readInt32(pointer, 0) : 0;
-    }
-
     /**
      * Stores a written DWORD of minitile pixels.
      *
@@ -360,6 +363,7 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin, SnapshotCont
         byte[] pixels = this.minitiles.computeIfAbsent(offset / MINITILE_SIZE, this::copyInstalledMinitile);
 
         LittleEndianUtils.writeInt32(pixels, offset % MINITILE_SIZE & ~DWORD_MASK, value);
+
         this.changed = true;
     }
 
@@ -380,7 +384,8 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin, SnapshotCont
 
         references[word]     = value & WORD_MASK;
         references[word + 1] = value >>> WORD_SHIFT;
-        this.changed         = true;
+
+        this.changed = true;
     }
 
     /**
