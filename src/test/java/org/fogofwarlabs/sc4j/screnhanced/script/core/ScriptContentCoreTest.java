@@ -167,7 +167,7 @@ final class ScriptContentCoreTest {
     }
 
     /**
-     * Creates a PNG of one color over its lower three quarters, transparent above.
+     * Creates a PNG of one colour over its lower three quarters, transparent above.
      */
     private static byte @NotNull [] createPng(int width, int height, int color) throws IOException {
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);

@@ -13,7 +13,7 @@ import java.nio.ByteOrder;
  */
 public final class ClassicGrpTableStructure implements ClassicStructure {
     /**
-     * The image GRP table.
+     * The classic address of the image GRP table.
      */
     public static final int GRP_TABLE = 0x51CED0;
     /**
@@ -26,6 +26,8 @@ public final class ClassicGrpTableStructure implements ClassicStructure {
     public static final int INSTALLED_GRP_SIZE = 8;
 
     /**
+     * Adds the structure's regions to a game's address space.
+     * <p>
      * Adds the table and the blocks its pointers name.
      *
      * @param sink the sink that adds the regions

@@ -1,4 +1,4 @@
-// The command card of the upper layer: display.commandCard (presentation.js puts it into display) with the button sets and the script
+// The command card of the upper API: display.commandCard (presentation.js puts it into display) with the button sets and the script
 // buttons, over core.buttons, core.local and the channels of sync.
 //
 // A script button (createButton) is made in shared code, in the same order on every peer, which gives it its id k from 0 to 255: its

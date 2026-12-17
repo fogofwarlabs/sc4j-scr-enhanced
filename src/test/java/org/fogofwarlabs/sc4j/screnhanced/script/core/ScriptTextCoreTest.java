@@ -13,7 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
- * Tests that {@code core.strings}, {@code core.messages} and their prelude layer override {@code stat_txt} strings and read and write the
+ * Tests that {@code core.strings}, {@code core.messages} and their upper API override {@code stat_txt} strings and read and write the
  * message lines on a game without game data.
  */
 final class ScriptTextCoreTest {

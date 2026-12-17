@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Runs the prelude, the upper layer of the game API, on a script machine and calls its entry points.
+ * Runs the prelude, the upper API of the game, on a script machine and calls its entry points.
  * <p>
  * The bootstrap ({@value #BOOTSTRAP_FILE_NAME}) runs first: it moves the host functions of the dotted globals ({@link ScriptGlobalUtils})
  * into the globals {@code core}, {@code random} and {@code Math.random}, removes the globals that read the clock or compile code from
@@ -145,7 +145,7 @@ final class ScriptPrelude {
     }
 
     /**
-     * Calls {@code frame(frame)}: the shared hooks of a game frame.
+     * Calls {@code frame(frame)}: the hooks of shared code of a frame.
      *
      * @param frame the frame number
      * @throws ScriptException if the call runs out of memory or budget

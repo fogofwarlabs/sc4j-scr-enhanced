@@ -27,9 +27,10 @@ public final class TranslationContexts {
      * to read them is logged; it, or the scope's close before they are read, leaves the glossary with the players' terms only.
      *
      * @param work       the work scope of the read, such as the mod run's scope
-     * @param gameFolder the StarCraft: Remastered folder
+     * @param gameFolder the folder of the StarCraft: Remastered installation
      * @param logger     the logger of the mod
      * @return the created {@link TranslationContexts} instance
+     * @throws java.io.UncheckedIOException if the resource of the players' terms is missing or malformed ({@link SlangGlossary#load})
      */
     public static @NotNull TranslationContexts load(@NotNull WorkScope work, @NotNull Path gameFolder, @NotNull Logger logger) {
         CompletableFuture<GameTerms> terms = work.getBlocking().supply(READER_TASK_NAME, () -> readTerms(work.getCompute(), gameFolder, logger));

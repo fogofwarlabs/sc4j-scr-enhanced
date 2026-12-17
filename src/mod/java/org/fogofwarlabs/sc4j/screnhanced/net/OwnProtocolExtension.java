@@ -1,6 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced.net;
 
 import org.fogofwarlabs.sc4j.engine.lockstep.WaitingTimes;
+import org.fogofwarlabs.sc4j.engine.net.lobby.FolderLobbyMaps;
 import org.fogofwarlabs.sc4j.engine.session.InputMode;
 import org.fogofwarlabs.sc4j.engine.session.SessionRules;
 import org.fogofwarlabs.sc4j.scr.net.extension.ScrNetworkExtension;
@@ -51,7 +52,10 @@ public final class OwnProtocolExtension implements ScrNetworkExtension {
     }
 
     /**
-     * Creates the waiting times of the engine games of a network: a connected but silent player may be dropped by a person after
+     * Creates the waiting times of the engine games of a network that has session rules ({@link #createSessionRules}): when an awaited
+     * participant is overdue, when a person may drop it and when it is dropped by itself, per connection state.
+     * <p>
+     * With the standard times a connected but silent player may be dropped by a person after
      * {@link WaitingTimes#STANDARD_CONNECTED_DROP_REQUEST_MILLIS} ms and is never dropped by itself; a reconnecting player may be dropped at
      * once and is dropped by itself after {@link WaitingTimes#STANDARD_CONNECTING_DROP_MILLIS} ms; a disconnected player may be dropped at once
      * and is dropped by itself after {@link WaitingTimes#STANDARD_DISCONNECTED_DROP_MILLIS} ms.
@@ -65,10 +69,11 @@ public final class OwnProtocolExtension implements ScrNetworkExtension {
     }
 
     /**
-     * Returns the longest map a joiner of an engine room of a network receives.
+     * Returns the longest map a joiner of an engine room of a network that has session rules ({@link #createSessionRules}) receives. The
+     * native lobby's map transfer keeps its own limit.
      *
      * @param provider the network the client lists, hosts and joins its games on
-     * @return {@link #MAXIMUM_MAP_LENGTH} for a network with a Beacon.Link session, the default length otherwise
+     * @return {@link #MAXIMUM_MAP_LENGTH} for a network with a Beacon.Link session, {@link FolderLobbyMaps#DEFAULT_MAXIMUM_MAP_LENGTH} otherwise
      */
     @Override
     public long getMaximumMapLength(@NotNull NetworkProvider provider) {

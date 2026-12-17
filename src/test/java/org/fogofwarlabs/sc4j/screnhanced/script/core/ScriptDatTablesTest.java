@@ -56,7 +56,7 @@ final class ScriptDatTablesTest {
     }
 
     /**
-     * Writes the generated DAT block of the upper layer's declarations: the interface of each table's type objects.
+     * Writes the generated DAT block of the upper API's declarations: the interface of each table's type objects.
      */
     private static @NotNull String writeDeclarations() {
         StringBuilder text = new StringBuilder(BLOCK_START).append(BLOCK_DESCRIPTION);
@@ -66,7 +66,7 @@ final class ScriptDatTablesTest {
 
             text.append("\n/**\n * The ").append(table.getFileName()).append(" values of the ").append(table.getKind()).append('s')
                 .append(": raw values of the current game.\n * <p>\n * The set functions change the game and work in shared code only.")
-                .append(" They throw a RangeError where the lower layer's\n * set functions do ({@link ").append(getCoreInterfaceName(table))
+                .append(" They throw a RangeError where the lower API's\n * set functions do ({@link ").append(getCoreInterfaceName(table))
                 .append("}).\n */\ninterface ").append(typeName).append("Data {\n");
 
             for (ScriptDatTables.Column column : table.getColumns()) {
@@ -80,7 +80,7 @@ final class ScriptDatTablesTest {
     }
 
     /**
-     * Writes the generated DAT block of the lower layer's declarations: the interface of each table and {@code CoreDat}.
+     * Writes the generated DAT block of the lower API's declarations: the interface of each table and {@code CoreDat}.
      */
     private static @NotNull String writeCoreDeclarations() {
         StringBuilder text = new StringBuilder(CORE_BLOCK_START).append(BLOCK_DESCRIPTION);

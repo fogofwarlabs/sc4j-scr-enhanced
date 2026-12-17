@@ -15,7 +15,7 @@ import java.util.concurrent.CompletableFuture;
 
 /**
  * Asks for the translations of the texts the client shows: other players' chat texts while the mod setting {@code translateChat} turns chat
- * translation on, and the texts of the map while the mod setting {@code translateMapText} turns map-text translation on. The color and
+ * translation on, and the texts of the map while the mod setting {@code translateMapText} turns map-text translation on. The colour and
  * control characters of a text (below {@code U+0020}) are protected spans, so they stay as they are and in their places between the
  * translated runs. Every request carries the {@link TranslationContexts translation context} of its kind of text ({@link TextKind#CHAT} or
  * {@link TextKind#MAP_TEXT}) and target language, and is sent once that context is built. A translation is for display only: the callers
@@ -27,8 +27,8 @@ import java.util.concurrent.CompletableFuture;
  * digits are put back into the translation. When the placeholders do not all come back exactly once, the exact text is asked for instead.
  * Map texts that are mostly symbols or isolated letters, such as text art, are not asked for ({@link #isTranslatable}).
  * <p>
- * The translator answers on a worker thread; every method of this class and of its answers runs on the client's UI thread, which reads a
- * future only once it is done. A request made before its context is built is sent from the thread that builds the context.
+ * The translator answers on a worker thread. Every method of this class and of its answers runs on the client's user interface thread,
+ * which reads a future only once it is done. A request made before its context is built is sent from the thread that builds the context.
  */
 public final class TextTranslation implements ScrTextPresenter {
     /**
@@ -61,7 +61,7 @@ public final class TextTranslation implements ScrTextPresenter {
     private static final int PERCENT = 100;
 
     /**
-     * The answer to one asked text, read on the UI thread.
+     * The answer to one asked text, read on the client's user interface thread.
      */
     public static final class Answer implements ScrShownText {
         private final @NotNull TextTranslation owner;
@@ -94,7 +94,7 @@ public final class TextTranslation implements ScrTextPresenter {
          * Returns the text shown in place of the asked text. A template whose placeholders do not all come back exactly once asks for the
          * exact text on this call.
          *
-         * @return the translated text once the translation came and the text was translated, or {@code null} otherwise
+         * @return the translated text once the translation has come and the text was translated, or {@code null} otherwise
          */
         public @Nullable String findTranslatedText() {
             CompletableFuture<Translation> future = this.pending;
@@ -129,7 +129,7 @@ public final class TextTranslation implements ScrTextPresenter {
         }
 
         /**
-         * @return the translated text once the translation came and the text was translated, or {@code null} otherwise ({@link #findTranslatedText})
+         * @return the translated text once the translation has come and the text was translated, or {@code null} otherwise ({@link #findTranslatedText})
          */
         @Override
         public @Nullable String findShownText() {
@@ -414,7 +414,12 @@ public final class TextTranslation implements ScrTextPresenter {
     }
 
     /**
-     * @return {@code true} while the key that shows the original texts is held and the chat line is closed ({@link OriginalTextKey}), {@code false} otherwise
+     * Tells whether every surface shows the original texts in place of the shown texts, such as while a key is held. The client asks
+     * each time it draws a presented text: the chat logs, the room chat, the message area, the chat history and the map texts it draws
+     * through the presenter show their original texts while this is {@code true} and their shown texts again after. Only what is drawn
+     * changes; the shown texts stay known.
+     *
+     * @return {@code true} if the key that shows the original texts is held in a game that has not ended and whose chat line is closed ({@link OriginalTextKey}), {@code false} otherwise
      */
     @Override
     public boolean showsOriginalTexts() {
@@ -422,6 +427,8 @@ public final class TextTranslation implements ScrTextPresenter {
     }
 
     /**
+     * Tells whether the presenter changes how map texts are shown; the client looks for the texts a map changed only when it does.
+     *
      * @return {@code true} if map-text translation is on, {@code false} otherwise
      */
     @Override
@@ -430,8 +437,12 @@ public final class TextTranslation implements ScrTextPresenter {
     }
 
     /**
-     * Returns how a chat text of another player is shown on every chat surface: its translation once it came ({@link #translateChat}), with
-     * the context of {@link TextKind#CHAT} for every surface and kind of text.
+     * Returns how a chat text of another player is shown, on every chat surface: the lines, emotes and whispers of other players in a
+     * Beacon.Link channel, the chat of other human players in a game lobby, in a game and in a replay's playback, and the whispers other
+     * players send. The client asks once per written line and shares the answer between every view of the line; it never asks for its own
+     * lines and notices.
+     * <p>
+     * Shows the translation once it has come ({@link #translateChat}), asked with the context of {@link TextKind#CHAT} for every surface.
      *
      * @param chat the chat text
      * @return the answer, or {@code null} while chat translation is off
@@ -442,10 +453,14 @@ public final class TextTranslation implements ScrTextPresenter {
     }
 
     /**
-     * Returns how a map text that a line of a game's message area shows is shown: its translation once it came ({@link #translateMapText}).
+     * Returns how a map text that a line of a game's message area shows is shown, which may come later: a paragraph of trigger text, or the
+     * text a map wrote into a line. The message area asks while {@link #presentsMapTexts} is {@code true} for a text a map wrote, and for
+     * every paragraph of trigger text.
+     * <p>
+     * Shows the translation once it has come ({@link #translateMapText}).
      *
      * @param text   the map text
-     * @param target the language to translate into
+     * @param target the text language of the client
      * @return the answer, or {@code null} while map-text translation is off
      */
     @Override
@@ -454,10 +469,13 @@ public final class TextTranslation implements ScrTextPresenter {
     }
 
     /**
-     * Returns the translation of a map text that a line of a game's message area shows when it is already known ({@link #findKnownMapText}).
+     * Returns the shown text of a map text that a line of a game's message area shows when the presenter has it without new work, such as
+     * a row a map wrote again with other numbers; the message area shows it at once.
+     * <p>
+     * Returns the translation when it is already known ({@link #findKnownMapText}).
      *
      * @param text   the map text
-     * @param target the language to translate into
+     * @param target the text language of the client
      * @return the translated text, or {@code null} when it is not known yet, the text is not translated or map-text translation is off
      */
     @Override
@@ -482,7 +500,8 @@ public final class TextTranslation implements ScrTextPresenter {
     }
 
     /**
-     * Returns the answer for a map text that reaches the screen, asking for its translation on the first call for the text.
+     * Returns the answer for a map text that reaches the screen, asking for its translation on the first call for the text. A call with
+     * another target language than the previous call drops the kept answers and futures.
      *
      * @param text   the text
      * @param target the language to translate into
@@ -552,10 +571,13 @@ public final class TextTranslation implements ScrTextPresenter {
     }
 
     /**
-     * Returns the text a map text shows: its translation once it came, the text itself until then and while map-text translation is off.
+     * Returns the text a map text shows, such as a scenario name, a briefing, a mission objective, a unit name or a string the map changed.
+     * <p>
+     * Shows the translation once it has come; it shows the text itself until then, when the text is not translated and while map-text
+     * translation is off.
      *
-     * @param text   the text
-     * @param target the language to translate into
+     * @param text   the map text
+     * @param target the text language of the client
      * @return the shown text
      */
     @Override

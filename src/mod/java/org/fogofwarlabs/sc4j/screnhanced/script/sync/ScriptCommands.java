@@ -20,9 +20,9 @@ import java.util.List;
  * <p>
  * The data of a command is the tag {@value #TAG}, the flags (bit {@code 0}: more commands of the value follow; bit {@code 1}: the command
  * continues the value of the previous one) and a part of the encoded value, at most {@value #MAXIMUM_PART_LENGTH} bytes. The commands of a
- * value follow each other in the sending player's command stream; a value is complete with the command without the more flag. A command with
- * another tag is no script command; a first command while a value is open drops that value, and a continuing command without an open value
- * is dropped.
+ * value follow each other in the sending player's command stream; a value is complete with the command without the more flag. A command
+ * shorter than the tag and the flags, with another tag or with another flag bit set is no script command. A first command while a value is
+ * open drops that value, and a continuing command without an open value is dropped.
  */
 public final class ScriptCommands {
     /**
@@ -90,7 +90,7 @@ public final class ScriptCommands {
     /**
      * Reads a mod command of a player: a script command adds its part to the player's open value.
      *
-     * @param player the slot id of the issuing player
+     * @param player the player slot of the issuing player
      * @param data   the command data
      * @return the value the command completed, or {@code null} if the data is no script command, the player is out of range or the value continues
      */

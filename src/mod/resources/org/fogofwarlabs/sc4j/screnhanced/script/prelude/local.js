@@ -1,4 +1,4 @@
-// The local information of the upper layer: the globals local and CameraInput. What only the local machine knows differs from peer to peer, so
+// The local information of the upper API: the globals local and CameraInput. What only the local machine knows differs from peer to peer, so
 // it is readable only in local code (onLocalFrame, onRender and the local input hooks); elsewhere every function throws a TypeError. The player
 // is null in a replay and for an observer; the screen and pointer positions are null while the client has not supplied them.
 definePreludeArea(function (core, prelude) {

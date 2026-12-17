@@ -141,8 +141,11 @@ final class ScriptDatCore {
     }
 
     /**
-     * @return the limit of a write: that of the column, or the count of the flingy, sprite or image types, registered ones included, for a
-     *         reference column whose limit is the native count of its types
+     * Computes the limit of a write to a column: that of the column, or the count of the flingy, sprite or image types, registered ones
+     * included, for a reference column whose limit is the native count of its types.
+     *
+     * @param column the column
+     * @return the limit
      */
     private int getLimit(ScriptDatTables.@NotNull Column column) {
         ScriptDatTables.Reference reference = column.getReference();

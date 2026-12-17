@@ -62,7 +62,7 @@ final class CooldownPauseRuleTest {
     private static final @NotNull String GAME_NAME = "cooldown";
     private static final int SEED = 0xC001D;
     /**
-     * The network ids of the peers: the second peer runs ahead and runs ticks again when the commands of the first peer arrive.
+     * The network player IDs of the peers: the second peer runs ahead and runs ticks again when the commands of the first peer arrive.
      */
     private static final int @NotNull [] PLAYER_IDS = {0, 1};
     private static final int LEADING_PEER = 1;
@@ -339,7 +339,7 @@ final class CooldownPauseRuleTest {
         Assertions.assertTrue(rule.mayResume(state, FIRST_PLAYER));
         Assertions.assertEquals(GRACE_TURN_STEPS, resumeWhenAllowed(rule, state, SECOND_PLAYER));
 
-        // The grace counts at the turn rate in effect.
+        // The grace counts at the turns per second in effect.
         state.frame += COOLDOWN_FRAMES;
         state.turnRate = FAST_TURN_RATE;
 

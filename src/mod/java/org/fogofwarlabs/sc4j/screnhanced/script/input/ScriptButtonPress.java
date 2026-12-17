@@ -2,7 +2,7 @@ package org.fogofwarlabs.sc4j.screnhanced.script.input;
 
 /**
  * The command card button of a local input ({@link ScriptInputKind#BUTTON_PRESSED}, {@link ScriptInputKind#BUTTON_TARGETED}) in the values of
- * the lower layer: the set and the button's index in it, its fields with the condition and action ids of {@code core.buttons}, and for a target
+ * the lower API: the set and the button's index in it, its fields with the condition and action ids of {@code core.buttons}, and for a target
  * the map position and the unit id with its generation.
  */
 public final class ScriptButtonPress {

@@ -48,9 +48,7 @@ public final class SheetLayout {
      * @param anchorX       the anchor's column in a frame, in picture pixels, or {@link #NO_ANCHOR} for the frame center
      * @param anchorY       the anchor's row in a frame, in picture pixels, or {@link #NO_ANCHOR} for the frame center
      * @return the created {@link SheetLayout} instance
-     * @throws IllegalArgumentException if a value is outside its range, the frames do not fit the picture, the scale does not divide the frame
-     *                                  size or the anchor, the frame count is no multiple of the directions or the canvas exceeds {@code 255}
-     *                                  map pixels
+     * @throws IllegalArgumentException if a value is outside its range, the frames do not fit the picture, the scale does not divide the frame size, the anchor lies outside the frame, the frame count is no multiple of the directions or the canvas exceeds {@code 255} map pixels
      */
     public static @NotNull SheetLayout create(int pictureWidth, int pictureHeight,
                                               int frameWidth, int frameHeight, int frameCount, int directions,

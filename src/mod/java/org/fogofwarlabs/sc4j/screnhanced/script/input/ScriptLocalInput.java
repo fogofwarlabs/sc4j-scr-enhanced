@@ -104,14 +104,14 @@ public final class ScriptLocalInput {
     }
 
     /**
-     * @return the Windows virtual-key code of a key change, the button of a mouse button change, {@code 0} for a chat line
+     * @return the Windows virtual-key code of a key change, the button of a mouse button change, {@code 0} for a chat line or a button input
      */
     public int getCode() {
         return this.code;
     }
 
     /**
-     * @return the held modifier keys ({@link ScrInputModifiers} bits), {@code 0} for a chat line
+     * @return the held modifier keys ({@link ScrInputModifiers} bits), {@code 0} for a chat line or a button input
      */
     public int getModifiers() {
         return this.modifiers;
@@ -139,7 +139,7 @@ public final class ScriptLocalInput {
     }
 
     /**
-     * @return the chat line, empty for a key or mouse button change
+     * @return the chat line, empty for any other input
      */
     public @NotNull String getText() {
         return this.text;

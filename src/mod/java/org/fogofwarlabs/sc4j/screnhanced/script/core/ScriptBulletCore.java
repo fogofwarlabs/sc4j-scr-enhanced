@@ -32,7 +32,7 @@ import java.util.function.ToIntFunction;
  * Writes of the fields, as an EUD write stores them, in shared code only: {@code setTarget(id, unit)} ({@code -1} for none; the follow, bounce
  * and hit-near-target states move toward the new target from the next frame and the hit damages it, the move state keeps its move target),
  * {@code setTargetPosition(id, x, y)} (the center of the hit; the move target does not change), {@code setRemainingTime(id, frames)} (a BYTE
- * that the move and damage-over-time states count down) and {@code setHeld(id, held)} (a held bullet runs neither its image script nor its
+ * that the move and damage-over-time states count down) and {@code setHeld(id, held)} (a held bullet runs neither its iscript nor its
  * state, {@link ProjectilePhase.Bullet#setHeld}). {@code create(weapon, source, x, y)} runs the bullet creation of the game at a map
  * position for a live unit, which aims the bullet at its order target ({@link ProjectilePhase#create}): the new bullet, or {@code -1} when
  * the game creates none (no free entry, no sprite, an attack the unit cannot make). {@code create(weapon, source, x, y, targetUnit, targetX,

@@ -1,4 +1,4 @@
-// The game of the upper layer: the global game with its groups (game.map with the tileset, the terrain with its creep, the locations and the
+// The game of the upper API: the global game with its groups (game.map with the tileset, the terrain with its creep, the locations and the
 // resources, game.players, game.units, game.switches, game.countdown, game.leaderboard, game.settings, game.vision, game.combat), and the Unit,
 // Player, Location, Tile, Timer, Grp, Anim, Image, Sound, Sprite, SpriteImage and Bullet objects they return. One unit, player, location, tile,
 // resource, sprite, sprite image or bullet is always the same object, and one object always has the same groups (player.upgrades, player.vision,

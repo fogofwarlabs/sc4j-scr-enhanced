@@ -1,4 +1,4 @@
-// The values of the upper layer of the SC:R Enhanced Script game API: the globals Position, Time and Color, and for the later prelude files
+// The values of the upper API of SC:R Enhanced Script: the globals Position, Time and Color, and for the later prelude files
 // the frames of the objects and constant tables, the option readers, the raw value scales and the state of the running entry point.
 //
 // Every prelude file is a function of core and the names the earlier files made (prelude); it returns the globals it makes (exports) and

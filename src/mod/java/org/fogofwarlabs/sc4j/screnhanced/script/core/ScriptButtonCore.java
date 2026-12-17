@@ -19,7 +19,7 @@ import java.util.function.UnaryOperator;
  * with the first button of the shown set whose condition does not hide it.
  * <p>
  * The table is presentation state that the simulation never reads, so every function works anywhere: a change in shared code changes the
- * card of every peer, a change in local code only the local card. The first change copies the installed table into the game's table
+ * card of every machine, a change in local code only the local card. The first change copies the installed table into the game's table
  * ({@link HostButtonSets}); several sets may share one array, as the sets of a unit and its hero do, and a change of a button or of the array
  * changes every set that shares it ({@code getArray(set)} names the array by the first set that holds it). An EUD write of the table rebuilds
  * every set from the classic table, so it replaces the changes made before it.
@@ -36,7 +36,7 @@ import java.util.function.UnaryOperator;
  * {@code getDisabledString} and {@code setDisabledString} (one-based {@code stat_txt} ids, {@code 0} for none), {@code getEnabledText},
  * {@code getDisabledText} and {@code setText(set, index, enabled, disabled)} (texts shown instead of the strings, {@code null} for the
  * string: the enabled text in the {@code stat_txt} button string format, its hotkey character, its button kind character and the text, and the
- * plain disabled text; both may hold line breaks and the text color control characters), {@code insert(set, index, position, icon,
+ * plain disabled text; both may hold line breaks and the text colour control characters), {@code insert(set, index, position, icon,
  * condition, conditionValue, action, actionValue, enabledString, disabledString)} (before the button at the index, or at the end for the
  * button count; the table order is the order the card tries the buttons in) and {@code remove(set, index)}. A button whose function is
  * unknown has the condition or action {@code -1}.

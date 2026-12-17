@@ -12,7 +12,7 @@ import java.io.IOException;
 import java.util.List;
 
 /**
- * Tests {@code core.combat}, {@code core.ai} and the damage overlay counts of {@code core.imageType} and their prelude names in a live melee game.
+ * Tests {@code core.combat}, {@code core.ai} and the damage overlay counts of {@code core.imageType} and their upper API in a live melee game.
  */
 @RequiresInstallation
 @ExtendWith(GameResourcesExtension.class)

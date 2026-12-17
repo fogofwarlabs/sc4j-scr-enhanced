@@ -19,7 +19,7 @@ import java.util.Map;
 
 /**
  * Defines {@code core.sound}: the game sounds a map script plays. The functions run in shared and local code; shared code plays a sound on every
- * peer, local code only on the local machine. They change no game state.
+ * machine, local code only on the local machine. They change no game state.
  * <p>
  * {@code playAt(soundId, x, y)} plays a sound of {@code sfxdata.dat}, from {@code 0} to {@value SfxdataDat#SOUND_COUNT} minus one, at a map
  * position without a source ({@link UnitSounds#playAtPosition}): the interface plays it by its distance from the screen, louder the nearer it is,

@@ -7,11 +7,11 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The graphics an image draws instead of its installed graphics ({@link ImageReplacements}): a GRP for the classic graphics, an HD anim and an HD2
+ * The graphics an image draws instead of its installed graphics ({@link ImageReplacements}): a GRP for the SD graphics, an HD anim and an HD2
  * anim, at least one of them. The image's frame index selects the frame in each, as for the GRP and the anims of EUD GRP and EUD ANIM.
  * <p>
  * The HD graphics draw the HD anim, else the HD2 anim; the HD2 graphics draw the HD2 anim, else the HD anim at half size. Graphics without an
- * anim draw the GRP in the HD graphics too, and graphics without a GRP keep the installed GRP in the classic graphics.
+ * anim draw the GRP in the HD graphics too, and graphics without a GRP keep the installed GRP in the SD graphics.
  * <p>
  * Graphics made from a sheet ({@link PictureSheet}) know the frames of their frame sets and may carry the graphics of the sheet's shadow picture,
  * which a shadow image of the same sprite draws ({@link ImageReplacements#findGraphics}).
@@ -28,7 +28,7 @@ public final class ImageGraphics implements ScrImageAnimation {
     /**
      * Creates an {@link ImageGraphics} instance.
      *
-     * @param grp     the GRP of the classic graphics, or {@code null} for the installed GRP
+     * @param grp     the GRP of the SD graphics, or {@code null} for the installed GRP
      * @param hdAnim  the HD anim, or {@code null} for none
      * @param hd2Anim the HD2 anim, or {@code null} for none
      * @return the created {@link ImageGraphics} instance
@@ -55,7 +55,7 @@ public final class ImageGraphics implements ScrImageAnimation {
     /**
      * Creates an {@link ImageGraphics} instance of graphics made from a sheet.
      *
-     * @param grp        the GRP of the classic graphics
+     * @param grp        the GRP of the SD graphics
      * @param anim       the HD or HD2 anim
      * @param directions the frames of a frame set: {@code 1} or {@value SheetLayout#TURNING_DIRECTIONS}
      * @param shadow     the graphics of the sheet's shadow picture, or {@code null} for none
@@ -93,7 +93,7 @@ public final class ImageGraphics implements ScrImageAnimation {
     }
 
     /**
-     * @return the GRP of the classic graphics, or {@code null} for the installed GRP
+     * @return the GRP of the SD graphics, or {@code null} for the installed GRP
      */
     public @Nullable ImageGrp getGrp() {
         return this.grp;
@@ -114,8 +114,7 @@ public final class ImageGraphics implements ScrImageAnimation {
     }
 
     /**
-     * @return the frames of a frame set: {@code 1} or {@value SheetLayout#TURNING_DIRECTIONS} for graphics made from a sheet, {@code 0} for
-     *         graphics of GRP and anim files, whose frame sets the image's {@code images.dat} Graphic Turns tells
+     * @return the frames of a frame set: {@code 1} or {@value SheetLayout#TURNING_DIRECTIONS} for graphics made from a sheet, {@code 0} for graphics of GRP and anim files, whose frame sets the image's {@code images.dat} Graphic Turns tells
      */
     public int getDirections() {
         return this.directions;
@@ -151,8 +150,8 @@ public final class ImageGraphics implements ScrImageAnimation {
 
     /**
      * Finds the texture sheet drawn at an asset scale: the anim of that scale, else the anim of the other scale. A sheet that is not prepared yet
-     * starts its preparation and is not returned until it is ready; the sheet returned last stays the result meanwhile. The same instance is
-     * returned while the anim's bytes are unchanged, so what a renderer makes of a sheet can be kept under that instance.
+     * starts its preparation and is returned once it is ready; until then the sheet returned last is returned. The same instance is returned
+     * while the anim's bytes are unchanged.
      *
      * @param scale the asset scale drawn: {@code 4} for HD, {@code 2} for HD2
      * @return the texture sheet, or {@code null} if no anim is ready

@@ -181,7 +181,7 @@ public final class ConsoleSettings {
 
     /**
      * Tells whether the console shows only the minimap: the art and every part but the minimap, the text box and the message lines are hidden,
-     * and those three are shown. The shorthand of the script's deprecated {@code isMinimapOnly}.
+     * and those three are shown. The shorthand of the script's deprecated {@code isMinimapOnly}, removed in 0.4.0.
      *
      * @return {@code true} if the console shows only the minimap, {@code false} otherwise
      */
@@ -207,7 +207,7 @@ public final class ConsoleSettings {
 
     /**
      * Shows the minimap, the text box and the message lines and hides the art and every other part, or shows those other parts again. The
-     * shorthand of the script's deprecated {@code setMinimapOnly}.
+     * shorthand of the script's deprecated {@code setMinimapOnly}, removed in 0.4.0.
      *
      * @param minimapOnly {@code true} to show only the three parts, {@code false} to show the other parts again
      */
@@ -523,7 +523,7 @@ public final class ConsoleSettings {
     }
 
     /**
-     * Tells whether the script lets a readout show: a shown readout is drawn as the client shows it, by the player's option where one turns it
+     * Tells whether the script lets a readout show: a shown readout is drawn as the client shows it, by the user's option where one turns it
      * on, and a hidden one is not drawn.
      *
      * @param readout the readout

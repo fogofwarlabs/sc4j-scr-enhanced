@@ -9,15 +9,16 @@ import java.util.List;
 
 /**
  * A classic dialog loaded from its dialog file: the dialog entry and its control entries, {@link #ENTRY_SIZE} bytes each, one after the other, and
- * the strings after them, at the address a fixed pointer holds. SC:R serves a node of the dialog file's size there; the structure replaces it.
+ * the strings after them, at the address a fixed pointer holds. The SC:R mod serves a node of the dialog file's size there; the structure
+ * replaces it.
  * <p>
  * An entry holds the address of the next entry at {@link #NEXT_OFFSET}, its rectangle as four signed WORDs, left, top, right and bottom, both
  * edges included, at {@link #RECTANGLE_OFFSET}, its picture as WORD width and WORD height at {@link #PICTURE_SIZE_OFFSET} and the address of its
  * pixels at {@link #PICTURE_OFFSET}, the address of its text at {@link #TEXT_OFFSET}, its flags at {@link #FLAGS_OFFSET}, its control ID at
  * {@link #ID_OFFSET} and its control type at {@link #TYPE_OFFSET}. The dialog's rectangle is in the screen, a control's in the dialog;
  * the dialog holds its first control at {@link #FIRST_CONTROL_OFFSET}, a control its dialog at {@link #DIALOG_OFFSET}. The dialog's next entry and
- * picture pixels stay what SC:R serves; every text is an empty string. The controls are the SD dialog definitions' controls in their order, as
- * many as the file size holds.
+ * picture pixels stay what the SC:R mod serves; every text is an empty string. The controls are the SD dialog definitions' controls in their
+ * order, as many as the file size holds.
  */
 public final class ClassicDialogStructure implements ClassicStructure {
     /**
@@ -316,6 +317,8 @@ public final class ClassicDialogStructure implements ClassicStructure {
     }
 
     /**
+     * Adds the structure's regions to a game's address space.
+     * <p>
      * Adds the dialog over the node the pointer names, keeping the node's next entry and picture pixel addresses. Nothing is added when the pointer
      * or the node cannot be read.
      *

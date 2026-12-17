@@ -39,7 +39,7 @@ final class PictureSheetConverterTest {
 
     /**
      * Creates a sheet of two frames side by side: frame {@code 0} red in its left half and transparent in its right half, frame {@code 1} white
-     * with full team color strength.
+     * with full team colour strength.
      */
     private static @NotNull PictureSheet createSheet(int scale) {
         int side = FRAME_SIZE * scale;

@@ -54,7 +54,7 @@ final class ScriptHostFunctions {
      * @param name          the global name of the function
      * @param argumentCount the {@code length} of the function, the number of arguments it expects
      * @param function      the host function
-     * @throws ScriptException if the scripts refuse the global name
+     * @throws ScriptException if the machine refuses the global name
      */
     void define(@NotNull String name, int argumentCount, @NotNull ScriptFunction function) throws ScriptException {
         this.machine.defineFunction(name, argumentCount, function);

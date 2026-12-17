@@ -3,8 +3,8 @@ package org.fogofwarlabs.sc4j.screnhanced.memory;
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 
 /**
- * Places the buffers of classic structures in a range of the address space that neither SC:R nor the SC:R mod serves, in the order the
- * structures ask, so every game gets the same addresses.
+ * Places the buffers of classic structures in a range of the address space that neither a native region nor the SC:R mod serves, in the order
+ * the structures ask, so every game gets the same addresses.
  */
 public final class ClassicHeap {
     /**

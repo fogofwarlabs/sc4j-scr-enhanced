@@ -32,7 +32,8 @@ public final class WaitExtension implements ScrGameExtension {
         }
 
         /**
-         * Finds the line the waiting-for-players dialog shows for an awaited player instead of the native line, the player's name.
+         * Finds the line the waiting-for-players dialog shows for an awaited player instead of the native line, the player's name. The client
+         * asks for every shown line while the dialog is open; the plugins are asked in extension order until one returns a text.
          *
          * @param name            the player's name
          * @param connectionState the state of the connection to the player
@@ -49,7 +50,8 @@ public final class WaitExtension implements ScrGameExtension {
         }
 
         /**
-         * Called when the local player presses a control of the waiting-for-players dialog other than its Drop Players button.
+         * Called when the local player presses a control of the waiting-for-players dialog ({@code timeout}) other than its Drop Players button,
+         * for example a button a mod adds to the dialog through its resources. The plugins see a press in extension order until one consumes it.
          *
          * @param control   the control ID
          * @param requester the network actions of the local player
@@ -74,7 +76,8 @@ public final class WaitExtension implements ScrGameExtension {
     }
 
     /**
-     * Creates the plugin of a game.
+     * Creates the extension's plugin of a game, once, when the game's SC:R system attaches; the plugin lives as long as the game, so every new
+     * game, live, replay or loaded saved game, starts with a new plugin.
      *
      * @param game the game, attached and not yet initialized
      * @return the created plugin

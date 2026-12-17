@@ -4,7 +4,9 @@ import org.fogofwarlabs.sc4j.base.binary.LittleEndianUtils;
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.Picture;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteSheet;
+import org.fogofwarlabs.sc4j.engine.state.StateHashContributor;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.SnapshotContributor;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotBuffer;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrConsoleArt;
@@ -234,8 +236,12 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin, SnapshotCont
     }
 
     /**
-     * Hears that the game's EUD address space was created: forgets what it observed of an earlier address space, then observes the dialogs, their
-     * picture buffers, the console transparency and the resource icons.
+     * Called when the game's EUD address space is created, on the first EUD access of the game's triggers, and again when a restore of the game
+     * drops the address space and a later access or restore creates a new one; the plugin may observe writes and read memory through the view
+     * from then on.
+     * <p>
+     * Forgets what the plugin observed of an earlier address space, then observes the dialogs, their picture buffers, the console transparency
+     * and the resource icons.
      *
      * @param memory the read-only view of the address space
      */
@@ -281,8 +287,12 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin, SnapshotCont
     }
 
     /**
-     * Tests whether this part can write its state concurrently with the other parts of its game that answer {@code true}. A part made of other
-     * contributors answers for them too.
+     * Tests whether this part can write its state concurrently with the other parts of its game that answer {@code true}
+     * ({@link StateSnapshotBuffer#capture}). Such a part's {@link #writeSnapshot} only reads, or changes
+     * only state that no other part's {@link #writeSnapshot}, {@link StateHashContributor#contributeStateHash} or
+     * getter reads, and writes the same values on any thread. It never runs while the game runs a tick or while the same part writes its state for
+     * another capture. A part made of other contributors answers for them too ({@link SnapshotContributor#isConcurrentCaptureReady}). A part that
+     * answers {@code false} is written alone, after every part before it and before every part after it, as a single writer writes it.
      * <p>
      * Writing reads only this part's own state and changes only the kept digests of its observed bytes ({@link ClassicStorageChanges}).
      *
@@ -296,7 +306,7 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin, SnapshotCont
     /**
      * Writes this part of the simulation state.
      * <p>
-     * Writes whether the game's address space exists; with it, the observed dialogs, their number, then per dialog its address, what the map wrote
+     * Writes whether the game's address space exists; with it, the number of observed dialogs, then per dialog its address, what the map wrote
      * of its rectangle, picture size and controls, its bytes and the bytes of its picture buffer, then whether the map wrote a dialog or the
      * transparency, whether it wrote the transparency, the transparency, whether it wrote the resource icons and the icons. Bytes that hold what
      * they held when they were first observed are written as a digest ({@link ClassicStorageChanges#writeSnapshot}).
@@ -495,8 +505,11 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin, SnapshotCont
     }
 
     /**
-     * Finds the picture the console draws instead of an installed art file of the shown race console, over the file's place and size. The same
-     * picture is returned while the art is unchanged.
+     * Finds the picture the console draws instead of an installed art file of the shown race console: stretched over the installed file's place
+     * and size. The console is hit where a drawn frame picture ({@link ScrConsoleArt#CONSOLE} with the SD graphics, the three pieces with the HD
+     * and HD2 graphics) is not transparent. A replaced frame picture of the shown graphics is drawn whole even when a placement shows only some
+     * console pixels ({@link ScrConsolePlacement#isMasked}); the placement still limits the dialogs. The same picture is returned while the art
+     * is unchanged.
      * <p>
      * The picture is the one the map script set for the file.
      *
@@ -512,11 +525,12 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin, SnapshotCont
 
     /**
      * Finds the picture the console draws for a resource icon instead of its installed icon and of the frame of {@link #findResourceIcons}: fitted
-     * into the installed icon's box. The same picture is returned while the icon is unchanged.
+     * into the installed icon's box. The same picture is returned while the icon is unchanged. The icon frames are {@code 0} minerals,
+     * {@code 1} to {@code 3} gas and {@code 4} to {@code 6} supply of the Zerg, Terran and Protoss.
      * <p>
      * The picture is the one the map script set for the icon.
      *
-     * @param icon the resource icon frame: {@code 0} minerals, {@code 1} to {@code 3} gas and {@code 4} to {@code 6} supply of the Zerg, Terran and Protoss
+     * @param icon the resource icon frame
      * @return the picture, or {@code null} for the other icons
      */
     @Override
@@ -527,7 +541,11 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin, SnapshotCont
     }
 
     /**
-     * Finds the resource icons the map wrote.
+     * Finds the resource icons the console draws instead of its installed ones: an indexed sheet whose frames the resource icon frames select,
+     * {@code 0} minerals, {@code 1} to {@code 3} gas and {@code 4} to {@code 6} supply of the Zerg, Terran and Protoss. Each frame is drawn at
+     * its offset in the frame box from the icon's place. The same sheet is returned while the icons are unchanged.
+     * <p>
+     * The sheet holds the resource icons the map wrote.
      *
      * @return the indexed sheet of the written icons, or {@code null} before the map wrote them or while they are not a GRP
      */
@@ -546,10 +564,11 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin, SnapshotCont
     }
 
     /**
-     * Finds how the map placed the console, its map script's art, dialog and readout settings merged in.
+     * Finds how the plugin places the console: moved dialogs, the shown console pixels and the dialog pictures.
+     * <p>
+     * The placement is the map's, with the art, dialog and readout settings of its map script merged in.
      *
-     * @return the placement, or {@code null} while the map wrote no dialog and no transparency and its script set no placement setting
-     *         ({@link ConsoleSettings#hasPlacementSettings})
+     * @return the placement, or {@code null} while the map wrote no dialog and no transparency and its script set no placement setting ({@link ConsoleSettings#hasPlacementSettings})
      */
     @Override
     public @Nullable ScrConsolePlacement findConsolePlacement() {

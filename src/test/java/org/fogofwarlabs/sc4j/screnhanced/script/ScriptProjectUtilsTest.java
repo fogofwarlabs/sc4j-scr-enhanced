@@ -99,7 +99,7 @@ final class ScriptProjectUtilsTest {
                                                                      "SpellCast", "OwnerChanged", "UnitLoaded", "UnitUnloaded", "BulletCreated",
                                                                      "BulletHit", "PlayerLeft", "PlayerResult");
     /**
-     * The instances of the upper layer that the prelude makes over a stub {@code core}, by their interface.
+     * The instances of the upper API that the prelude makes over a stub {@code core}, by their interface.
      */
     private static final @NotNull Map<String, String> INSTANCES = Map.ofEntries(
             Map.entry("Player", "game.players.get(0)"),
@@ -202,7 +202,7 @@ final class ScriptProjectUtilsTest {
                                                      })()
                                                      """;
     /**
-     * The values of every event, decision and input record: one unit that no longer exists, no other unit; record(kind) copies them with a
+     * The values of every event, decision and input record: one unit that no longer exists, no other unit; {@code record(kind)} copies them with a
      * kind.
      */
     private static final @NotNull String EVENT_VALUES = """

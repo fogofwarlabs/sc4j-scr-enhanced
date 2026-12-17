@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Tests the resource handles and image type replacements of {@code core.resources}, {@code core.graphics} and their upper layer.
+ * Tests the resource handles and image type replacements of {@code core.resources}, {@code core.graphics} and their upper API.
  */
 final class ScriptGraphicsCoreTest {
     private static final int MAP_TILE_SIZE = 4;

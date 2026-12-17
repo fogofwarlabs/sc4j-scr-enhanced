@@ -39,29 +39,29 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /**
- * Binds a script runtime to one SC:R {@link Game}: the {@code core} global, the lower layer of the game API, and the shared, local and
+ * Binds a script runtime to one SC:R {@link Game}: the {@code core} global, the lower API of the game, and the shared, local and
  * read-only modes of its functions.
  * <p>
  * The namespaces of {@code core}, {@code game}, {@code player}, {@code unit}, {@code location}, {@code terrain}, {@code creep},
  * {@code sprite}, {@code image}, {@code bullet}, {@code vision}, {@code leaderboard}, {@code combat}, {@code ai}, {@code requirements},
  * {@code unitType}, {@code weaponType}, {@code flingyType}, {@code spriteType}, {@code imageType}, {@code upgradeType}, {@code techType},
  * {@code orderType}, {@code dat}, {@code events}, {@code command}, {@code resources}, {@code graphics}, {@code local}, {@code screen},
- * {@code world}, {@code minimap}, {@code console}, {@code strings}, {@code messages}, {@code sound} and {@code buttons}, take and return ids and
- * raw values (hit points, shields and energy in {@code 1/256} units, supply in half units, DAT values as the tables hold them) and plain
- * records of them; a write takes the routine that the trigger action or the order system runs for it. A text that a routine shows as a map
- * string takes a registered map string ({@link #findStringIndex}). No function takes a callback.
+ * {@code world}, {@code ground}, {@code minimap}, {@code console}, {@code strings}, {@code messages}, {@code sound} and {@code buttons}, take
+ * and return ids and raw values (hit points, shields and energy in {@code 1/256} units, supply in half units, DAT values as the tables hold
+ * them) and plain records of them; a write takes the routine that the trigger action or the order system runs for it. A text that a routine
+ * shows as a map string takes a registered map string ({@link #findStringIndex}). No function takes a callback.
  * <p>
  * Every function belongs to shared code, to local code or to both. The functions that change the game state ({@link #checkWritable()}) and
  * the frame's events and commands ({@link ScriptEventCore}, {@link ScriptCommandCore}, {@link #checkShared()}) work in shared code only; the
  * local information ({@link ScriptLocalCore}) and the drawing and screen of {@code core.screen} ({@link ScriptScreenCore},
  * {@link #checkLocal()}) in local code only; the reads, the presentation (the graphics replacements of {@link ScriptGraphicsCore}, the
- * console, the texts, the messages, the sounds, the player colors and the screen pixels) and {@code core.command.submit} anywhere. A call in
+ * console, the texts, the messages, the sounds, the player colours and the screen pixels) and {@code core.command.submit} anywhere. A call in
  * the wrong code throws a {@code TypeError}. While the game is read-only, as while a decision runs, the functions that change the game state
  * throw a {@code TypeError} as well.
  */
 public final class ScriptGame {
     /**
-     * The name of the lower layer's global.
+     * The name of the lower API's global.
      */
     public static final @NotNull String CORE_NAME = "core";
     /**
@@ -198,7 +198,7 @@ public final class ScriptGame {
 
     /**
      * Creates a {@link ScriptGame} instance without image replacements, unit stats, events, commands, registered texts and blocked camera input,
-     * without key input while the triggers pause the game, with the pointer recentred at their resume and the native fog level of explored
+     * without key input while the triggers pause the game, with the pointer recentered at their resume and the native fog level of explored
      * tiles, neither read-only nor local.
      *
      * @param work the work scope that the image replacements parse their anims in
@@ -359,8 +359,9 @@ public final class ScriptGame {
     }
 
     /**
-     * @return the fog level the world view draws explored tiles that are not visible at ({@code core.vision}), {@code 0} to {@code 255}, or
-     *         {@value #NATIVE_EXPLORED_FOG_LEVEL} for the native level
+     * Returns the fog level the world view draws explored tiles that are not visible at ({@code core.vision}).
+     *
+     * @return the level, {@code 0} to {@code 255}, or {@value #NATIVE_EXPLORED_FOG_LEVEL} for the native level
      */
     public int getExploredFogLevel() {
         return this.exploredFogLevel;
@@ -398,8 +399,10 @@ public final class ScriptGame {
     }
 
     /**
-     * @return {@code true} if key presses reach the local input hooks while the triggers pause the game
-     *         ({@code core.local.setKeyInputWhilePaused}), also after the script stopped, {@code false} otherwise
+     * Checks whether key presses reach the local input hooks while the triggers pause the game ({@code core.local.setKeyInputWhilePaused}).
+     * The setting stays after the script stops.
+     *
+     * @return {@code true} if key presses reach the local input hooks while the triggers pause the game, {@code false} otherwise
      */
     public boolean isKeyInputWhilePaused() {
         return this.keyInputWhilePaused;
@@ -415,8 +418,10 @@ public final class ScriptGame {
     }
 
     /**
-     * @return {@code true} if the pointer moves to the middle of the game screen when the triggers resume the game
-     *         ({@code core.local.setPointerRecentredAtResume}), also after the script stopped, {@code false} if it stays
+     * Checks whether the pointer moves to the middle of the game screen when the triggers resume the game
+     * ({@code core.local.setPointerRecentredAtResume}). The setting stays after the script stops.
+     *
+     * @return {@code true} if the pointer moves to the middle of the game screen at the resume, {@code false} if it stays
      */
     public boolean isPointerRecentredAtResume() {
         return this.pointerRecentredAtResume;
@@ -440,7 +445,7 @@ public final class ScriptGame {
     }
 
     /**
-     * Sets whether the script may register types: while the main script loads and while {@code onStart} runs, the same on every peer.
+     * Sets whether the script may register types: while the main script loads and while {@code onStart} runs, the same on every machine.
      *
      * @param typeRegistration {@code true} while the script may register types
      */
@@ -493,14 +498,14 @@ public final class ScriptGame {
     }
 
     /**
-     * @return the local action journal of the game's engine game, which keeps the local calls of the script between ticks for a restore
+     * @return the local action journal of the game's engine game, which keeps the local calls of the script between frames for a restore
      */
     public @NotNull LocalActionJournal getLocalActions() {
         return this.game.getEngineGame().getLocalActions();
     }
 
     /**
-     * @return the instruction limit of the animation scripts that a write runs, that of the current frame
+     * @return the instruction limit of the iscripts that a write runs, that of the current frame
      * @throws IllegalStateException if the game has no frame
      */
     int getInstructionLimit() {
@@ -737,7 +742,7 @@ public final class ScriptGame {
      * registered in the map strings ({@link MapStringSection#registerString}) as UTF-8, the encoding the map strings decode first.
      * <p>
      * An identical text registers once and keeps its index for the whole game. The indices follow the order of the first registrations, the
-     * same on every peer.
+     * same on every machine.
      *
      * @param text the text
      * @return the map string index, {@code 0} for the empty text

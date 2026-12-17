@@ -15,7 +15,10 @@ public final class ChatCaretKeysExtension implements ScrClientExtension {
     }
 
     /**
-     * Tells whether the open chat line takes the caret keys as an edit control does. The extension answers the same every time.
+     * Tells whether the open chat line takes the caret keys as an edit control does: Left and Right move the caret by one character, Home and
+     * End to the start and the end, and Shift held extends the selection. A caret key the chat line takes does not scroll the map until it is
+     * released. When no extension allows them, the chat line leaves these keys to the map's key scroll as in the SC:R mod; the extension
+     * answers the same every time.
      *
      * @return {@code true}, as the chat line takes the caret keys
      */

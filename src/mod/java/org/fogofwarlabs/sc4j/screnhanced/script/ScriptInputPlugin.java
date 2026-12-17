@@ -1,6 +1,8 @@
 package org.fogofwarlabs.sc4j.screnhanced.script;
 
 import org.fogofwarlabs.sc4j.scr.game.extension.*;
+import org.fogofwarlabs.sc4j.scr.game.presentation.UnitSounds;
+import org.fogofwarlabs.sc4j.scr.game.state.GameContext;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.region.LocalView;
 import org.fogofwarlabs.sc4j.screnhanced.script.core.ScriptGame;
 import org.fogofwarlabs.sc4j.screnhanced.script.input.ScriptLocalInput;
@@ -27,7 +29,7 @@ import java.util.function.Supplier;
  * {@code onRender}, whose script commands are dropped. A game without a script calls no local hook and draws nothing.
  * <p>
  * The input hooks and {@code onLocalFrame} run as actions of the game's local action journal ({@link ScriptRuntime#callLocalInput}): after a
- * restore of the game they run again at their place between the ticks, with their effects held back, and the consumption of an input stays
+ * restore of the game they run again at their place between the frames, with their effects held back, and the consumption of an input stays
  * that of its first run. {@code onRender} runs only for the frame the client plays.
  */
 public final class ScriptInputPlugin implements ScrGamePlugin {
@@ -110,8 +112,12 @@ public final class ScriptInputPlugin implements ScrGamePlugin {
 
     /**
      * Called when the local player presses an enabled command card button in a running live game, by a mouse click or a hotkey, before the
-     * button's action runs; and when the local player targets a map point or unit with a plugin target button. The plugins see an input in
-     * extension order until one consumes it. A consumed press runs no action, a consumed target keeps the targeting mode.
+     * button's action runs; and when the local player targets a map point or unit with a plugin target button, instead of an order. The plugins
+     * see an input in extension order until one consumes it.
+     * <p>
+     * A consumed press runs no action: no command, no targeting or placement mode, no card change. A consumed target leaves the targeting mode
+     * waiting for another target, as a refused target of an order does. A press of a plugin button runs nothing itself, and the targeting mode
+     * of a plugin target button ends at a target that no plugin consumed.
      * <p>
      * The press goes to {@code onLocalButtonPressed}, the target to {@code onLocalButtonTargeted}, and the script buttons of
      * {@code display.commandCard.createButton} see them there.
@@ -128,7 +134,8 @@ public final class ScriptInputPlugin implements ScrGamePlugin {
 
     /**
      * Called on the local machine after each game frame the client plays, live or replayed, at every playback speed and for a single step of a
-     * paused replay; not for the frames a replay seek runs.
+     * paused replay; not for the frames a replay seek runs. The local view and interface state are those the client supplied for the frame, and
+     * the client applies a camera move of the plugin ({@link LocalView#moveScreen}) before it draws the frame.
      * <p>
      * The frame number goes to {@code onLocalFrame}, then {@code onRender} draws, when the game has a script, also in a replay and for an
      * observer; the script commands that wait then go to the submitter, or are dropped without one, and the client's DevTools console shows its
@@ -154,8 +161,9 @@ public final class ScriptInputPlugin implements ScrGamePlugin {
      * Finds the shapes, texts and pictures the plugin draws over the game in the frame being drawn. The client draws the list of every plugin, in
      * extension order, at the real resolution: the {@link ScrDrawList.Space#WORLD} commands above the units and below the console, the
      * {@link ScrDrawList.Space#MINIMAP} commands above the minimap, and the {@link ScrDrawList.Space#SCREEN} commands above the console, below
-     * the game menus. The client reads the list while it draws and keeps nothing of it but the uploaded pictures, so the plugin may refill the
-     * same list for the next frame.
+     * the game menus; the {@link ScrDrawList.Space#GROUND} commands above the terrain and below the units, at the resolution of the world view.
+     * The client reads the list while it draws and keeps nothing of it but the uploaded pictures, so the plugin may refill the same list for
+     * the next frame.
      * <p>
      * The list is what the script's last completed {@code onRender} drew.
      *
@@ -169,9 +177,10 @@ public final class ScriptInputPlugin implements ScrGamePlugin {
     }
 
     /**
-     * Finds the fog level the world view draws explored tiles that are not visible at, in place of the native level, half of the visible level:
-     * {@code 0} draws them black as unexplored tiles, and the visible level draws them as visible tiles. Only the world view changes: the tile
-     * flags, the vision, the minimap and the game state stay the same. The client reads the level each drawn frame.
+     * Finds the fog level the world view draws explored tiles that are not visible at, in place of the native level, half of the visible level
+     * ({@link GameContext#getVisibleFogLevel()}): {@code 0} draws them black as unexplored tiles, and the
+     * visible level draws them as visible tiles. Only the world view changes: the tile flags, the vision, the minimap and the game state stay the
+     * same. The client reads the level each drawn frame.
      * <p>
      * The level is the explored brightness of {@code game.vision.setExploredBrightness}.
      *
@@ -187,7 +196,7 @@ public final class ScriptInputPlugin implements ScrGamePlugin {
     /**
      * Tells whether the plugin blocks a kind of the local player's camera input, which then does not move the camera; the trigger camera moves
      * and the plugin's own moves ({@link LocalView#moveScreen}) still do. The client asks at every interface tick and at every input of the
-     * kind, live and in replays; an input is blocked while any plugin of the game blocks it. The player's own scroll settings stay as they are.
+     * kind, live and in replays; an input is blocked while any plugin of the game blocks it. The user's own scroll settings stay as they are.
      * <p>
      * The input is blocked while the script's local code locks it ({@code local.setCameraInputEnabled}), also after the script stopped.
      *
@@ -237,12 +246,14 @@ public final class ScriptInputPlugin implements ScrGamePlugin {
     }
 
     /**
-     * Finds the sound file a played sound event plays instead of its sound table entry: a WAVE or Ogg Vorbis file on the map sound channels, at
-     * the volume of its position. The same array is returned while the sound is unchanged.
+     * Finds the sound file a played game sound plays instead of its sound table entry
+     * ({@link UnitSounds}): a WAVE or Ogg Vorbis file on the map sound channels, at the volume of
+     * its position. The sound ids from {@value org.fogofwarlabs.sc4j.scr.data.format.dat.SfxdataDat#SOUND_COUNT} up have no table entry and are
+     * free for plugins; they fade to silence outside the screen. The same array is returned while the sound is unchanged.
      * <p>
-     * The file is the sound file of {@code core.sound.playResourceAt} whose sound id the event plays.
+     * The file is the sound file of {@code core.sound.playResourceAt} whose sound id the game sound plays.
      *
-     * @param soundId the sound id of a played sound event
+     * @param soundId the sound id of a played game sound
      * @return the sound file, or {@code null} for the sound table entry
      */
     @Override

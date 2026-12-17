@@ -125,8 +125,9 @@ public final class ScriptGameInspector {
     }
 
     /**
-     * Called at each frame start of a game with a script, after the script's frame, on the game thread: attaches the inspector to the game when
-     * it is attached to another one and the runtime is debuggable, then runs the requests that wait.
+     * Called at each frame start of a game with a script, after the script's frame, on the game thread. While the server runs, it attaches the
+     * inspector to the game when it is not attached to it yet, the game is inspectable and the runtime has a console. It then runs the requests
+     * that wait if the inspector is attached to the game.
      *
      * @param game    the game
      * @param runtime the script runtime of the game, started

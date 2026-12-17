@@ -45,7 +45,7 @@ import java.util.Map;
  * <p>
  * {@code replaceTileImage(value, imageId)} replaces the picture of the megatile a value shows, for every tile that shows it, with an image
  * ({@code core.resources.getImage}) as wide and high as a multiple of {@code 32} pixels: the HD and HD2 graphics draw the image stretched over
- * the tile with its alpha over the installed tile, the classic graphics its pixels quantized to the tileset palette where they are opaque
+ * the tile with its alpha over the installed tile, SD its pixels quantized to the tileset palette where they are opaque
  * ({@link TerrainReplacements}). It is called in shared code at the module top level or in {@code onStart} ({@link ScriptGame#isTypeRegistration()});
  * the replacement is presentation and changes no game state.
  */

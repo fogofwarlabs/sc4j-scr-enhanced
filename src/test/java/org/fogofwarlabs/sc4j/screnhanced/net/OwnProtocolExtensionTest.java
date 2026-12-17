@@ -41,8 +41,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Checks that {@link OwnProtocolExtension} puts a Beacon.Link network on the engine lobby and protocol with large maps and no plain SC:R joiners,
- * and keeps the native lobby on other networks.
+ * Checks that {@link OwnProtocolExtension} puts a Beacon.Link network on the engine lobby and protocol with large maps, where the host refuses
+ * joiners that run the SC:R mod, and keeps the native lobby on other networks.
  */
 final class OwnProtocolExtensionTest {
     private static final int ENHANCED_JOIN_VERSION = 0xE005;

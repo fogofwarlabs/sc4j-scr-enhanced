@@ -24,14 +24,14 @@ import java.util.function.ToIntFunction;
  * holds in turn: every allocation advances the generation of its slot, so a sprite or an image is its slot and generation, and generations of
  * different slots are not related. {@code getIds()} lists the allocated sprites in slot order. Every other function needs an allocated slot
  * and throws a {@code RangeError} for another id. The pools also hold the sprites and images of the buildings the local player remembers in
- * the fog of war, so the slots and generations can differ from peer to peer in a network game: shared code may show them but should not let
+ * the fog of war, so the slots and generations can differ from machine to machine in a network game: shared code may show them but should not let
  * them decide the game.
  * <p>
  * {@code core.sprite}: {@code getType} (the {@code sprites.dat} entry), {@code getX}, {@code getY}, {@code getOwner}, {@code getElevation},
  * {@code getFlags}, {@code getVisibilityFlags} (the players that see the sprite, one bit per player), {@code getImages(id)} (the images of the
  * image pool in the order of the sprite's list, from the image drawn on top; the local selection circles and health bars are no images of the
  * pool) and {@code getMainImage(id)} ({@code -1} for none). {@code createEffect(spriteType, x, y, owner, elevation)} creates a sprite that lives
- * as long as its image scripts run, as the game creates the sprite of a spell or of dust ({@code IscriptExecutor.createSpriteEffect}), then
+ * as long as its iscripts run, as the game creates the sprite of a spell or of dust ({@code IscriptExecutor.createSpriteEffect}), then
  * sets its elevation and its visibility from the tile below it, as every native caller does; it returns the sprite or {@code -1} when the pools
  * are full. It works in shared code only. {@code remove(id)} removes the sprite of a sprite effect as the game retires a sprite: its images go
  * back to the image pool first, then the sprite to the sprite pool and its sprite effect to the effect pool. It returns {@code false} for a
@@ -40,8 +40,8 @@ import java.util.function.ToIntFunction;
  * throws a {@code RangeError}, the sprite of a unit or a bullet a {@code TypeError}. It works in shared code only. The sprite types of
  * {@code createEffect} include the types the script registered ({@code core.spriteType.create}).
  * <p>
- * {@code core.image}: {@code getType} (the {@code images.dat} entry), {@code getSprite} ({@code -1} for none), {@code getFrame} (the drawn
- * frame), {@code getDirection} (the frame offset of the direction inside the frame group), {@code getDrawFunction}, {@code getFlags},
+ * {@code core.image}: {@code getType} (the {@code images.dat} entry), {@code getSprite} ({@code -1} for none), {@code getFrame} (the image
+ * frame it draws), {@code getDirection} (the frame offset of the direction inside the frame group), {@code getDrawFunction}, {@code getFlags},
  * {@code getOffsetX} and {@code getOffsetY}.
  */
 final class ScriptSpriteCore {

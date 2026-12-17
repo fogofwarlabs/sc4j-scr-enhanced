@@ -25,7 +25,7 @@ public final class ImageFileScenario {
     public static final int HD_SCALE = EmbeddedAnim.HD_SCALE;
     public static final int HD2_SCALE = EmbeddedAnim.HD2_SCALE;
     /**
-     * The two pixels of {@link #createPng()} and the one colour of {@link #createDds()}.
+     * The two pixels of {@link #createPng()}, and the one colour and the side of {@link #createDds()}.
      */
     public static final int PNG_FIRST_COLOR = 0xFFFF0000;
     public static final int PNG_SECOND_COLOR = 0x800000FF;
@@ -151,11 +151,11 @@ public final class ImageFileScenario {
     }
 
     /**
-     * Creates a PNG of one color.
+     * Creates a PNG of one colour.
      *
      * @param width  the width in pixels
      * @param height the height in pixels
-     * @param color  the ARGB color of every pixel
+     * @param color  the ARGB colour of every pixel
      * @return the PNG bytes
      */
     public static byte @NotNull [] createPng(int width, int height, int color) {

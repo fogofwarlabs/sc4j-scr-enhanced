@@ -20,7 +20,7 @@ import java.util.stream.Stream;
  * A new script folder holds {@value ScriptManifest#FILE_NAME} (the folder name, the main script {@value #MAIN_FILE_NAME} and the script API
  * {@value #API_VERSION}), {@value #MAIN_FILE_NAME} (a commented example with {@code onStart} and {@code onFrame}), {@value #JSCONFIG_FILE_NAME}
  * (the editor settings: no library globals, checked scripts, every file its own module), {@value #CORE_DECLARATIONS_FILE_NAME} (the
- * declarations of the lower layer {@code core}), {@value #DECLARATIONS_FILE_NAME} (the declarations of everything else a script sees) and
+ * declarations of the lower API {@code core}), {@value #DECLARATIONS_FILE_NAME} (the declarations of everything else a script sees) and
  * the empty resource folder {@value ScriptPackage#RESOURCE_FOLDER}.
  * <p>
  * A new TypeScript project holds {@value #TSCONFIG_FILE_NAME} (the tsc settings: target ES5, module commonjs, source maps, no library globals
@@ -32,11 +32,11 @@ import java.util.stream.Stream;
  */
 public final class ScriptProjectUtils {
     /**
-     * The file name of the declarations of the upper layer, the runtime and the standard objects, a resource next to this class.
+     * The file name of the declarations of the upper API, the runtime and the standard objects, a resource next to this class.
      */
     public static final @NotNull String DECLARATIONS_FILE_NAME = "scr-enhanced.d.ts";
     /**
-     * The file name of the declarations of the lower layer {@code core}, a resource next to this class.
+     * The file name of the declarations of the lower API {@code core}, a resource next to this class.
      */
     public static final @NotNull String CORE_DECLARATIONS_FILE_NAME = "core.d.ts";
     /**

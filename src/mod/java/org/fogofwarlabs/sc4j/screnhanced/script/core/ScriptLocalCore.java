@@ -25,7 +25,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Defines {@code core.local}: what only the local machine knows, which differs from peer to peer. Every function throws a {@code TypeError}
+ * Defines {@code core.local}: what only the local machine knows, which differs from machine to machine. Every function throws a {@code TypeError}
  * outside local code ({@link ScriptGame#checkLocal()}).
  * <p>
  * {@code getPlayer()} (the slot id of the local player, {@code -1} in a replay and for an observer), {@code isReplay()}, {@code isChatOpen()}
@@ -67,7 +67,7 @@ import java.util.Map;
  * while the local code's effects are held back).
  * <p>
  * The pause of the game menu: {@code requestPause()} and {@code requestResume()} send the local player's Pause and Resume commands
- * ({@link ScrPauseRequester}), which run in a later turn on every peer; a network pause takes one of the player's pauses left. They do nothing in
+ * ({@link ScrPauseRequester}), which run in a later turn on every machine; a network pause takes one of the player's pauses left. They do nothing in
  * a replay and while the local code's effects are held back; the pause does nothing while the game is paused, the resume nothing while it runs.
  */
 final class ScriptLocalCore {

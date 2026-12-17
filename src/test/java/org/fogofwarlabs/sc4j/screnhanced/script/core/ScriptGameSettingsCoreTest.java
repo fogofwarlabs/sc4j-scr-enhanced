@@ -145,7 +145,7 @@ final class ScriptGameSettingsCoreTest {
     }
 
     /**
-     * The upper setter writes the cheat flags without the cheat routine; the lower {@code applyCheats} runs the cheat routine.
+     * The upper API setter writes the cheat flags without the cheat routine; the lower API's {@code applyCheats} runs the cheat routine.
      */
     @Test
     void cheats_are_stored_as_flags_or_run_through_the_cheat_routine(@NotNull InstallationTestResources resources) throws IOException {
@@ -187,7 +187,7 @@ final class ScriptGameSettingsCoreTest {
     }
 
     /**
-     * The upper setter writes the bits it set and cleared again at the start of every frame; a lower write of the flags is written once.
+     * The upper API setter writes the bits it set and cleared again at the start of every frame; a lower API write of the flags is written once.
      */
     @Test
     void set_cheat_enabled_writes_its_bits_again_every_frame(@NotNull InstallationTestResources resources) throws IOException {

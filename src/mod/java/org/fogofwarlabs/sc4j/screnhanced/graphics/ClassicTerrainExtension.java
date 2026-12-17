@@ -46,7 +46,7 @@ public final class ClassicTerrainExtension implements ScrGameExtension {
 
     /**
      * Creates the extension's plugin of a game, once, when the game's SC:R system attaches; the plugin lives as long as the game, so every new
-     * game, live, replay or loaded save, starts with a new plugin.
+     * game, live, replay or loaded saved game, starts with a new plugin.
      *
      * @param game the game, attached and not yet initialized
      * @return the created {@link ClassicTerrainGraphics} instance

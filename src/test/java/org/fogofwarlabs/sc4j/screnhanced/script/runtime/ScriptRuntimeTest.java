@@ -78,7 +78,7 @@ final class ScriptRuntimeTest {
     );
 
     /**
-     * Represents a reference workload of the step limit.
+     * Holds a reference workload of the step limit: its name, its {@code onFrame} body and its size.
      */
     private static final class ReferenceWorkload {
         private final @NotNull String name;

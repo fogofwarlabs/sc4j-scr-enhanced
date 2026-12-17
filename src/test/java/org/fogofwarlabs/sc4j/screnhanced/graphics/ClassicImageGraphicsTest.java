@@ -392,7 +392,7 @@ final class ClassicImageGraphicsTest {
         ScrImageAnimation animation = graphics.findImageAnimation(image);
 
         Assertions.assertNotNull(animation);
-        Assertions.assertNull(graphics.findImageSheet(image), "the classic graphics stay installed");
+        Assertions.assertNull(graphics.findImageSheet(image), "the SD graphics stay installed");
         Assertions.assertEquals(-1, graphics.findImageTypeId(image));
 
         TextureSheet sheet = ImageFileScenario.awaitSheet(animation, EmbeddedAnim.HD_SCALE);

@@ -38,7 +38,7 @@ final class ScriptGameScenario implements ScriptLogOutput, AutoCloseable {
     }
 
     /**
-     * Creates a {@link ScriptGameScenario} instance with the runtime's step limit, with a runtime that is not started.
+     * Creates a {@link ScriptGameScenario} instance with the runtime's default step limit, with a runtime that is not started.
      */
     ScriptGameScenario(@NotNull Game game, @NotNull String mainSource, @NotNull ScriptResources resources) throws IOException {
         this(game, mainSource, resources, ScriptRuntime.STEP_LIMIT);

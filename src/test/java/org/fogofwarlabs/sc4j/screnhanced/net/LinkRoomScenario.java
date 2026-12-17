@@ -182,7 +182,7 @@ final class LinkRoomScenario implements AutoCloseable {
     }
 
     /**
-     * Opens a SC:R Enhanced session on an endpoint and its room client, which the scenario runs from then on.
+     * Opens an SC:R Enhanced session on an endpoint and its room client, which the scenario runs from then on.
      *
      * @param name     the player's name
      * @param endpoint the session's endpoint, which the session closes

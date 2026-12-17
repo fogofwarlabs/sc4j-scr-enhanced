@@ -5,7 +5,9 @@ import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.base.work.WorkLane;
 import org.fogofwarlabs.sc4j.base.work.WorkScope;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteSheet;
+import org.fogofwarlabs.sc4j.engine.state.StateHashContributor;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.SnapshotContributor;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotBuffer;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
 import org.fogofwarlabs.sc4j.scr.data.resource.ScrImageAnimation;
@@ -34,7 +36,7 @@ import java.util.function.Supplier;
  * selects the frame index, unless the image's GRP in memory cannot be read; a written render function selects the draw function it renders
  * ({@link #RENDER_FUNCTIONS}), an unknown render function keeps the image's own.
  * <p>
- * A pointer names the graphics of {@link EmbeddedGraphics}: a GRP for the classic graphics, which may link an HD and an HD2 anim, or an anim for the
+ * A pointer names the graphics of {@link EmbeddedGraphics}: a GRP for the SD graphics, which may link an HD and an HD2 anim, or an anim for the
  * HD graphics. A pointer the GRP table held when the game's memory was created names the installed graphics of that entry's image, so a copied
  * table entry draws another image's graphics in every graphics.
  * <p>
@@ -53,7 +55,7 @@ import java.util.function.Supplier;
  */
 public final class ClassicImageGraphics implements ScrGamePlugin, SnapshotContributor {
     /**
-     * The image GRP table: one GRP pointer per {@code images.dat} entry.
+     * The classic address of the image GRP table: one GRP pointer per {@code images.dat} entry.
      */
     public static final int GRP_TABLE = 0x51CED0;
     /**
@@ -61,7 +63,7 @@ public final class ClassicImageGraphics implements ScrGamePlugin, SnapshotContri
      */
     public static final int GRP_TABLE_ENTRIES = 999;
     /**
-     * The image array: one entry per image slot.
+     * The classic address of the image array: one entry per image slot.
      */
     public static final int IMAGE_ARRAY = 0x52F568;
     /**
@@ -143,8 +145,7 @@ public final class ClassicImageGraphics implements ScrGamePlugin, SnapshotContri
         }
 
         /**
-         * Returns one frame as a one-frame indexed sheet. The same instance is returned while the frame's pixels are unchanged, so what a renderer
-         * makes of a frame can be kept under that instance.
+         * Returns one frame as a one-frame indexed sheet. The same instance is returned while the frame's pixels are unchanged.
          *
          * @param frameIndex the frame index, {@code 0} up to {@link #getFrameCount()} minus one
          * @return the one-frame sheet
@@ -359,8 +360,12 @@ public final class ClassicImageGraphics implements ScrGamePlugin, SnapshotContri
     }
 
     /**
-     * Hears that the game's EUD address space was created: reads the installed graphics pointers of the image GRP table, observes the table and the
-     * image array through it, and reads the graphics in memory through it from then on.
+     * Called when the game's EUD address space is created, on the first EUD access of the game's triggers, and again when a restore of the game
+     * drops the address space and a later access or restore creates a new one; the plugin may observe writes and read memory through the view
+     * from then on.
+     * <p>
+     * Reads the installed graphics pointers of the image GRP table, observes the table and the image array through the view, and reads the
+     * graphics in memory through it from then on.
      *
      * @param memory the read-only view of the address space
      */
@@ -389,8 +394,12 @@ public final class ClassicImageGraphics implements ScrGamePlugin, SnapshotContri
     }
 
     /**
-     * Tests whether this part can write its state concurrently with the other parts of its game that answer {@code true}. A part made of other
-     * contributors answers for them too.
+     * Tests whether this part can write its state concurrently with the other parts of its game that answer {@code true}
+     * ({@link StateSnapshotBuffer#capture}). Such a part's {@link #writeSnapshot} only reads, or changes
+     * only state that no other part's {@link #writeSnapshot}, {@link StateHashContributor#contributeStateHash} or
+     * getter reads, and writes the same values on any thread. It never runs while the game runs a tick or while the same part writes its state for
+     * another capture. A part made of other contributors answers for them too ({@link SnapshotContributor#isConcurrentCaptureReady}). A part that
+     * answers {@code false} is written alone, after every part before it and before every part after it, as a single writer writes it.
      * <p>
      * Writing reads only this part's own state.
      *
@@ -525,8 +534,11 @@ public final class ClassicImageGraphics implements ScrGamePlugin, SnapshotContri
     }
 
     /**
-     * Finds the graphics a sprite image draws instead of its installed GRP: the GRP of its script replacement, no frame for a replacement that
-     * draws nothing ({@link ImageGraphics#HIDDEN}), else the sheet of the GRP its pointer names.
+     * Finds the graphics a sprite image draws instead of its installed GRP: indexed frames that the image's frame index selects, decoded when drawn.
+     * Selection circles, health bars and the selection tests keep the installed graphics.
+     * <p>
+     * The graphics are the GRP of the image's script replacement, no frame for a replacement that draws nothing ({@link ImageGraphics#HIDDEN}),
+     * else the sheet of the GRP its pointer names.
      *
      * @param image an image of a drawn sprite
      * @return the frames of the GRP the image draws, or {@code null} for its installed graphics
@@ -545,8 +557,10 @@ public final class ClassicImageGraphics implements ScrGamePlugin, SnapshotContri
     }
 
     /**
-     * Finds the HD graphics a sprite image draws instead of its installed anim: the anims of its script replacement, else the anims its pointer
-     * names or links.
+     * Finds the HD graphics a sprite image draws instead of its installed anim, in the HD and HD2 graphics; the SD graphics keep
+     * {@link #findImageSheet}. Selection circles, health bars and the selection tests keep the installed graphics.
+     * <p>
+     * The graphics are the anims of the image's script replacement, else the anims its pointer names or links.
      *
      * @param image an image of a drawn sprite
      * @return the anims the image draws, or {@code null} for its installed anim
@@ -565,8 +579,11 @@ public final class ClassicImageGraphics implements ScrGamePlugin, SnapshotContri
     }
 
     /**
-     * Finds the image type whose installed graphics a sprite image draws instead of its own: the image whose GRP table entry held the image's
-     * pointer when the game's memory was created; an image with a script replacement keeps its own.
+     * Finds the image type whose installed graphics a sprite image draws instead of its own, in every graphics: its GRP, its anims, their frame
+     * placement and lights. A sheet or anim of the image itself ({@link #findImageSheet}, {@link #findImageAnimation}) is drawn instead.
+     * <p>
+     * The image type is the one whose GRP table entry held the image's pointer when the game's memory was created; an image with a script
+     * replacement keeps its own.
      *
      * @param image an image of a drawn sprite
      * @return the image type, or {@code -1} for the image's own
@@ -583,10 +600,11 @@ public final class ClassicImageGraphics implements ScrGamePlugin, SnapshotContri
     }
 
     /**
-     * Finds the frame a sprite image draws instead of its own: the frame index written to its image array entry while it held the entry, until its
-     * own frame changes, in the graphics the image draws; an image whose graphics in memory cannot be read draws its own frame, and an image with a
-     * script replacement draws the written frame in the replacement. A frame a script set for the image ({@link ImageReplacements#findImageFrame})
-     * wins over the written one.
+     * Finds the frame a sprite image draws instead of its own drawn frame, in its installed graphics or in its sheet ({@link #findImageSheet}).
+     * <p>
+     * The frame is the frame index written to the image's image array entry while it held the entry, until its own frame changes, in the graphics
+     * the image draws; an image whose graphics in memory cannot be read draws its own frame, and an image with a script replacement draws the
+     * written frame in the replacement. A frame a script set for the image ({@link ImageReplacements#findImageFrame}) wins over the written one.
      *
      * @param image an image of a drawn sprite
      * @return the frame index, or {@code -1} for the image's own frame
@@ -621,9 +639,10 @@ public final class ClassicImageGraphics implements ScrGamePlugin, SnapshotContri
     }
 
     /**
-     * Finds the draw function a sprite image draws with instead of its own: the draw function of the render function written to its image array
-     * entry while it held the entry, until its own draw function changes. A draw function a script set for the image
-     * ({@link ImageReplacements#findImageDrawFunction}) wins over the written one.
+     * Finds the draw function a sprite image draws with instead of its own ({@link SpriteImage#getModifier()}).
+     * <p>
+     * The draw function is that of the render function written to the image's image array entry while it held the entry, until its own draw
+     * function changes. A draw function a script set for the image ({@link ImageReplacements#findImageDrawFunction}) wins over the written one.
      *
      * @param image an image of a drawn sprite
      * @return the draw function, or {@code -1} for the image's own

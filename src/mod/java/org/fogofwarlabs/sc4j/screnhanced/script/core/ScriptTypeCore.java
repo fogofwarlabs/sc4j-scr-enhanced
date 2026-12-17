@@ -20,7 +20,7 @@ import java.util.stream.IntStream;
  * {@code flingy.dat}, {@code sprites.dat}, {@code images.dat}, {@code upgrades.dat}, {@code techdata.dat} and {@code orders.dat} by their
  * index. Their DAT values are {@code core.dat} ({@link ScriptDatCore}).
  * <p>
- * Each has {@code getCount()} and {@code getName(id)}, the original data name of the entry ({@code "Terran Marine"}). The {@code images.dat}
+ * Each has {@code getCount()} and {@code getName(id)}, the identity name of the entry ({@code "Terran Marine"}). The {@code images.dat}
  * entries have no names, so an image type is named after its GRP path in {@code images.tbl} when the game starts: the path without the
  * {@code .grp} extension, each part between {@code /} and {@code \} with its first letter in upper case ({@code unit/terran/marine.grp} is
  * {@code UnitTerranMarine}). An image that shares its GRP path with another image and has a drawing function other than the normal one gets

@@ -58,7 +58,10 @@ public final class OriginalTextKeyExtension implements ScrGameExtension {
     }
 
     /**
-     * Creates the plugin of a game; the key starts released in every new game.
+     * Creates the extension's plugin of a game, once, when the game's SC:R system attaches; the plugin lives as long as the game, so every new
+     * game, live, replay or loaded saved game, starts with a new plugin.
+     * <p>
+     * Releases the key of the run, so the key starts released in every new game.
      *
      * @param game the game, attached and not yet initialized
      * @return the created plugin

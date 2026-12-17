@@ -406,7 +406,7 @@ final class ScriptScopeResolver {
 
     /**
      * Declares a lexical name in its block; in the body of a function with a parameter that is not a plain name it may also have the name of a
-     * parameter, as the engine allows.
+     * parameter, as QuickJS allows.
      */
     private void declareLexical(@NotNull IdentifierNode name, @NotNull ScriptScope scope, @NotNull ScriptBinding.Kind kind) throws ScriptSyntaxException {
         if (scope.findOwnBinding(name.getName()) != null) {

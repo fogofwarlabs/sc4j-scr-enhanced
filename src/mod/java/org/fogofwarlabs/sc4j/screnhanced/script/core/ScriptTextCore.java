@@ -11,7 +11,7 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * Defines {@code core.strings} and {@code core.messages}: the game texts a map script shows. The functions run in shared and local code; shared
- * code changes the texts of every peer, local code only the local ones. They change no game state.
+ * code changes the texts of every machine, local code only the local ones. They change no game state.
  * <p>
  * {@code core.strings.setStatText(id, text)} shows a text instead of a {@code stat_txt} string ({@link StatTextOverrides}), the one-based string
  * ID of the game's table, from {@code 1} to {@value #MAXIMUM_STRING_ID}; {@code null} shows the game's string again. A script text wins
@@ -23,7 +23,7 @@ import java.nio.charset.StandardCharsets;
  * the status texts line {@value MessageLines#SYSTEM_LINE}. {@code getLine(line)} reads the text of a line up to its first zero byte;
  * {@code setLine(line, text)} stores the text's UTF-8 bytes, at most {@value MessageLines#LINE_SIZE} minus one and a zero byte, and
  * {@code setNextLine(value)} the next line, as EUD writes of the lines do: the line keeps the expiry time and the style of the message it held;
- * a line whose message expired is cleared at the next expiry, which the client runs every drawn frame.
+ * a line whose message expired is cleared at the next expiry, which runs every client frame.
  */
 final class ScriptTextCore {
     /**

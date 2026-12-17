@@ -1,10 +1,12 @@
 package org.fogofwarlabs.sc4j.screnhanced.script;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.engine.session.ReplayPlayer;
 import org.fogofwarlabs.sc4j.engine.state.StateHash;
 import org.fogofwarlabs.sc4j.engine.state.StateHashContributor;
 import org.fogofwarlabs.sc4j.engine.state.StateScope;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.SnapshotContributor;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotBuffer;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrSimulationPlugin;
@@ -38,7 +40,7 @@ import java.util.Map;
  * Runs the script package of one game's scenario in the game's simulation.
  * <p>
  * The plugin creates the {@link ScriptRuntime} with the game API, the map's resources and a seed from the game's setup seed, the same on every
- * peer and in every replay, and starts it at the first frame start. The runtime writes to the SC:R Enhanced log, and its log output also goes
+ * machine and in every replay, and starts it at the first frame start. The runtime writes to the SC:R Enhanced log, and its log output also goes
  * to the client's DevTools console ({@link ScriptGameInspector}). The runtime runs on the release build of the script host; at the first frame
  * start, when the game type is known, it moves to the debug build only if the console's server runs and the game is a single-player game or a
  * replay ({@link ScriptGameInspector#isDebuggable}); a live multiplayer game runs the release build. A game loaded from a saved game runs the
@@ -461,8 +463,12 @@ public final class ScriptSimulationPlugin implements ScrSimulationPlugin, Snapsh
     }
 
     /**
-     * Tests whether this part can write its state concurrently with the other parts of its game that answer {@code true}. A part made of other
-     * contributors answers for them too.
+     * Tests whether this part can write its state concurrently with the other parts of its game that answer {@code true}
+     * ({@link StateSnapshotBuffer#capture}). Such a part's {@link #writeSnapshot} only reads, or
+     * changes only state that no other part's {@link #writeSnapshot}, {@link StateHashContributor#contributeStateHash} or getter reads, and
+     * writes the same values on any thread. It never runs while the game runs a tick or while the same part writes its state for another
+     * capture. A part made of other contributors answers for them too ({@link SnapshotContributor#isConcurrentCaptureReady}). A part that
+     * answers {@code false} is written alone, after every part before it and before every part after it, as a single writer writes it.
      * <p>
      * Writing reads this part's state, the game binding's state and the units its queued events name, and changes only memos of this part: the
      * records of the queued events and the numbers of the objects the replacements refer to ({@link SnapshotReferences}). The script runtime must
@@ -567,8 +573,14 @@ public final class ScriptSimulationPlugin implements ScrSimulationPlugin, Snapsh
     }
 
     /**
-     * Called once when the owner of the game is done with it ({@link Game#closeSimulationPlugins()}): it replaced the game with another one,
-     * dropped it or closed. The plugin releases what it holds; no other method is called afterwards.
+     * Called at most once, when the owner of the game is done with it ({@link Game#closeSimulationPlugins()}): the client replaced the game with
+     * another one, dropped it or closed; an engine replay player replaced the game by a restart or was closed
+     * ({@link ReplayPlayer#close()}); or the creation of the game failed after the plugin was created. The
+     * plugin releases what it holds; no other method is called afterwards. An owner that never closes the game, such as an engine replay player
+     * that is never closed, never calls it.
+     * <p>
+     * Called outside the simulation, on the thread of the game's owner, after the game's last frame; not in the same order on every machine. The
+     * plugin changes no game state here.
      * <p>
      * The script runtime closes.
      */

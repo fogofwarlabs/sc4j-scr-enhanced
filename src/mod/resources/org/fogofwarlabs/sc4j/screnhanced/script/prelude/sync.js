@@ -1,4 +1,4 @@
-// The channels of the upper layer: the global sync and the Channel and PlayerValue objects it returns, over core.command. A channel sends a
+// The channels of the upper API: the global sync and the Channel and PlayerValue objects it returns, over core.command. A channel sends a
 // value as the command {c: channel id, v: value}; when the command runs, every peer and every replay calls the channel's handler with the
 // sending player, the value and the live units the player had selected when the command ran. Commands of another shape belong to no channel
 // and are left alone.

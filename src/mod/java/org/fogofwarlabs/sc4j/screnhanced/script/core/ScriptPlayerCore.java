@@ -50,10 +50,10 @@ import java.util.List;
  * {@code setMissionObjectives(player, text)} sets the mission objectives as Set Mission Objectives does, with the text as a registered map
  * string ({@link ScriptGame#findStringIndex}).
  * <p>
- * The local display functions act when the player is the local player, change no game state and run in a read-only game too:
+ * The local display functions act when the player is the local player, change no game state and work in shared code only, also in a read-only game:
  * {@code print(player, text, forced)} (Display Text Message: a forced text always shows, another one when the subtitle option is on),
  * {@code pingMinimap(player, x, y)} (Minimap Ping at a map position), {@code playSound(player, path)} (Play WAV with a sound file path of the
- * map archive), {@code showTalkingPortrait(player, unitType, milliseconds)} (Talking Portrait), {@code setUnitSpeechMuted(player, muted)}
+ * map file), {@code showTalkingPortrait(player, unitType, milliseconds)} (Talking Portrait), {@code setUnitSpeechMuted(player, muted)}
  * (Mute and Unmute Unit Speech) and {@code centerView(player, x, y)}, which centers the local screen on a map position at once, as the
  * multiplayer Center View action moves it ({@link LocalView#centerScreen}); it returns nothing and does nothing while the local view or its
  * display geometry is unknown.
@@ -67,7 +67,7 @@ import java.util.List;
  * unavailable there throws a {@code TypeError}).
  * <p>
  * The selections of the players from {@code 0} to {@value PlayerTable#PLAYABLE_PLAYER_SLOTS} minus one, which the selection commands change
- * and every peer holds: {@code getSelection(player)} (the ids of the live units up to the first empty position, empty for the other players)
+ * and every machine holds: {@code getSelection(player)} (the ids of the live units up to the first empty position, empty for the other players)
  * and {@code setSelection(player, ids)}, which replaces the selection as a replacing selection command of the player does
  * ({@link UnitSelection#select}): at most {@value UnitSelection#MAXIMUM_SELECTED} live units, of which the command's rules take some; it
  * returns the number of selected units and shows the selection to the local player as the local selection.
@@ -79,21 +79,21 @@ import java.util.List;
  * The player state that EUD writes change, stored as such a write stores it: {@code getGatheredMinerals}, {@code setGatheredMinerals},
  * {@code getGatheredGas} and {@code setGatheredGas} (the gathered totals of the score); {@code getSharedVision(player)} and
  * {@code setSharedVision(player, mask)} (the players that see what the player's units see, one bit per player and the player's own bit
- * included; the write sets the relations and the sight coverage, as the vision command and the AI script do, without the command's
+ * included; the write sets the player table's shared vision and the sight coverage, as the vision command and the AI script do, without the command's
  * permission test); {@code getPausesLeft(player)} and {@code setPausesLeft(player, pauses)} (the pauses a player from {@code 0} to
  * {@value PlayerTable#PLAYABLE_PLAYER_SLOTS} minus one has left, which the network pause takes); {@code getStartLocationX(player)} and
  * {@code getStartLocationY(player)} ({@code -1} for a player without one) and {@code setStartLocation(player, x, y)} ({@code false} for a
  * player without one), the start location the computer players and the start screen read.
  * <p>
- * The color rows of the players, presentation that runs in shared and local code and changes no game state, stored as EUD writes store them:
- * {@code getUnitColor(player, index)} and {@code setUnitColor(player, index, paletteIndex)} (the palette index of the remapped unit color
- * {@code 0} to {@code 7}; the first one is also the player's HD team color), {@code getMinimapColor(player)} and
- * {@code setMinimapColor(player, paletteIndex)}. Every drawn frame reads them; a player shown in a custom color of the game keeps it in the HD
- * team color and on the minimap.
+ * The colour rows of the players, presentation that runs in shared and local code and changes no game state, stored as EUD writes store them:
+ * {@code getUnitColor(player, index)} and {@code setUnitColor(player, index, paletteIndex)} (the palette index of the remapped unit colour
+ * {@code 0} to {@code 7}; the first one is also the player's HD team colour), {@code getMinimapColor(player)} and
+ * {@code setMinimapColor(player, paletteIndex)}. Every client frame reads them; a player shown in a custom colour of the game keeps it in the HD
+ * team colour and on the minimap.
  */
 final class ScriptPlayerCore {
     /**
-     * The number of alliance relations: enemy, allied and allied victory.
+     * The number of alliance states: enemy, allied and allied victory.
      */
     private static final int ALLIANCE_COUNT = PlayerRelations.ALLIED_VICTORY + 1;
     /**
@@ -121,7 +121,7 @@ final class ScriptPlayerCore {
      */
     private static final int WORD_MAXIMUM = 0xFFFF;
     /**
-     * The number of palette indices of a color row.
+     * The number of palette indices of a colour row.
      */
     private static final int PALETTE_SIZE = 256;
 
@@ -778,7 +778,7 @@ final class ScriptPlayerCore {
     }
 
     /**
-     * Defines the color rows of the players, presentation that every drawn frame reads.
+     * Defines the colour rows of the players, presentation that every client frame reads.
      */
     private void defineColorFunctions(@NotNull ScriptCoreNamespace namespace) {
         namespace.define("getUnitColor", 2, call -> {
@@ -812,8 +812,8 @@ final class ScriptPlayerCore {
     }
 
     /**
-     * @return the player color rows of the game
-     * @throws ScriptCoreException if the game has no player color rows
+     * @return the player colour rows of the game
+     * @throws ScriptCoreException if the game has no player colour rows
      */
     private @NotNull PlayerColorRows requireColorRows() {
         PlayerColorRows rows = this.scriptGame.getGame().getPlayerTable().getPlayerColorRows();
@@ -933,7 +933,7 @@ final class ScriptPlayerCore {
     /**
      * Reads the name of a player from the game header: the null-terminated UTF-8 name of the player's record.
      *
-     * @param id the player id
+     * @param id the slot id of the player
      * @return the name, empty if the game has no header
      */
     private @NotNull String getName(int id) {

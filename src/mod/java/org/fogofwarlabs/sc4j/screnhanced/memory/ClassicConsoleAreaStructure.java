@@ -14,9 +14,9 @@ import java.util.List;
  * rectangle at {@link ClassicDialogStructure#RECTANGLE_OFFSET}, both edges included, the area's size as its picture size at
  * {@link ClassicDialogStructure#PICTURE_SIZE_OFFSET}, the address of a zeroed picture buffer of {@link #PICTURE_BUFFER_SIZE} bytes at
  * {@link ClassicDialogStructure#PICTURE_OFFSET} and {@link ClassicDialogStructure#VISIBLE_FLAG} set. The structure serves the tables whose owners
- * SC:R filled, each entry with a filled owner pointing at its own owner on the heap; the other tables keep what SC:R serves.
+ * the SC:R mod filled, each entry with a filled owner pointing at its own owner on the heap; the other tables keep what the SC:R mod serves.
  * <p>
- * SC:R fills the table of the local player's console race, so the served tables, the owners and the pictures follow the machine
+ * The SC:R mod fills the table of the local player's console race, so the served tables, the owners and the pictures follow the machine
  * ({@link #isMachineState()}).
  */
 public final class ClassicConsoleAreaStructure implements ClassicStructure {
@@ -29,7 +29,7 @@ public final class ClassicConsoleAreaStructure implements ClassicStructure {
      */
     public static final int OWNER_OFFSET = 8;
     /**
-     * The console area tables, in console race order.
+     * The console area tables at their classic addresses, in console race order.
      */
     public static final @NotNull List<@NotNull Table> TABLES = List.of(
             new Table(0x5152A8, 0x54),
@@ -39,7 +39,7 @@ public final class ClassicConsoleAreaStructure implements ClassicStructure {
     );
 
     /**
-     * The size of an owner's picture buffer, that of the dialog picture buffers SC:R serves.
+     * The size of an owner's picture buffer, that of the dialog picture buffers the SC:R mod serves.
      */
     public static final int PICTURE_BUFFER_SIZE = 0x109A0;
 
@@ -57,7 +57,7 @@ public final class ClassicConsoleAreaStructure implements ClassicStructure {
         /**
          * Creates a {@link Table} instance.
          *
-         * @param address the address of the table
+         * @param address the classic address of the table
          * @param size    the size of the table in bytes
          */
         private Table(int address, int size) {
@@ -66,7 +66,7 @@ public final class ClassicConsoleAreaStructure implements ClassicStructure {
         }
 
         /**
-         * @return the address of the table
+         * @return the classic address of the table
          */
         public int getAddress() {
             return this.address;
@@ -133,6 +133,8 @@ public final class ClassicConsoleAreaStructure implements ClassicStructure {
     }
 
     /**
+     * Adds the structure's regions to a game's address space.
+     * <p>
      * Adds the tables whose owners are filled, with an owner of its own for every filled entry.
      *
      * @param sink the sink that adds the regions

@@ -578,8 +578,9 @@ public final class ImageReplacements {
     }
 
     /**
-     * Finds the frame a sprite image draws instead of its own: the frame held for it ({@link #holdImageFrame}), or the frame set for it
-     * ({@link #setImageFrame}) while its own drawn frame is the one it had then.
+     * Finds the frame a sprite image draws instead of its own: the frame of its play while the play runs ({@link #playImage}), the frame held for
+     * it ({@link #holdImageFrame}), the frame set for it ({@link #setImageFrame}) while its own drawn frame is the one it had then, else the frame
+     * of the frame sets its image type loops ({@link #setTypeAnimation}), else for a shadow image the frame of the main image it follows.
      *
      * @param image an image of a drawn sprite
      * @return the frame index, or {@code -1} for the image's own frame
@@ -688,8 +689,8 @@ public final class ImageReplacements {
     }
 
     /**
-     * Plays frame sets on one image while its slot holds it, from the current game frame; ends a frame set or held frame
-     * ({@link #setImageFrame}, {@link #holdImageFrame}) and the play before.
+     * Plays frame sets on one image while its slot holds it, from the current game frame. The play replaces the play before and ends a frame that
+     * {@link #setImageFrame} set or {@link #holdImageFrame} held for the image.
      *
      * @param image     an allocated image of the image pool
      * @param frameSets the frame sets, drawn one after another
@@ -930,6 +931,7 @@ public final class ImageReplacements {
      *
      * @param image    an allocated image of the image pool
      * @param graphics the graphics
+     * @throws IllegalArgumentException if the image's slot is not allocated
      */
     public void replaceImageGraphics(@NotNull SpriteImage image, @NotNull ImageGraphics graphics) {
         this.requireImageOverride(image).graphics = graphics;
@@ -955,6 +957,7 @@ public final class ImageReplacements {
      *
      * @param image an allocated image of the image pool
      * @param frame the frame index, or {@code -1} for the image's own frame
+     * @throws IllegalArgumentException if the frame is {@code 0} or more and the image's slot is not allocated
      */
     public void setImageFrame(@NotNull SpriteImage image, int frame) {
         this.placeImageFrame(image, frame, false);
@@ -966,6 +969,7 @@ public final class ImageReplacements {
      *
      * @param image an allocated image of the image pool
      * @param frame the frame index, or {@code -1} for the image's own frame
+     * @throws IllegalArgumentException if the frame is {@code 0} or more and the image's slot is not allocated
      */
     public void holdImageFrame(@NotNull SpriteImage image, int frame) {
         this.placeImageFrame(image, frame, true);
@@ -999,6 +1003,7 @@ public final class ImageReplacements {
      *
      * @param image        an allocated image of the image pool
      * @param drawFunction the draw function, or {@code -1} for the image's own
+     * @throws IllegalArgumentException if the draw function is {@code 0} or more and the image's slot is not allocated
      */
     public void setImageDrawFunction(@NotNull SpriteImage image, int drawFunction) {
         if (drawFunction < 0) {

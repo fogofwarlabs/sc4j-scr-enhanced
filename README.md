@@ -14,51 +14,58 @@
 
 ---
 
-A patch of the [SC:R mod](https://github.com/fogofwarlabs/sc4j-scr) as its own SC4J mod (mod id `scr-enhanced`, jar `scr-enhanced.jar`). It needs StarCraft: Remastered: it reads the game data from the player's own installation.
+SC:R Enhanced is an [SC4J](https://github.com/fogofwarlabs/sc4j) mod (id `scr-enhanced`, jar `scr-enhanced.jar`) built as a patch of the [SC:R mod](https://github.com/fogofwarlabs/sc4j-scr). It reads the game data from the player's own StarCraft: Remastered installation.
 
 - [Features](#features)
-- [Layout](#layout)
-- [Clone and overlay](#clone-and-overlay)
-- [Build and run](#build-and-run)
+- [Install](#install)
+- [Build](#build)
+- [Documentation](#documentation)
 - [Licence](#licence)
 
 ## Features
 
-### 1. SC4J network play
+### Network play
 
-Beacon.Link rooms and games run on the SC4J engine's lobby and network protocol, and the lobby map arrives through the engine's transfer, faster than StarCraft's map transfer. Only SC:R Enhanced players can join these rooms. LAN rooms keep StarCraft's lobby, protocol and map transfer.
+Beacon.Link rooms and games run on the SC4J engine's lobby, network protocol and map transfer, which is faster than the StarCraft: Remastered map transfer. Beacon.Link games run in delay or rollback mode; in rollback mode a game predicts the other players' commands and rolls back when a prediction is wrong.
 
-Beacon.Link games predict the other players' commands on uneven connections and roll back when a prediction was wrong.
+LAN rooms use the StarCraft: Remastered lobby, protocol and map transfer with a join version of their own. Both kinds of room take only SC:R Enhanced players.
 
-### 2. Large maps
+In a network game with more than one human, a player can pause any number of times, but only 30 seconds of play after the end of their own last pause. The player who paused can resume at any time, the others after 10 seconds, and the game resumes by itself after 60 seconds.
 
-StarCraft refuses a map whose `scenario.chk` is larger than 256 MiB; SC:R Enhanced reads it up to 2 GiB, so maps that carry many EUD GRPs and anims play.
+The waiting-for-players dialog shows the connection state of each awaited player, and its Leave Game button leaves the game at any time.
 
-A Beacon.Link room sends these maps too, up to 2 GiB.
+### Large maps
 
-### 3. EUD GRP
+StarCraft: Remastered refuses a map whose `scenario.chk` is larger than 256 MiB. SC:R Enhanced reads it up to 2 GiB, so maps that carry many EUD GRPs and anims play, and Beacon.Link rooms send such maps.
+
+### EUD GRP
 
 ![A 1.16 EUD map drawing the GRPs it writes to memory](docs/images/eud-grp.webp)
 
-As in 1.16, an EUD map draws the GRP it writes to memory: write the GRP's address to the image GRP table (`0x51CED0 + 4 * image id`) or to an image's GRP pointer (`+0x2C`). Copying image N's table entry draws image N's installed graphics.
+As in StarCraft 1.16, an EUD map draws the GRP it writes to memory. Write the GRP's address to the image GRP table (`0x51CED0 + 4 * image id`) or to an image's GRP pointer (`+0x2C`). Copying image N's table entry draws image N's installed graphics.
 
-It also draws the resource icons, terrain pictures and game screen pixels a map writes to memory, and the console follows the layout of the dialogs and controls and the transparency a map changes.
+SC:R Enhanced also draws the resource icons, terrain pictures and game screen pixels a map writes to memory. The console follows the dialog and control layout and the transparency a map changes.
 
-### 4. EUD ANIM
+### EUD ANIM
 
 ![An EUD map replacing the Marine's HD graphics with an anim](docs/images/eud-anim.webp)
 
-An EUD map can replace HD and HD2 graphics with SC:R anims: write the anim's address where EUD GRP takes a GRP's address. The anim has an `ANIM` header, one entry of scale 4 (HD) or 2 (HD2), frames placed on the anim canvas and a `diffuse` layer in DXT1, DXT3 or DXT5; `teamcolor` and the lighting layers are optional.
+An EUD map can replace HD and HD2 graphics with StarCraft: Remastered anims: write the anim's address where EUD GRP takes a GRP's address.
 
-To give a GRP for the classic graphics too, write the GRP's address and put 12 bytes right before the GRP: `HDAN`, then the offsets of the HD anim and the HD2 anim from the GRP (`0` for none).
+| Part | Value |
+|---|---|
+| header | `ANIM` |
+| entries | one, scale 4 (HD) or 2 (HD2), frames placed on the anim canvas |
+| `diffuse` layer | DXT1, DXT3 or DXT5 |
+| `teamcolor` and lighting layers | optional |
 
-HD draws the HD anim, else the HD2 anim; HD2 draws the HD2 anim, else the HD anim at half size. Frame numbers are the GRP's.
+To give an SD GRP as well, write the GRP's address and put 12 bytes right before the GRP: `HDAN`, then the offsets of the HD anim and the HD2 anim from the GRP (`0` for none). HD draws the HD anim, else the HD2 anim. HD2 draws the HD2 anim, else the HD anim at half size. Frame numbers are the GRP's.
 
-StarCraft: Remastered and the SC:R mod ignore these writes and show the original graphics.
+StarCraft: Remastered and the SC:R mod ignore these writes and draw the installed graphics.
 
-### 5. Enhanced Script
+### Enhanced Script
 
-A map can carry JavaScript (or TypeScript compiled to it) that runs on every player's game in lockstep: hooks for frames, events and input, timers, screen drawing, command card buttons, and access to units, players and the game data.
+A map can carry JavaScript, or TypeScript compiled to it, that runs on every player's game in lockstep: hooks for frames, events and input, timers, screen drawing, command card buttons, and access to units, players and the game data.
 
 ![A map script with hero picking, skill buttons, aimed skills and a reworked console](docs/images/enhanced-script.webp)
 
@@ -73,52 +80,35 @@ function onUnitDied(event) {
 }
 ```
 
-Guide: [Enhanced Script](docs/script.md).
+### Translation
 
-### 6. Translation
+Other players' chat and the texts of maps are shown in the text language, translated by the SC4J engine's translator. The mod settings `Translate chat` and `Translate map texts` turn this on and off.
 
-Other players' chat and the texts of maps are shown in the text language, translated by the SC4J engine's translator (settings `Translate chat` and `Translate map texts`).
+Each request says whether the text is chat or a map text and carries a glossary: the names of units, buildings, upgrades and technologies in every game language of the installation, and common player terms ([`slang.json`](src/mod/resources/org/fogofwarlabs/sc4j/screnhanced/translation/slang.json)).
 
-Each request tells the translator whether the text is chat or a map text and gives a glossary: the names of units, buildings, upgrades and technologies in every game language the StarCraft: Remastered installation has, and common player terms ([`slang.json`](src/mod/resources/org/fogofwarlabs/sc4j/screnhanced/translation/slang.json)).
+While the chat line is closed, hold the key left of `1` to show the original texts.
 
-### 7. Computers in human slots
+### Computers in human slots
 
-In a Use Map Settings game, the player slots a map leaves to humans can also hold computers: the host of a LAN or Beacon.Link room adds them as in a melee room, and the single-player game setup offers them for the other slots.
+In a Use Map Settings game, the player slots a map leaves to humans can also hold computers. The host of a LAN or Beacon.Link room adds them as in a melee room, and the single-player game setup offers them for the other slots.
 
-Such a computer has the slot's map race; where the map lets the player choose, it starts as Random and its race can be changed. It has no AI of its own and acts only through the map's triggers (Run AI Script).
+Such a computer has the slot's map race. Where the map lets the player choose, it starts as Random and its race can be changed. It has no AI of its own and acts only through the map's triggers, such as Run AI Script.
 
-### 8. Chat line keys
+### Chat line keys
 
-In the in-game chat line, Left and Right move the caret, Home and End jump to the start and the end, and Shift extends the selection, as in other edit boxes. While the chat line takes these keys, they do not scroll the map.
+In the in-game chat line, Left and Right move the caret, Home and End jump to the start and the end, and Shift extends the selection. While the chat line takes these keys, they do not scroll the map.
 
-## Layout
+## Install
 
-| Path | Contents |
-|---|---|
-| `scr/` | the SC:R mod, git submodule of [sc4j-scr](https://github.com/fogofwarlabs/sc4j-scr) |
-| `overlay/` | files that replace or add to the cloned sources (`overlay/<module>/src/main/...`) |
-| `overlay.lock`, `overlay-base/` | SHA-256 and copy of each SC:R mod file an overlay file is based on |
-| `src/clone` | clone tool (build time only) |
-| `src/mod` | the mod's own classes and resources |
-| `src/test` | tests; they read the built jars |
+1. Install [SC4J](https://github.com/fogofwarlabs/sc4j).
+2. In the launcher, open Mods, choose Install mod and pick SC:R Enhanced, or type `fogofwarlabs/sc4j-scr-enhanced`.
+3. The launcher looks for StarCraft: Remastered where the system usually has it. Otherwise set `StarCraft: Remastered folder` in the mod's settings.
 
-The mod has its own settings, storage, logs and launcher art ([branding](docs/branding/README.md)). It shares the StarCraft: Remastered folder setting with the SC:R mod and runs without `scr.jar`.
+SC:R Enhanced runs without `scr.jar`. It shares the StarCraft: Remastered folder setting with the SC:R mod and has its own settings, saved files, logs and launcher art ([branding](docs/branding/README.md)).
 
-## Clone and overlay
+## Build
 
-| Task | What it does |
-|---|---|
-| `cloneScrMod` | checks `overlay.lock`, copies `src/main` of every SC:R mod module into `build/clone`, then `overlay/` over it |
-| `overlayDiff` | shows the SC:R mod's changes to files under the overlay |
-| `acceptOverlay` | records the current SC:R mod files in `overlay.lock` and `overlay-base/` |
-
-When the SC:R mod changes a file the overlay replaces, the build stops and names it: run `overlayDiff`, merge the change into the overlay file, run `acceptOverlay`.
-
-## Build and run
-
-Needs JDK 25. Commands run from the repository root. On Linux and macOS write `./gradlew` for `.\gradlew.bat` and `/` for `\` in paths (`../sc4j/gradlew -p ../sc4j devInstall`).
-
-`build`, the tests and `runScriptTool` need the wasmtime 50.0.3 C API release of this platform, extracted: name its folder with `-Psc4j.wasmtime.dir=<folder>` or the environment variable `SC4J_WASMTIME_DIR`.
+Needs JDK 25. Commands run from the repository root. On Linux and macOS use `./gradlew` instead of `.\gradlew.bat` and `/` in paths.
 
 ```powershell
 git clone --recurse-submodules https://github.com/fogofwarlabs/sc4j-scr-enhanced.git
@@ -126,19 +116,49 @@ cd sc4j-scr-enhanced
 .\gradlew.bat build
 ```
 
-The engine version comes from `scr/gradle.properties`. An engine checkout at `../sc4j` (or `-Psc4j.engine.dir=<folder>`) is used instead of Maven Central; `-Psc4j.engine.local=false` turns that off.
+The engine version is `sc4jVersion` in `scr/gradle.properties`, taken from Maven Central. An engine checkout at `../sc4j` (or `-Psc4j.engine.dir=<folder>`) is used instead; `-Psc4j.engine.local=false` turns that off.
 
-To update the SC:R mod: `git submodule update --remote scr`, build, merge any stopped overlay file, and commit `scr` with `overlay/`, `overlay.lock` and `overlay-base/`.
+With an engine checkout, `build`, `test` and `runScriptTool` need the extracted wasmtime 50.0.3 C API release of this platform. Name its folder with `-Psc4j.wasmtime.dir=<folder>` or the environment variable `SC4J_WASMTIME_DIR`.
 
 | Command | What it does |
 |---|---|
-| `.\gradlew.bat jar` | `build/libs/scr-enhanced.jar` |
-| `.\gradlew.bat test` | tests without the installation |
-| `.\gradlew.bat integrationTest` | tests with the installation (`sc4j.data`) |
-| `..\sc4j\gradlew.bat -p ..\sc4j devInstall` | engine development install `../sc4j/build/dev-install/` |
-| `.\gradlew.bat installMod` | copies the jar into `mods/` of that install, or of `-Psc4j.install=<folder>` |
+| `.\gradlew.bat jar` | builds `build/libs/scr-enhanced.jar` |
+| `.\gradlew.bat test` | runs the tests that need no installation |
+| `.\gradlew.bat integrationTest` | runs the tests that need the installation (Gradle property `sc4j.data`, see the [SC:R mod](https://github.com/fogofwarlabs/sc4j-scr)) |
+| `..\sc4j\gradlew.bat -p ..\sc4j devInstall` | builds the engine development install `../sc4j/build/dev-install/` |
+| `.\gradlew.bat installMod` | copies the jar into `mods/` of the development install, or of `-Psc4j.install=<folder>` without an engine checkout |
 | `.\gradlew.bat run` | runs the jar with the user data of that install |
 | `..\sc4j\gradlew.bat -p ..\sc4j runDevLauncher` | opens the launcher of the development install |
+| `.\gradlew.bat runScriptTool --args="<command>"` | runs the map script tool ([Enhanced Script](docs/script.md)) |
+
+### Layout
+
+| Path | Contents |
+|---|---|
+| `scr/` | the SC:R mod, git submodule of [sc4j-scr](https://github.com/fogofwarlabs/sc4j-scr) |
+| `overlay/` | files that replace or add to the cloned sources (`overlay/<module>/src/main/...`) |
+| `overlay.lock`, `overlay-base/` | SHA-256 and copy of each SC:R mod file an overlay file is based on |
+| `src/clone` | clone tool, used at build time only |
+| `src/mod` | the mod's own classes and resources |
+| `src/test` | tests, which read the built jars |
+
+### Clone and overlay
+
+| Task | What it does |
+|---|---|
+| `cloneScrMod` | checks `overlay.lock`, copies `src/main` of every SC:R mod module into `build/clone`, then copies `overlay/` over it |
+| `overlayDiff` | shows, for each overlay file whose SC:R mod file changed, the SC:R mod's change and the overlay's change |
+| `acceptOverlay` | records the current SC:R mod file of each overlay file in `overlay.lock` and `overlay-base/` |
+
+When the SC:R mod changes a file the overlay replaces, the build stops and names the file. Run `overlayDiff`, merge the change into the overlay file, then run `acceptOverlay`.
+
+To update the SC:R mod, run `git submodule update --remote scr`, build, merge any overlay file the build names, and commit `scr` with `overlay/`, `overlay.lock` and `overlay-base/`.
+
+## Documentation
+
+- [Enhanced Script](docs/script.md): writing, checking and packing map scripts.
+- [Enhanced Script API](docs/script-api.md): the globals and interfaces of the script API.
+- [Branding](docs/branding/README.md): the launcher art.
 
 ## Licence
 

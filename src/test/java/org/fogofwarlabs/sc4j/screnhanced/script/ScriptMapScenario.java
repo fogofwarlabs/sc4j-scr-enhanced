@@ -19,7 +19,7 @@ import java.util.TreeMap;
 import java.util.stream.Stream;
 
 /**
- * Writes the synthetic map archives, CHK files and script folders of the script storage tests and reads folders back.
+ * Writes the synthetic map files, CHK files and script folders of the script storage tests and reads folders back.
  */
 public final class ScriptMapScenario {
     static final @NotNull String SOUND_NAME = "staredit\\wav\\sound.wav";
@@ -43,7 +43,7 @@ public final class ScriptMapScenario {
     private static final int SECTION_HEADER_SIZE = 8;
 
     /**
-     * Creates a map archive of uncompressed files with a header at offset {@code 0}, a zero sector size shift and a {@code (listfile)}:
+     * Creates a map file of uncompressed files with a header at offset {@code 0}, a zero sector size shift and a {@code (listfile)}:
      * the scenario and {@link #SOUND_NAME}.
      *
      * @param scenario the content of {@code staredit\scenario.chk}
@@ -188,7 +188,7 @@ public final class ScriptMapScenario {
     }
 
     /**
-     * Copies a map archive with one header field changed.
+     * Copies a map file with one header field changed.
      *
      * @param map   the archive bytes
      * @param field the offset of the field in the header at offset {@code 0}

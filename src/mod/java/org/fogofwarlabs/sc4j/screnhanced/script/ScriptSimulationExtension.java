@@ -119,8 +119,16 @@ public final class ScriptSimulationExtension implements ScrSimulationExtension {
      * Creates the extension's simulation plugin of a game, once, when the game's SC:R system attaches; the plugin lives as long as the game, so
      * every new game, live, replay or loaded save, starts with a new plugin.
      * <p>
+     * At this point the game offers its creation inputs ({@link Game#getSetup()}): the game data, the map, the players, the game options and the
+     * scenario the map was built from ({@link GameSetup#getScenario()}; for a loaded save, the scenario built from the save; {@code null} for a
+     * game without one), so an extension can return {@code null} for maps it does not handle. A live game started from a map file also offers the
+     * map's MPQ archive ({@link GameSetup#getMapArchive()}), a replay played back offers the mod sections a game of the mod stored in it
+     * ({@link GameSetup#readReplaySection}, {@link Game#setReplaySection}), and a game loaded from a saved game offers the saved game
+     * ({@link GameSetup#getSavedGameStart()}). The map objects and units are not created, the trigger locations are not loaded and the map model
+     * is not set yet.
+     * <p>
      * Only a game whose map has a script trailer gets a plugin, which gets the package and the map's resources: a game loaded from a saved game
-     * from the saved game's source part and the map file it names or a map file of the map folders, a live game from the map's archive, and a
+     * from the saved game's source part and the map file it names or a map file of the map folders, a live game from the map's MPQ archive, and a
      * replay from its replay section and a map file of the map folders. A game loaded from a saved game first checks the format of the saved
      * state part and the versions that saved it ({@link ScriptSaveState#checkSaver}).
      *

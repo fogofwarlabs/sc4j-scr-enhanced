@@ -12,13 +12,13 @@ import java.util.*;
 
 /**
  * Converts the frames of a {@link PictureSheet} into the formats the renderers and the simulation read: an SD GRP quantized to a tileset palette
- * and an HD or HD2 anim with a block-compressed {@code diffuse} layer and, for a sheet with a team color picture, a {@code teamcolor} layer.
+ * and an HD or HD2 anim with a block-compressed {@code diffuse} layer and, for a sheet with a team colour picture, a {@code teamcolor} layer.
  * <p>
  * Each output frame is the frame of the sheet that {@code frames} names for it; a sheet frame may be named more than once. A map pixel of a GRP
  * frame is the block of {@code scale} by {@code scale} picture pixels it covers: it is opaque when the block's mean alpha is at least
- * {@value #OPAQUE_ALPHA}, takes a team color index ({@code 8} to {@code 15} by brightness) when the block's mean team color strength is at least
+ * {@value #OPAQUE_ALPHA}, takes a team colour index ({@code 8} to {@code 15} by brightness) when the block's mean team colour strength is at least
  * {@value #TEAM_STRENGTH}, and else the nearest palette entry from {@value #FIRST_COLOR_INDEX} to {@value #LAST_COLOR_INDEX}, outside the team
- * colors and the color cycling ranges. The GRP depends on the pixels, the layout and the palette only.
+ * colours and the colour cycling ranges. The GRP depends on the pixels, the layout and the palette only.
  * <p>
  * The anim holds each sheet frame once in an atlas of cells padded to multiples of {@code 4} texels; a scale {@code 4} sheet makes an HD anim, a
  * scale {@code 2} sheet an HD2 anim and a scale {@code 1} sheet an HD2 anim with each pixel doubled. Every frame is placed by its canvas offset.
@@ -29,28 +29,28 @@ public final class PictureSheetConverter {
      */
     public static final int OPAQUE_ALPHA = 128;
     /**
-     * The mean team color strength from which a map pixel of a GRP frame takes a team color index.
+     * The mean team colour strength from which a map pixel of a GRP frame takes a team colour index.
      */
     public static final int TEAM_STRENGTH = 128;
     /**
-     * The first team color index of a GRP.
+     * The first team colour index of a GRP.
      */
     public static final int FIRST_TEAM_INDEX = 8;
     /**
-     * The number of team color indices of a GRP.
+     * The number of team colour indices of a GRP.
      */
     public static final int TEAM_INDEX_COUNT = 8;
     /**
-     * The first palette entry a plain color takes.
+     * The first palette entry a plain colour takes.
      */
     public static final int FIRST_COLOR_INDEX = 16;
     /**
-     * The last palette entry a plain color takes, below the color cycling range at the end of the palette.
+     * The last palette entry a plain colour takes, below the colour cycling range at the end of the palette.
      */
     public static final int LAST_COLOR_INDEX = 247;
 
     /**
-     * The bits per channel of the color lookup table.
+     * The bits per channel of the colour lookup table.
      */
     private static final int LOOKUP_BITS = 5;
     private static final int LOOKUP_SHIFT = Byte.SIZE - LOOKUP_BITS;
@@ -93,7 +93,7 @@ public final class PictureSheetConverter {
      *
      * @param layout    the frame layout
      * @param frames    the sheet frame of each anim frame
-     * @param teamColor whether the sheet has a team color picture
+     * @param teamColor whether the sheet has a team colour picture
      * @param shadow    whether the sheet has a shadow picture
      * @return the bytes
      */
@@ -218,14 +218,14 @@ public final class PictureSheetConverter {
     private final @NotNull Palette palette;
 
     /**
-     * The palette entry of each color of {@value #LOOKUP_BITS} bits per channel plus one, {@code 0} until it is found.
+     * The palette entry of each colour of {@value #LOOKUP_BITS} bits per channel plus one, {@code 0} until it is found.
      */
     private final short @NotNull [] lookup;
 
     /**
      * Creates a {@link PictureSheetConverter} instance over a tileset palette.
      *
-     * @param palette the tileset palette, {@value Palette#MAXIMUM_SIZE} colors
+     * @param palette the tileset palette, {@value Palette#MAXIMUM_SIZE} colours
      * @throws IllegalArgumentException if the palette has another size
      */
     public PictureSheetConverter(@NotNull Palette palette) {
@@ -289,7 +289,7 @@ public final class PictureSheetConverter {
     }
 
     /**
-     * Quantizes a terrain picture to the classic pixels of a megatile: each of the {@code 32x32} map pixels is the block of picture pixels it
+     * Quantizes a terrain picture to the SD pixels of a megatile: each of the {@code 32x32} map pixels is the block of picture pixels it
      * covers ({@code width / 32} by {@code height / 32}); it is drawn when the block's mean alpha is at least {@value #OPAQUE_ALPHA}, in the
      * nearest palette entry from {@value #FIRST_COLOR_INDEX} to {@value #LAST_COLOR_INDEX}. The pixels depend on the picture and the palette only.
      *
@@ -416,8 +416,8 @@ public final class PictureSheetConverter {
     }
 
     /**
-     * Finds the palette entry of a color: the entry from {@value #FIRST_COLOR_INDEX} to {@value #LAST_COLOR_INDEX} nearest by squared RGB
-     * distance to the color with its channels cut to {@value #LOOKUP_BITS} bits, the lowest entry of equal distance.
+     * Finds the palette entry of a colour: the entry from {@value #FIRST_COLOR_INDEX} to {@value #LAST_COLOR_INDEX} nearest by squared RGB
+     * distance to the colour with its channels cut to {@value #LOOKUP_BITS} bits, the lowest entry of equal distance.
      */
     private int findNearest(int red, int green, int blue) {
         int key = (red >>> LOOKUP_SHIFT) << LOOKUP_BITS * 2 | (green >>> LOOKUP_SHIFT) << LOOKUP_BITS | blue >>> LOOKUP_SHIFT;

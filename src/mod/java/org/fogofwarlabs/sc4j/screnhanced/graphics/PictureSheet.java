@@ -9,7 +9,7 @@ import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
 
 /**
- * A picture cut into frames by a {@link SheetLayout}, with an optional team color picture (its alpha the strength of the owner's color), an
+ * A picture cut into frames by a {@link SheetLayout}, with an optional team colour picture (its alpha the strength of the owner's colour), an
  * optional shadow picture (its alpha the shadow coverage) and optional SD frames of the map ({@code sd}), which replace the frames
  * {@link PictureSheetConverter} quantizes in the SD graphics. The pictures are read once and never change.
  */
@@ -23,7 +23,7 @@ public final class PictureSheet {
      * @param name      the name of the sheet for messages
      * @param picture   the picture
      * @param layout    the frame layout, checked against the picture
-     * @param teamColor the team color picture of the same size, or {@code null} for none
+     * @param teamColor the team colour picture of the same size, or {@code null} for none
      * @param shadow    the shadow picture of the same size, or {@code null} for none
      * @param sd        the SD frames of the map, or {@code null} to quantize the picture
      * @return the created {@link PictureSheet} instance
@@ -65,7 +65,7 @@ public final class PictureSheet {
     private final @NotNull SheetLayout layout;
 
     /**
-     * The straight-alpha colors of the picture, {@code 0xAARRGGBB}, row-major.
+     * The straight-alpha colours of the picture, {@code 0xAARRGGBB}, row-major.
      */
     private final int @NotNull [] colors;
     private final int pictureWidth;
@@ -104,7 +104,7 @@ public final class PictureSheet {
     }
 
     /**
-     * @return {@code true} if the sheet has a team color picture, {@code false} otherwise
+     * @return {@code true} if the sheet has a team colour picture, {@code false} otherwise
      */
     public boolean hasTeamColor() {
         return this.teamColors != null;
@@ -130,19 +130,19 @@ public final class PictureSheet {
      * @param frame the frame
      * @param x     the column in the frame, in picture pixels
      * @param y     the row in the frame, in picture pixels
-     * @return the straight-alpha color, {@code 0xAARRGGBB}
+     * @return the straight-alpha colour, {@code 0xAARRGGBB}
      */
     public int getColor(int frame, int x, int y) {
         return this.colors[this.getOffset(frame, x, y)];
     }
 
     /**
-     * Reads the team color strength of a pixel of a frame.
+     * Reads the team colour strength of a pixel of a frame.
      *
      * @param frame the frame
      * @param x     the column in the frame, in picture pixels
      * @param y     the row in the frame, in picture pixels
-     * @return the strength from {@code 0} to {@code 255}, {@code 0} for a sheet without a team color picture
+     * @return the strength from {@code 0} to {@code 255}, {@code 0} for a sheet without a team colour picture
      */
     public int getTeamStrength(int frame, int x, int y) {
         return this.teamColors == null ? 0 : this.teamColors[this.getOffset(frame, x, y)] >>> ALPHA_SHIFT;

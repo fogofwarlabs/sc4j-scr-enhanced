@@ -32,7 +32,7 @@ import java.io.*;
 import java.util.Arrays;
 
 /**
- * Writes and reads the state part of a saved game of a script map ({@link ExtendedSaveLayout#STATE_PART}) for the plugin it is given. The part
+ * Writes and reads the state part of a saved game of a packed map ({@link ExtendedSaveLayout#STATE_PART}) for the plugin it is given. The part
  * holds, in a {@link DataOutputStream}:
  * <ol>
  * <li>the format {@value #FORMAT}, the mod and engine versions of the script host ({@link ScriptHost#getModVersion()},
@@ -42,7 +42,7 @@ import java.util.Arrays;
  * content tables of the engine game, the requirements, the game speed, the host button sets, the damage overlay counts of the game data, the
  * live unit strengths, the flee distances and damage multipliers, the mineral, gas and supply costs of the cost tests, the cheat flags but
  * {@link GameCheats#KEPT_FLAGS}, which a loaded game keeps from the game before it, and, in its local section, the stat text overrides, the fog
- * brightness of visible tiles and the player color rows;</li>
+ * brightness of visible tiles and the player colour rows;</li>
  * <li>the trailing block, read after the trailer: the generations of every slot of the unit, sprite and image pools, the generation and the
  * held flag of every entry of the bullet storage, and the state snapshot of the plugin subject, the plugin's save form
  * ({@link ScriptSimulationPlugin#writeSaveForm}).</li>

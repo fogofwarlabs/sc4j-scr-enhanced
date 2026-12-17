@@ -49,7 +49,7 @@ final class ClassicGraphicsRestoreTest {
      */
     private static final int SCREEN_PIXELS_OFFSET = 4;
     /**
-     * The dwords of each written buffer the writes cycle through, and the offset of the writes that only the first run makes.
+     * The DWORDs of each written buffer the writes cycle through, and the offset of the writes that only the first run makes.
      */
     private static final int WRITTEN_DWORDS = 64;
     private static final int FIRST_RUN_OFFSET = WRITTEN_DWORDS * Integer.BYTES;
@@ -131,11 +131,11 @@ final class ClassicGraphicsRestoreTest {
         }
 
         /**
-         * Writes the GRP table entry of an image type and a dword of each buffer the observers watch.
+         * Writes the GRP table entry of an image type and a DWORD of each buffer the observers watch.
          *
-         * @param tick      the tick that ran, which picks the copied table entry and the written dword
+         * @param tick      the tick that ran, which picks the copied table entry and the written DWORD
          * @param imageType the image type whose table entry is written
-         * @param offset    the offset of the written dwords in the buffers
+         * @param offset    the offset of the written DWORDs in the buffers
          * @param value     the written value
          */
         private void write(int tick, int imageType, int offset, int value) {

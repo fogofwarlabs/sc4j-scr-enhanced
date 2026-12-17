@@ -6,15 +6,15 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 
 /**
- * Parses the text of a script as an ES2023 Script, as the script runtime's engine compiles it, into a syntax tree with its tokens, comments,
- * scopes and bindings.
+ * Parses the text of a script as an ES2023 Script, as QuickJS, the engine of the script machine, compiles it, into a syntax tree with its
+ * tokens, comments, scopes and bindings.
  * <p>
  * The parser applies the grammar with its automatic semicolon insertion, the {@code /} that starts a regular expression where an expression
  * starts, strict mode from a {@code "use strict"} directive and in classes, and the early errors of names, labels, assignment targets, parameters,
  * declarations and private names. It does not check the pattern of a regular expression, and it parses neither modules ({@code import} and
  * {@code export} declarations) nor syntax after ES2023 other than the regular expression flag {@code v}.
  * <p>
- * Where the engine compiles a text that the language refuses, the parser accepts it as well: {@code new a?.b} as {@code (new a)?.b}, a rest
+ * Where QuickJS compiles a text that the language refuses, the parser accepts it as well: {@code new a?.b} as {@code (new a)?.b}, a rest
  * parameter of a setter, {@code for (let.x of y)}, {@code delete} of a private name at the end of an optional chain, and a lexical declaration
  * of a function body that has the name of a parameter when the parameters are not plain names.
  */
@@ -2201,7 +2201,7 @@ public final class ScriptParser {
 
         while (true) {
             if (this.token.isPunctuator("?.")) {
-                // The engine reads new a?.b as (new a)?.b.
+                // QuickJS reads new a?.b as (new a)?.b.
                 if (noCalls) {
                     return expression;
                 }

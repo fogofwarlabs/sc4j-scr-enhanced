@@ -15,7 +15,7 @@ import java.nio.file.Path;
  * Shows map texts and the texts of other players in the text language, translated by the run's translator ({@link ModContext#getTranslator}):
  * other players' chat while the setting {@value #TRANSLATE_CHAT_SETTING} is on and the texts of the map while the setting
  * {@value #TRANSLATE_MAP_TEXT_SETTING} is on ({@link TextTranslation}). The requests carry the translation contexts of the game in the
- * StarCraft: Remastered folder of the setting {@value ScrMod#GAME_FOLDER_SETTING} ({@link TranslationContexts}).
+ * StarCraft: Remastered installation of the setting {@value ScrMod#GAME_FOLDER_SETTING} ({@link TranslationContexts}).
  */
 public final class TranslationClientExtension implements ScrClientExtension {
     /**

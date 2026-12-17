@@ -23,8 +23,8 @@ import java.nio.file.Path;
 import java.util.Map;
 
 /**
- * Checks that the runtime loads SC:R Enhanced headless with its own mod identity and the shared StarCraft: Remastered folder of the install,
- * and runs the patch's script tool.
+ * Checks that the runtime loads SC:R Enhanced headless with its own mod identity and the StarCraft: Remastered installation that the mods of
+ * the install share, and runs the patch's script tool.
  */
 @RequiresInstallation
 final class ScrEnhancedModTest {

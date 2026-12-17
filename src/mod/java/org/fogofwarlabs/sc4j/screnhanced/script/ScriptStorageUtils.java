@@ -181,10 +181,10 @@ public final class ScriptStorageUtils {
     }
 
     /**
-     * Reads the script trailer of a map archive as {@link #readTrailer(byte[], String)} does, reading only the footer and the trailer bytes of the
-     * archive.
+     * Reads the script trailer of a map's MPQ archive as {@link #readTrailer(byte[], String)} does, reading only the footer and the trailer bytes
+     * of the archive.
      *
-     * @param archive     the map archive, opened from contents or from its file
+     * @param archive     the MPQ archive of the map, opened from contents or from its file
      * @param description the map name used in messages
      * @return the trailer, or {@code null} if the archive does not end with the trailer magic
      * @throws IOException if the archive cannot be read, or it ends with the trailer magic but the trailer is not valid

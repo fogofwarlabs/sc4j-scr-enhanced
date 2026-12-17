@@ -20,7 +20,7 @@ import java.util.Map;
  * {@link ExtendedTriggerSection}, which counts the running trigger records in DWORDs.
  * <p>
  * The simulation plugin of a game that saves its state ({@link ExtendedSaveState}) adds the parts {@value #SOURCE_PART} (the script source)
- * and {@value #STATE_PART} (the script state) after the trailer parts of SC:R and reads them back when the game is loaded.
+ * and {@value #STATE_PART} (the script state) after the trailer's own parts and reads them back when the game is loaded.
  */
 public final class ExtendedSaveLayout implements SaveLayout {
     /**
@@ -75,8 +75,10 @@ public final class ExtendedSaveLayout implements SaveLayout {
     }
 
     /**
-     * Creates the parts between the pool parts and the trailer, in file order: the native parts ({@link NativeSaveLayout#createWorldParts()})
-     * with {@link ExtendedTriggerSection} in place of {@link TriggerSection}.
+     * Creates the parts between the pool parts and the trailer, in file order.
+     * <p>
+     * The parts are the native parts ({@link NativeSaveLayout#createWorldParts()}) with {@link ExtendedTriggerSection} in place of
+     * {@link TriggerSection}.
      *
      * @return the created game parts
      */
@@ -90,8 +92,9 @@ public final class ExtendedSaveLayout implements SaveLayout {
     }
 
     /**
-     * Creates the tagged parts the layout adds after the trailer parts of SC:R ({@link TrailerSection#isModPartTag}), before anything of the
-     * game is written or changed ({@link SaveGameUtils#write}); a failure fails the save after the game changed as a written save changes it.
+     * Creates the tagged parts the layout adds after the trailer's own parts ({@link TrailerSection#isModPartTag}). {@link SaveGameUtils#write}
+     * calls it before it writes or changes anything. When it throws, the file is written without the parts and the save then fails, so the game
+     * changes as on every save.
      * <p>
      * Returns the parts of the game's plugin that saves its state ({@link ExtendedSaveState#createSaveParts}), none without such a plugin.
      *

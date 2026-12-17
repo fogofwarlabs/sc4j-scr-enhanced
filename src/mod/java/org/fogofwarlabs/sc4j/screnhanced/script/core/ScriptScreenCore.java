@@ -33,7 +33,7 @@ import java.io.IOException;
  * drawing functions throw a {@code TypeError} outside {@code onRender}.
  * <p>
  * {@code core.screen} also has the local machine's screen, readable only in local code: {@code getWidth()} and {@code getHeight()} (interface
- * units), {@code getScale()} (real pixels per interface unit) and {@code getGraphics()} ({@code 0} classic, {@code 1} HD, {@code 2} HD2). The
+ * units), {@code getScale()} (real pixels per interface unit) and {@code getGraphics()} ({@code 0} SD, {@code 1} HD, {@code 2} HD2). The
  * classic screen pixels, the game screen bitmap that EUD maps write ({@link ClassicScreenGraphics}), are written from any code:
  * {@code setPixel(x, y, paletteIndex)} and {@code fillPixels(x, y, width, height, paletteIndex)} show palette pixels of the {@code 640} by
  * {@code 480} screen from then on. {@code getPaletteColor(index)} returns the colour of a palette index of the map's tileset palette.
@@ -48,7 +48,7 @@ final class ScriptScreenCore {
     private static final @NotNull ScrDrawList.Align @NotNull [] ALIGNS = ScrDrawList.Align.values();
 
     /**
-     * The values of {@code getGraphics()}: classic, HD and HD2.
+     * The values of {@code getGraphics()}: SD, HD and HD2.
      */
     private static final int CLASSIC_GRAPHICS = 0;
     private static final int HD_GRAPHICS = 1;

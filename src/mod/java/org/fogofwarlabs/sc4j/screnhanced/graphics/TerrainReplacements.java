@@ -13,13 +13,13 @@ import java.util.*;
 
 /**
  * The terrain pictures a game's simulation replaces, per megatile: a picture that the HD and HD2 graphics draw over the installed tile with its
- * alpha, and its classic pixels quantized to the tileset palette with their coverage, which the classic graphics draw over the installed or
+ * alpha, and its SD pixels quantized to the tileset palette with their coverage, which the SD graphics draw over the installed or
  * written pixels of the megatile ({@link ClassicTerrainGraphics}). The replacements change only what is drawn, never the simulation; a later
  * replacement of a megatile replaces the earlier one.
  */
 public final class TerrainReplacements {
     /**
-     * The pixels of a classic megatile picture.
+     * The pixels of an SD megatile picture.
      */
     private static final int TILE_PIXELS = TerrainTileset.TILE_SIZE * TerrainTileset.TILE_SIZE;
 
@@ -59,7 +59,7 @@ public final class TerrainReplacements {
      *
      * @param megatile the megatile index
      * @param picture  the picture the HD and HD2 graphics draw
-     * @param pixels   the {@code 32x32} palette indices the classic graphics draw, rows from the top, kept and not changed afterwards
+     * @param pixels   the {@code 32x32} palette indices the SD graphics draw, rows from the top, kept and not changed afterwards
      * @param coverage the {@code 32x32} coverage of the pixels, nonzero where a pixel is drawn, kept and not changed afterwards
      * @throws IllegalArgumentException if the pixels or the coverage are not {@code 32x32}
      */
@@ -84,7 +84,7 @@ public final class TerrainReplacements {
 
     /**
      * @param megatile the megatile index
-     * @return the {@code 32x32} palette indices the classic graphics draw over the megatile, or {@code null} if the megatile is not replaced
+     * @return the {@code 32x32} palette indices the SD graphics draw over the megatile, or {@code null} if the megatile is not replaced
      */
     public byte @Nullable [] findPixels(int megatile) {
         Replacement replacement = this.replacements.get(megatile);
@@ -94,7 +94,7 @@ public final class TerrainReplacements {
 
     /**
      * @param megatile the megatile index
-     * @return the {@code 32x32} coverage of the classic pixels, nonzero where a pixel is drawn, or {@code null} if the megatile is not replaced
+     * @return the {@code 32x32} coverage of the SD pixels, nonzero where a pixel is drawn, or {@code null} if the megatile is not replaced
      */
     public byte @Nullable [] findCoverage(int megatile) {
         Replacement replacement = this.replacements.get(megatile);

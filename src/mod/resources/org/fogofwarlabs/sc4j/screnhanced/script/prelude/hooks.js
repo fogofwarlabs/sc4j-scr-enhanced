@@ -1,4 +1,4 @@
-// The hooks of the upper layer and the entry points the runtime calls. The hooks are the top-level functions of the modules with a known
+// The hooks of the upper API and the entry points the runtime calls. The hooks are the top-level functions of the modules with a known
 // name and the hooks the modules defined with defineHooks, collected per module once it has loaded; a hook runs in every module that has it,
 // in load order. The event objects wrap the records of core.events.getFrameEvents, the decision objects the records of the decide entry point
 // and the local input objects the records of the localInput entry point; each object's getRecord() returns its record.

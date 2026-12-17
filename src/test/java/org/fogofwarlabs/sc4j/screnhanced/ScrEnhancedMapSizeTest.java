@@ -70,7 +70,7 @@ final class ScrEnhancedMapSizeTest {
     private static final int STRING_PAYLOAD_SIZE = SCENARIO_SIZE - 2 * SECTION_HEADER_SIZE - VERSION_PAYLOAD_SIZE;
 
     /**
-     * Writes a map archive of one zlib-compressed {@code staredit\scenario.chk} of {@link #SCENARIO_SIZE} bytes: a {@code VER } section
+     * Writes a map file of one zlib-compressed {@code staredit\scenario.chk} of {@link #SCENARIO_SIZE} bytes: a {@code VER } section
      * and a {@code STR } section of zero bytes that fills the rest.
      */
     private static void writeMap(@NotNull Path file) throws IOException {

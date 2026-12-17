@@ -60,7 +60,7 @@ import java.util.function.Function;
  * {@code replaceUnitImage(unit, imageType, grp, hdAnim, hd2Anim)} those of one live unit's images of the type, while the unit lives;
  * {@code restoreImage(imageType)} and {@code restoreUnitImage(unit, imageType)} take a replacement back. A handle argument is {@code -1} for
  * none; at least one is given, the HD anim has asset scale {@code 4} and the HD2 anim {@code 2}. The replacements change only what is drawn
- * ({@link ImageReplacements}): the classic graphics draw the GRP, else the installed GRP; HD draws the HD anim, else the HD2 anim; HD2 draws the
+ * ({@link ImageReplacements}): SD draws the GRP, else the installed GRP; HD draws the HD anim, else the HD2 anim; HD2 draws the
  * HD2 anim, else the HD anim at half size; graphics without an anim draw the GRP in HD too. A unit's replacement wins over that of the image
  * type, and a replacement wins over the GRP and anim pointers that EUD writes give the image. A sheet handle in place of the GRP, with both
  * anims {@code -1}, replaces with the sheet's frames: its GRP quantized to the map's tileset palette and an anim built when first drawn.
@@ -72,15 +72,15 @@ import java.util.function.Function;
  * {@code restoreUnitRemains(unit)} take them back ({@link ImageReplacements}).
  * <p>
  * One image of {@code core.image}, while its slot holds it: {@code replaceImageGraphics(image, grp, hdAnim, hd2Anim)} and
- * {@code restoreImageGraphics(image)} (its graphics win over those of its unit and image type); {@code setImageFrame(image, frame)} (a drawn
+ * {@code restoreImageGraphics(image)} (its graphics win over those of its unit and image type); {@code setImageFrame(image, frame)} (an image
  * frame from {@code 0} to {@value #MAXIMUM_FRAME}) and {@code setImageDrawFunction(image, drawFunction)} (from {@code 0} to {@code 17}) draw
- * that frame or draw function until the image's own drawn frame or draw function changes, as an EUD write of the image's entry does;
+ * that frame or draw function until the image's own frame or draw function changes, as an EUD write of the image's entry does;
  * {@code -1} gives back the image's own. {@code holdImageFrame(image, frame)} draws the frame while the image's iscript steps its own frame,
  * until {@code -1} releases it, another frame is set or the image is gone. A frame or draw function a script set wins over an EUD write.
  * {@code playImage(image, frameSets, frameTime, loop, grp, hdAnim, hd2Anim)} shows frame sets one after another, each for {@code frameTime}
  * game frames from the call, of the given graphics or of the image's own when all three are {@code -1}; the image's direction is added to the
  * frame sets of turning graphics. {@code stopPlayingImage(image)} ends a play; a frame set or held frame ends it as well. The
- * {@code core.graphics} functions change no game state and work anywhere: shared code replaces on every peer, local code on the local machine
+ * {@code core.graphics} functions change no game state and work anywhere: shared code replaces on every machine, local code on the local machine
  * only.
  * <p>
  * The core logs every object it creates for a game in creation order: each resource handle, the graphics of a sheet in its own frame order and
@@ -102,7 +102,7 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
     private static final int SHEET_SD_ARGUMENT = 10;
 
     /**
-     * The largest drawn frame of an image, a WORD.
+     * The largest image frame, a WORD.
      */
     private static final int MAXIMUM_FRAME = 0xFFFF;
     /**
@@ -111,7 +111,7 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
     private static final char BYTE_ORDER_MARK = '\uFEFF';
 
     /**
-     * The block-compressed bytes of the sheet anims of a game, in mebibytes.
+     * The most block-compressed bytes the sheet anims of a game take, in mebibytes.
      */
     private static final int ANIMATION_BUDGET_MEBIBYTES = 256;
     private static final int MEBIBYTE_SHIFT = 20;
@@ -203,7 +203,7 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
     }
 
     /**
-     * A sheet handle: the resource name, the layout arguments, the team color and shadow pictures and the GRP handle of the SD frames.
+     * A sheet handle: the resource name, the layout arguments, the team colour and shadow pictures and the GRP handle of the SD frames.
      */
     private static final class SheetEntry extends LogEntry {
         /**
@@ -588,7 +588,7 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
     private final @NotNull Map<ImageGraphics, Long> sheetGraphicsBytes;
 
     /**
-     * The graphics of sheet frames shared code was given and the bytes their anims take, the same on every peer.
+     * The graphics of sheet frames shared code was given and the bytes their anims take, the same on every machine.
      */
     private final @NotNull Set<ImageGraphics> sharedSheetGraphics;
     private long sharedSheetBytes;
@@ -917,8 +917,8 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
     }
 
     /**
-     * Writes the graphics log for a saved game: the entries in creation order, then the anim bytes of the graphics of sheet frames shared code
-     * and any code was given and the log indices of those graphics.
+     * Writes the graphics log for a saved game: the entries in creation order, then the anim bytes of the graphics of sheet frames that shared code
+     * was given and of those that shared or local code was given, then the log indices of both.
      *
      * @param output the output
      * @throws IOException if the output fails
@@ -1370,7 +1370,7 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
 
     /**
      * Counts the anim bytes of graphics of sheet frames a call gives, once per graphics, by the distinct sheet frames they show. Shared code
-     * counts the graphics shared code was given, the same on every peer; local code counts all graphics. A replay of a saved log counts none.
+     * counts the graphics shared code was given, the same on every machine; local code counts all graphics. A replay of a saved log counts none.
      *
      * @throws ScriptCoreException if the anims would exceed the budget
      */

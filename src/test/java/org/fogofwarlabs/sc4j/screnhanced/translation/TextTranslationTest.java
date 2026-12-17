@@ -37,7 +37,7 @@ final class TextTranslationTest {
     private static final int OTHER_VIRTUAL_KEY = 'A';
 
     /**
-     * The message lines of a map menu of centered rows with a blank row and a color code at the start of each row.
+     * The message lines of a map menu of centered rows with a blank row and a colour code at the start of each row.
      */
     private static final @NotNull List<@NotNull String> SPEED_MENU_LINES = List.of("\u0013\u00071배속\r\n", "\r\n",
                                                                                    "\u0013\u0003게임 배속을 선택하세요!\r\n",

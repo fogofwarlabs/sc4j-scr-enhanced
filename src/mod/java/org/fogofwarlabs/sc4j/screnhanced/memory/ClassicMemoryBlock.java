@@ -2,6 +2,7 @@ package org.fogofwarlabs.sc4j.screnhanced.memory;
 
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
+import org.fogofwarlabs.sc4j.scr.game.trigger.eud.ClassicAddressSpace;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.ClassicRegion;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.ClassicStorageChanges;
 import org.jetbrains.annotations.NotNull;
@@ -101,7 +102,7 @@ public final class ClassicMemoryBlock implements ClassicRegion {
     /**
      * Tells whether the whole region follows the machine: each machine places it or fills it from its own local player or game information. The
      * state hash of the address space leaves such a region out and its machine state hash holds it
-     * ({@link org.fogofwarlabs.sc4j.scr.game.trigger.eud.ClassicAddressSpace#computeMachineStateHash}).
+     * ({@link ClassicAddressSpace#computeMachineStateHash}).
      *
      * @return {@code true} if the block was created to follow the machine, {@code false} otherwise
      */
@@ -111,9 +112,12 @@ public final class ClassicMemoryBlock implements ClassicRegion {
     }
 
     /**
-     * Returns a count that grows with every write that changes the block's bytes and with every snapshot read ({@link #findChangeSince}).
+     * Returns a count that grows with every write that changes the region's bytes, for regions that track their changes so readers can keep what
+     * they derived from unchanged bytes ({@link #findChangeSince}).
+     * <p>
+     * The count also grows with every snapshot read ({@link #readSnapshot}).
      *
-     * @return the number of writes that changed a byte and snapshot reads
+     * @return the number of writes that changed a byte and of snapshot reads
      */
     @Override
     public long getChangeCount() {
@@ -121,12 +125,13 @@ public final class ClassicMemoryBlock implements ClassicRegion {
     }
 
     /**
-     * Finds the first byte of a range that may have changed after a change count was observed.
+     * Finds the first byte of a range that may have changed after a change count of {@link #getChangeCount()} was observed; a region may answer
+     * a byte before the first change, never one after it.
      *
      * @param offset      the first byte offset, with {@code length} bytes inside the region
      * @param length      the number of bytes, at least {@code 1}
      * @param changeCount a change count observed earlier
-     * @return {@code -1} if no write changed a byte since, {@code 0} otherwise
+     * @return {@code -1} if no write changed a byte and no snapshot was read since, {@code 0} otherwise
      */
     @Override
     public int findChangeSince(int offset, int length, long changeCount) {
@@ -145,7 +150,7 @@ public final class ClassicMemoryBlock implements ClassicRegion {
     }
 
     /**
-     * Stores one byte.
+     * Stores one byte, changing the domain state that holds it.
      *
      * @param offset the byte offset, below {@link #getSize()}
      * @param value  the byte value in the low eight bits
@@ -161,7 +166,7 @@ public final class ClassicMemoryBlock implements ClassicRegion {
     }
 
     /**
-     * Copies a range of bytes.
+     * Copies a range of bytes, as consecutive {@link #readByte} calls do.
      *
      * @param offset            the first byte offset, with {@code length} bytes inside the region
      * @param destination       the receiving array

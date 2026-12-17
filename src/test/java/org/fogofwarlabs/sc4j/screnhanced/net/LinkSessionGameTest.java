@@ -520,7 +520,7 @@ final class LinkSessionGameTest {
     }
 
     /**
-     * Starts every machine's game as the client does: the setup, the seed and the native player ids of the room's resolution, a headless
+     * Starts every machine's game as the client does: the setup, the seed and the network player IDs of the room's resolution, a headless
      * session on the room's network game, which its start takes over.
      */
     private void startGames() throws IOException {

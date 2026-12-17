@@ -7,20 +7,21 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Lists the hooks of the upper layer: top-level functions of a module with a known name, or the methods with a known name of the objects a
+ * Lists the hooks of the upper API: top-level functions of a module with a known name, or the methods with a known name of the objects a
  * module gives to {@code defineHooks} while it loads, which the prelude collects per module and calls from the runtime's entry points. A
  * top-level function runs with {@code this} set to the module's top level, a method of {@code defineHooks} with {@code this} set to its
  * object. A module may define a hook once: {@code defineHooks} may be called more than once with other hooks.
  * <p>
- * A hook name is {@value #NAME_PREFIX} followed by an upper-case letter; the runtime, when a module loads, and the check of a script package
- * warn of a top-level function with such a name that no hook has, which is not called. A hook runs in every module that has it, in load order.
+ * A hook name is {@value #NAME_PREFIX} followed by an upper-case letter. When a module loads, the runtime warns of a top-level function with
+ * such a name that no hook has, and does not call it; the check of a script package warns of it as well. A hook runs in every module that has
+ * it, in load order.
  * <p>
  * An event hook receives one event object at the start of the frame after the event; a decision hook ({@code onBefore*}) receives one
- * decision object while the game routine waits for the decision. These hooks run on every peer, as does the rest of the shared code.
+ * decision object while the game routine waits for the decision. These hooks run on every machine, as does the rest of the shared code.
  * <p>
- * A local hook ({@code onLocal*} and {@link #RENDER}) receives one event of the local player's input at once, the frame number after a played
- * frame ({@link #LOCAL_FRAME}), or the screen object to draw on ({@link #RENDER}), on the local machine only, with the game read-only
- * ({@link #isLocal()}).
+ * A hook of local code ({@code onLocal*} and {@link #RENDER}) receives one event of the local player's input at once, the frame number after
+ * a played frame ({@link #LOCAL_FRAME}), or the screen object to draw on ({@link #RENDER}), on the local machine only, with the game
+ * read-only ({@link #isLocal()}).
  */
 public enum ScriptHook {
     /**
@@ -28,7 +29,7 @@ public enum ScriptHook {
      */
     START("onStart"),
     /**
-     * Called every game frame with the frame number, after the timers, the channel handlers and the event hooks of the frame.
+     * Called every frame with the frame number, after the timers, the channel handlers and the event hooks of the frame.
      */
     FRAME("onFrame"),
 
@@ -130,11 +131,11 @@ public enum ScriptHook {
      */
     LOCAL_BUTTON_TARGETED("onLocalButtonTargeted"),
     /**
-     * Called on the local machine with the frame number after each game frame the machine plays, live or replayed.
+     * Called on the local machine with the frame number after each frame the machine plays, live or replayed.
      */
     LOCAL_FRAME("onLocalFrame"),
     /**
-     * Called on the local machine with the screen object after each game frame the machine plays, live or replayed, after
+     * Called on the local machine with the screen object after each frame the machine plays, live or replayed, after
      * {@link #LOCAL_FRAME}; what it draws is shown until the next call.
      */
     RENDER("onRender", true),
@@ -222,7 +223,7 @@ public enum ScriptHook {
     /**
      * Checks whether the hook runs on the local machine only: its name starts with {@value #LOCAL_NAME_PREFIX} or it is {@link #RENDER}.
      *
-     * @return {@code true} if the hook runs on the local machine only, {@code false} if it runs on every peer
+     * @return {@code true} if the hook runs on the local machine only, {@code false} if it runs on every machine
      */
     public boolean isLocal() {
         return this.local;

@@ -11,8 +11,8 @@ import java.util.Map;
 
 /**
  * The graphics a pointer in game memory names. Bytes that start with the anim header are an anim ({@link EmbeddedAnim}), drawn in the HD graphics
- * of its scale and the other one; the classic graphics keep the installed graphics. Other bytes that are a GRP header with a readable frame table
- * are a GRP ({@link EmbeddedGrp}) drawn in the classic graphics; the {@value #LINK_SIZE} bytes right before it may link anims: {@code HDAN}, then
+ * of its scale and the other one; the SD graphics keep the installed graphics. Other bytes that are a GRP header with a readable frame table
+ * are a GRP ({@link EmbeddedGrp}) drawn in the SD graphics; the {@value #LINK_SIZE} bytes right before it may link anims: {@code HDAN}, then
  * the offsets of the HD and the HD2 anim from the GRP ({@code 0} for none). Writes to the anim header magic and to the link read them again.
  * <p>
  * The HD graphics draw the HD anim, else the HD2 anim; the HD2 graphics draw the HD2 anim, else the HD anim.
@@ -110,8 +110,8 @@ final class EmbeddedGraphics implements ScrImageAnimation {
 
     /**
      * Finds the texture sheet drawn at an asset scale: the anim of that scale, else the anim of the other scale. A sheet that is not prepared yet
-     * starts its preparation and is not returned until it is ready; the sheet returned last stays the result meanwhile. The same instance is
-     * returned while the anim's bytes are unchanged, so what a renderer makes of a sheet can be kept under that instance.
+     * starts its preparation and is returned once it is ready; until then the sheet returned last is returned. The same instance is returned
+     * while the anim's bytes are unchanged.
      *
      * @param scale the asset scale drawn: {@code 4} for HD, {@code 2} for HD2
      * @return the texture sheet, or {@code null} if no anim is ready

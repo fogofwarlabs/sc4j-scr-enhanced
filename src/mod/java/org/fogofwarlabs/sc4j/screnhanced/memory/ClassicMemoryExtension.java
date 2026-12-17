@@ -30,7 +30,8 @@ public final class ClassicMemoryExtension implements ScrGameExtension {
     }
 
     /**
-     * Tells whether the extension provides EUD memory to the simulation ({@link #createMemorySource}); it answers the same for every game.
+     * Tells whether the extension provides EUD memory to the simulation ({@link #createMemorySource}); it answers the same for every game, so
+     * the mod's game identity is known before any game starts.
      *
      * @return {@code true}, as the extension provides classic memory to every game
      */
@@ -40,7 +41,10 @@ public final class ClassicMemoryExtension implements ScrGameExtension {
     }
 
     /**
-     * Creates the classic memory of a game, with the resource icons of the game's installation.
+     * Creates the extension's memory source of a game, once, when the game's SC:R system attaches; it is called only if
+     * {@link #providesMemory()} answers {@code true}. The source provides its regions when the game's EUD address space is created.
+     * <p>
+     * The source is the game's classic memory, with the resource icons of the game's installation.
      *
      * @param game the game, attached and not yet initialized
      * @return the created {@link ClassicMemory} instance

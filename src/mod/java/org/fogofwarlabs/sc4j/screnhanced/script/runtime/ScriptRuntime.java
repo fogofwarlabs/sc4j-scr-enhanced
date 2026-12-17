@@ -46,7 +46,7 @@ import java.util.*;
  * {@code random} (the script RNG, seeded from the game seed and separate from the game's RNG), {@code Math.random}, which draws from the same
  * RNG, and per module {@code log}, {@code require}, {@code module}, {@code exports} and {@code defineHooks}. No {@code eval}, no function
  * constructor from strings, no {@code Date}, no {@code WeakRef}, no {@code FinalizationRegistry} and no timer is available. The game API is
- * the global {@code core}, the lower layer ({@link ScriptGame}), and the globals of the prelude, the upper layer ({@link ScriptPrelude}),
+ * the global {@code core}, the lower API ({@link ScriptGame}), and the globals of the prelude, the upper API ({@link ScriptPrelude}),
  * which runs when the runtime is created, outside the step limit. {@link #start()} loads the manifest's main script, which loads the others
  * through {@code require}.
  * <p>
@@ -55,7 +55,7 @@ import java.util.*;
  * came since the previous frame the frame's, then calls {@code frame}. {@link #decide} calls {@code decide} at once with a record of the
  * decision and the game read-only, then copies what the hooks that returned left in the record back into the decision;
  * {@link #setReadOnly(boolean)} makes the functions that change the game state throw. All of this is shared code, which runs the same on every
- * peer.
+ * machine.
  * <p>
  * {@link #callLocalInput}, {@link #callLocalFrame} and {@link #callRender} call {@code localInput}, {@code localFrame} and {@code render} at
  * once, on the local machine only, with the game read-only and local: no random number, no new module, the shared-only functions refused and
@@ -81,7 +81,7 @@ import java.util.*;
  * the innermost location of a module on its stack, the original one when the script holds a source map, such as the TypeScript source line
  * ({@link ScriptSourceMap#readCompiled}); a source map that does not read is warned about once and not used. A guarded call that used more
  * than {@link #HEAVY_CALL_SHARE} of the step limit or of the hard fuel limit is warned of, at most once in {@link #HEAVY_CALL_WARNING_INTERVAL}
- * game frames for each call, module and limit, separately in shared and local code; the warning only writes to the log output. It names a
+ * frames for each call, module and limit, separately in shared and local code; the warning only writes to the log output. It names a
  * timer or channel handler by its function's name, else by its line in the module.
  * <p>
  * A debuggable runtime runs on the debug build of the script host, whose debugger skips the prelude's files, and has a console
@@ -106,7 +106,7 @@ public final class ScriptRuntime implements AutoCloseable {
      */
     public static final double HEAVY_CALL_SHARE = 0.5;
     /**
-     * The game frames after a warning of a heavy guarded call in which the same call of the same module is not warned of again for the same
+     * The frames after a warning of a heavy guarded call in which the same call of the same module is not warned of again for the same
      * limit: 10 seconds at the fastest game speed.
      */
     public static final int HEAVY_CALL_WARNING_INTERVAL = 240;
@@ -794,7 +794,7 @@ public final class ScriptRuntime implements AutoCloseable {
      * the commands of the next {@link #runFrame(int)}. A value that does not decode is logged and dropped; no value is added once the script
      * stopped.
      *
-     * @param player the slot id of the issuing player
+     * @param player the player slot of the issuing player
      * @param data   the command data
      * @throws IllegalStateException if the runtime is closed
      */
@@ -883,7 +883,7 @@ public final class ScriptRuntime implements AutoCloseable {
     }
 
     /**
-     * Creates the local input of a command card button press or target in the values of the lower layer ({@link ScriptGame#createButtonInput}).
+     * Creates the local input of a command card button press or target in the values of the lower API ({@link ScriptGame#createButtonInput}).
      *
      * @param input the button input
      * @return the created {@link ScriptLocalInput} instance

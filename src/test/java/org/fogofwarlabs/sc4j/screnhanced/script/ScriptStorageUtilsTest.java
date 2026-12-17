@@ -20,7 +20,8 @@ import java.security.NoSuchAlgorithmException;
 import java.util.*;
 
 /**
- * Tests the map trailer of {@link ScriptStorageUtils} with synthetic map archives; the footer byte layout is checked because it is the map format.
+ * Tests the script trailer of {@link ScriptStorageUtils} on synthetic map files; it checks the byte layout of the trailer footer, which is part of
+ * the packed map format.
  */
 final class ScriptStorageUtilsTest {
     private static final @NotNull String MAP_NAME = "script-map.scx";
@@ -124,7 +125,7 @@ final class ScriptStorageUtilsTest {
     }
 
     /**
-     * Checks that the map reader reads the same archive from a map and from the map with its trailer.
+     * Checks that the map reader reads the same MPQ archive from a map and from the map with its trailer.
      */
     private static void assertSameArchive(byte @NotNull [] map, byte @NotNull [] packedMap) throws IOException {
         MpqArchive archive = MpqArchive.open(map, MAP_NAME, true);

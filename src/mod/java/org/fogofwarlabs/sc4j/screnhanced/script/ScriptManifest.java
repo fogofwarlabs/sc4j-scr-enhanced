@@ -29,8 +29,7 @@ public final class ScriptManifest {
      *
      * @param content the UTF-8 JSON text, copied
      * @return the created {@link ScriptManifest} instance
-     * @throws IOException if the text is not a JSON object, lacks one of {@code name}, {@code main} and {@code api} as a nonempty string or
-     *                     has a {@code compatibility} that is no mark name
+     * @throws IOException if the text is not a JSON object, lacks one of {@code name}, {@code main} and {@code api} as a nonempty string or has a {@code compatibility} that is no mark name
      */
     public static @NotNull ScriptManifest parse(byte @NotNull [] content) throws IOException {
         Object value;

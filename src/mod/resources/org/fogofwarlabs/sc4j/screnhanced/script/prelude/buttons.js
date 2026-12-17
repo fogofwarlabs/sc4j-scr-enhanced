@@ -1,4 +1,4 @@
-// The command card table of the upper layer: the globals ButtonCondition, ButtonAction, ButtonState and ButtonKind, and the ButtonSet and
+// The command card table of the upper API: the globals ButtonCondition, ButtonAction, ButtonState and ButtonKind, and the ButtonSet and
 // Button objects over core.buttons. A button set is named by its id, the unit type id for the sets of the unit types; a button by its set and
 // its index in the set's table, so a button object names another button after a button before it is inserted or removed. The table is
 // presentation: a change in shared code changes every peer's card, a change in local code only the local card.

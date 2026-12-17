@@ -4,8 +4,8 @@ import org.fogofwarlabs.sc4j.scr.game.trigger.eud.ClassicMemorySink;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * One structure of the classic game's memory that SC:R does not serve: the regions that hold it, laid out, sized and writable as in the classic
- * game.
+ * One structure of the classic memory layout that the SC:R mod does not serve: the regions that hold it, laid out, sized and writable as in
+ * the classic layout.
  */
 public interface ClassicStructure {
     /**

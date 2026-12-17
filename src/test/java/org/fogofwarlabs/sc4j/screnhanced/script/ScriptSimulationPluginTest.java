@@ -103,7 +103,7 @@ final class ScriptSimulationPluginTest {
     private static final int KEY_W = 0x57;
 
     /**
-     * The stat_txt string that onLocalFrame writes what it reads to.
+     * The {@code stat_txt} string that {@code onLocalFrame} writes what it reads to.
      */
     private static final int LOCAL_TEXT = 1000;
 
@@ -191,7 +191,7 @@ final class ScriptSimulationPluginTest {
                                                         """;
 
     /**
-     * The sheets and the tile picture of the restore test, and their color.
+     * The sheets and the tile picture of the restore test, and their colour.
      */
     private static final int TREE_FRAME_WIDTH = 16;
     private static final int TREE_FRAME_HEIGHT = 32;
@@ -205,8 +205,8 @@ final class ScriptSimulationPluginTest {
     private static final int OWN_ORDER_IMAGE_TYPE = 239;
     private static final int FRAME_SET_IMAGE_TYPE = 240;
     /**
-     * The fog brightness of visible tiles, the unit color and the minimap color of player {@code 0} and the cheat flag the restore test script
-     * sets in onStart.
+     * The fog brightness of visible tiles, the unit colour and the minimap colour of player {@code 0} and the cheat flag the restore test script
+     * sets in {@code onStart}.
      */
     private static final int RESTORED_FOG_BRIGHTNESS = 20;
     private static final int RESTORED_UNIT_COLOR = 111;
@@ -214,11 +214,11 @@ final class ScriptSimulationPluginTest {
     private static final int RESTORED_CHEAT_FLAG = GameCheats.UNIDENTIFIED_CHEAT;
 
     /**
-     * The script of the restore test: it registers image, sprite and flingy types of sheets, gives a tile a picture, and in onStart raises the
-     * Marine's hit points, creates an effect of its sprite type, replaces image graphics with a sheet and the console art with a picture, sets
-     * the fog brightness, a unit color and the minimap color of player {@code 0} and a cheat flag. Every fourth frame it creates a bullet of its
-     * flingy type and holds it. It prints its frame count, the frame, a drawn number, the ids of its types, the
-     * Marine's hit points, the bullets it created, the generation of the last one and whether the effect exists.
+     * The script of the restore test: it registers image, sprite and flingy types of sheets, gives a tile a picture, and in {@code onStart}
+     * raises the Marine's hit points, creates an effect of its sprite type, replaces image graphics with a sheet and the console art with a
+     * picture, sets the fog brightness, a unit colour and the minimap colour of player {@code 0} and a cheat flag. Every fourth frame it creates
+     * a bullet of its flingy type and holds it. It prints its frame count, the frame, a drawn number, the ids of its types, the Marine's hit
+     * points, the bullets it created, the generation of the last one and whether the effect exists.
      */
     private static final @NotNull String RESTORED_SCRIPT = """
                                                            var tree = game.map.resources.getSheet('art/tree.png', {frameWidth: 16, frameHeight: 32});
@@ -1262,7 +1262,7 @@ final class ScriptSimulationPluginTest {
                 ScrTriggerContext triggers = Objects.requireNonNull(game.getTriggerContext());
                 int[] controls = new int[ScrTriggerContext.CONTROL_COUNT];
 
-                // Marks the trigger context as a multiplayer session from the start.
+                // Marks the trigger context as a multiplayer game from the start.
                 controls[ScrTriggerContext.CONTROL_MULTIPLAYER_SESSION] = 1;
                 controls[ScrTriggerContext.CONTROL_LOCAL_PLAYER]        = triggers.getLocalPlayer();
 

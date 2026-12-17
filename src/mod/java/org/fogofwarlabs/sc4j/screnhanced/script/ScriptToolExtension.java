@@ -8,7 +8,7 @@ import java.util.List;
 
 /**
  * Registers the command line tool of SC:R Enhanced Script ({@link ScriptTool}) as the mod's tool {@value #TOOL_ID}
- * ({@code sc4j-cli tool scr-enhanced script <command>}); its result lines go to the standard output and its failure messages to the standard error.
+ * ({@code SC4J tool scr-enhanced script <command>}); its result lines go to the standard output and its failure messages to the standard error.
  */
 public final class ScriptToolExtension implements ScrToolExtension {
     /**

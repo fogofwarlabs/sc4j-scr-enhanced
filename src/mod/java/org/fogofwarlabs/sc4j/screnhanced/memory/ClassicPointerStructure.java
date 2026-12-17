@@ -46,6 +46,8 @@ public final class ClassicPointerStructure implements ClassicStructure {
     }
 
     /**
+     * Adds the structure's regions to a game's address space.
+     * <p>
      * Adds the pointer and its buffer.
      *
      * @param sink the sink that adds the regions

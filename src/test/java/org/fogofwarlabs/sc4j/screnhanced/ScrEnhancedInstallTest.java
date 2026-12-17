@@ -33,7 +33,7 @@ import java.util.Map;
 
 /**
  * Checks that the SC:R mod and SC:R Enhanced in one install keep their own ids, names and settings files, share one StarCraft: Remastered
- * folder, and start in the runtime with their own settings file, storage folder and log folder.
+ * installation, and start in the runtime with their own settings file, storage folder and log folder.
  */
 final class ScrEnhancedInstallTest {
     private static final @NotNull String SCR_JAR = "scr.jar";

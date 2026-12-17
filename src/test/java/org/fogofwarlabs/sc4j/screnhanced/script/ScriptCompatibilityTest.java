@@ -18,7 +18,7 @@ import java.util.Map;
 
 /**
  * Tests the compatibility mark of {@link ScriptTool}'s {@code pack}: the mark of the option, the manifest or the scan, and the extension of the
- * written map, {@value ScriptCompatibility#ENHANCED_MAP_EXTENSION} for a map that needs SC:R Enhanced; and that the commands take such a map.
+ * written map, {@value ScriptCompatibility#ENHANCED_MAP_EXTENSION} for a map that needs SC:R Enhanced; and that {@code unpack} takes such a map.
  */
 final class ScriptCompatibilityTest {
     private static final byte @NotNull [] EXPANSION_VERSION_PAYLOAD = {(byte) 0xCD, 0x00};

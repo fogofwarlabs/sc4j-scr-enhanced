@@ -1,4 +1,4 @@
-// The type and value tables of the upper layer: the globals UnitType, WeaponType, FlingyType, SpriteType, ImageType, UpgradeType, TechType, Order,
+// The type and value tables of the upper API: the globals UnitType, WeaponType, FlingyType, SpriteType, ImageType, UpgradeType, TechType, Order,
 // Key, MouseButton, Modifier, UnitGroup, ScoreType, ResourceType, Alliance, EventKind, InputKind, DecisionKind, GameSpeed, Cheat, GameMode,
 // UnitSize, DamageType, LocationFlag, DrawFunction, BulletState, Animation and ImageScript. The DAT methods of the type objects come from the
 // DAT tables (prelude.datTables) over core.dat, with its raw values. ImageType, SpriteType and FlingyType register new types with create, in

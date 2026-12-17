@@ -17,7 +17,7 @@ import java.util.*;
 import java.util.function.Function;
 
 /**
- * Describes the DAT tables of {@code core.dat} and of the type objects of the upper layer: units, weapons, flingy, sprites, images, upgrades,
+ * Describes the DAT tables of {@code core.dat} and of the type objects of the upper API: units, weapons, flingy, sprites, images, upgrades,
  * techdata and orders, with one column per field of their SC:R schema ({@code UnitsDat.createSchema()} and the others).
  * <p>
  * A column takes the name of the Java constant that names its field in the SC:R definitions class, in upper camel case:
@@ -166,7 +166,7 @@ public final class ScriptDatTables {
         }
 
         /**
-         * @return the name of the upper layer's type, the global of its constant table ({@code UnitType})
+         * @return the name of the upper API's type, the global of its constant table ({@code UnitType})
          */
         public @NotNull String getTypeName() {
             return this.typeName;

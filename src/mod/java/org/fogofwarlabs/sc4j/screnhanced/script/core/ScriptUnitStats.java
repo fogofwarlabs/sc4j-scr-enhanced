@@ -18,7 +18,7 @@ import java.util.function.Supplier;
  * percentage of its movement speeds and acceleration, and its maximum hit points. The simulation reads them through the adjustments of the
  * script's simulation plugin; the reads do not allocate.
  * <p>
- * A unit's stats last while its unit pool slot holds the same unit (the slot is allocated and keeps its generation); a slot that holds another
+ * A unit's stats last while its pool slot holds the same unit (the slot is allocated and keeps its generation); a slot that holds another
  * unit has the native stats. The stats are written in shared code only. They are part of the state snapshot and of a saved game
  * ({@link #writeSnapshot}).
  */

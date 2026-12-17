@@ -12,7 +12,7 @@ public final class ScriptCommandMessage {
     /**
      * Creates a {@link ScriptCommandMessage} instance.
      *
-     * @param player the slot id of the sending player
+     * @param player the player slot of the sending player
      * @param value  the encoded value ({@link ScriptValueUtils})
      */
     public ScriptCommandMessage(int player, byte @NotNull [] value) {
@@ -21,7 +21,7 @@ public final class ScriptCommandMessage {
     }
 
     /**
-     * @return the slot id of the sending player
+     * @return the player slot of the sending player
      */
     public int getPlayer() {
         return this.player;

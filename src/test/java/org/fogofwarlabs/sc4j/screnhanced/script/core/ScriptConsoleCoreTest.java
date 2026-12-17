@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Tests the console settings that {@code core.console} and its upper layer set in shared and local code on a game without game data.
+ * Tests the console settings that {@code core.console} and its upper API set in shared and local code on a game without game data.
  */
 final class ScriptConsoleCoreTest {
     private static final int MAP_TILE_SIZE = 4;

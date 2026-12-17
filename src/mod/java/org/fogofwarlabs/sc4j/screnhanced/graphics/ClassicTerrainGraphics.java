@@ -3,7 +3,9 @@ package org.fogofwarlabs.sc4j.screnhanced.graphics;
 import org.fogofwarlabs.sc4j.base.binary.LittleEndianUtils;
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.Picture;
+import org.fogofwarlabs.sc4j.engine.state.StateHashContributor;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.SnapshotContributor;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotBuffer;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
 import org.fogofwarlabs.sc4j.scr.data.format.terrain.TerrainTileset;
@@ -21,8 +23,8 @@ import java.util.function.Supplier;
  * game kept in memory at the addresses its tileset pointers hold. A write to them changes the picture of every megatile that shows the written
  * minitile or whose references were written; the megatile draws the picture composed from the written and installed data.
  * <p>
- * The terrain pictures a simulation plugin of the game replaces ({@link TerrainReplacements}) win over the written data: the classic graphics
- * draw a replaced megatile's classic pixels where they cover it, over the written or installed picture, and the HD and HD2 graphics draw its
+ * The terrain pictures a simulation plugin of the game replaces ({@link TerrainReplacements}) win over the written data: the SD graphics
+ * draw a replaced megatile's SD pixels where they cover it, over the written or installed picture, and the HD and HD2 graphics draw its
  * picture over the installed HD tile ({@link #findTerrainTilePicture}).
  * <p>
  * The pictures are presentation: the plugin observes the writes through the game's memory view and never changes the game. The installed data is
@@ -31,7 +33,7 @@ import java.util.function.Supplier;
  */
 public final class ClassicTerrainGraphics implements ScrGamePlugin, SnapshotContributor {
     /**
-     * The pointer to the minitile pixels: {@value #MINITILE_SIZE} palette indices per minitile, rows from the top.
+     * The classic address of the pointer to the minitile pixels: {@value #MINITILE_SIZE} palette indices per minitile, rows from the top.
      */
     public static final int MINITILE_POINTER = 0x628444;
     /**
@@ -39,8 +41,8 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin, SnapshotCont
      */
     public static final int MINITILE_BUFFER_SIZE = 0x300000;
     /**
-     * The pointer to the megatile references: one WORD per minitile of a megatile, rows from the top, the minitile index shifted left by one
-     * above the horizontal mirror bit.
+     * The classic address of the pointer to the megatile references: one WORD per minitile of a megatile, rows from the top, the minitile index
+     * shifted left by one above the horizontal mirror bit.
      */
     public static final int MEGATILE_POINTER = 0x628458;
     /**
@@ -158,8 +160,7 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin, SnapshotCont
      * Creates a {@link ClassicTerrainGraphics} instance over a game's installed tileset.
      *
      * @param installed         the installed tileset files
-     * @param replacementSource the terrain pictures a simulation plugin of the game replaces, or {@code null} while there are none; asked until
-     *                          it gives them
+     * @param replacementSource the terrain pictures a simulation plugin of the game replaces, or {@code null} while there are none; asked until it gives them
      */
     public ClassicTerrainGraphics(@NotNull InstalledTileset installed, @NotNull Supplier<@Nullable TerrainReplacements> replacementSource) {
         this.installed         = installed;
@@ -183,7 +184,11 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin, SnapshotCont
     }
 
     /**
-     * Hears that the game's EUD address space was created: observes the buffers its two tileset pointers name.
+     * Called when the game's EUD address space is created, on the first EUD access of the game's triggers, and again when a restore of the game
+     * drops the address space and a later access or restore creates a new one; the plugin may observe writes and read memory through the view
+     * from then on.
+     * <p>
+     * Observes the buffers the two tileset pointers name.
      *
      * @param memory the read-only view of the address space
      */
@@ -202,8 +207,12 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin, SnapshotCont
     }
 
     /**
-     * Tests whether this part can write its state concurrently with the other parts of its game that answer {@code true}. A part made of other
-     * contributors answers for them too.
+     * Tests whether this part can write its state concurrently with the other parts of its game that answer {@code true}
+     * ({@link StateSnapshotBuffer#capture}). Such a part's {@link #writeSnapshot} only reads, or changes
+     * only state that no other part's {@link #writeSnapshot}, {@link StateHashContributor#contributeStateHash} or
+     * getter reads, and writes the same values on any thread. It never runs while the game runs a tick or while the same part writes its state for
+     * another capture. A part made of other contributors answers for them too ({@link SnapshotContributor#isConcurrentCaptureReady}). A part that
+     * answers {@code false} is written alone, after every part before it and before every part after it, as a single writer writes it.
      * <p>
      * Writing reads only this part's own state.
      *
@@ -217,8 +226,8 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin, SnapshotCont
     /**
      * Writes this part of the simulation state.
      * <p>
-     * Writes the written minitiles, their number, then per minitile in index order its index and pixels, then the written megatile entries the
-     * same way with their references.
+     * Writes the number of written minitiles, then per minitile in index order its index and pixels, then the written megatile entries the same
+     * way with their references.
      *
      * @param writer the writer of the snapshot
      */
@@ -280,11 +289,14 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin, SnapshotCont
     }
 
     /**
-     * Finds the picture a megatile draws instead of its installed one: the picture composed from the written data, if the megatile shows a written
-     * minitile or its references were written, with the classic pixels of a replaced megatile over it.
+     * Finds the picture a terrain megatile draws instead of its installed one: {@value TerrainTileset#TILE_SIZE} by
+     * {@value TerrainTileset#TILE_SIZE} palette indices, rows from the top. The same array is returned while the picture is unchanged.
+     * <p>
+     * The picture is composed from the written data, if the megatile shows a written minitile or its references were written, with the SD pixels
+     * of a replaced megatile over it.
      *
      * @param megatile the megatile index of a drawn tile
-     * @return the palette indices, the same array while the picture is unchanged, or {@code null} for the installed picture
+     * @return the palette indices, or {@code null} for the installed picture
      */
     @Override
     public byte @Nullable [] findTerrainTile(int megatile) {
@@ -328,10 +340,14 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin, SnapshotCont
     }
 
     /**
-     * Finds the picture a megatile draws instead of its installed one in the HD and HD2 graphics: the picture of a replaced megatile.
+     * Finds the picture a terrain megatile draws instead of its installed one in the HD and HD2 graphics: a picture of any size, stretched over
+     * the tile with linear filtering and drawn with its alpha over the installed HD tile, in place of the picture of {@link #findTerrainTile}. The
+     * SD graphics keep {@link #findTerrainTile}. The same instance is returned while the picture is unchanged.
+     * <p>
+     * The picture is that of a replaced megatile.
      *
      * @param megatile the megatile index of a drawn tile
-     * @return the picture, the same instance while it is unchanged, or {@code null} if the megatile is not replaced
+     * @return the picture, or {@code null} if the megatile is not replaced
      */
     @Override
     public @Nullable Picture findTerrainTilePicture(int megatile) {

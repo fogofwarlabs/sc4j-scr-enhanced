@@ -410,6 +410,10 @@ public final class ScriptContentExtension implements ScrContentExtension {
     }
 
     /**
+     * Extends the installed data right after it is loaded, before any game is made from it: unit types, graphics and interface art added
+     * through {@link GameData#getAddedUnitTypes()} and {@link GameData#getAddedGraphics()} belong here, so every game, replay and screen of
+     * the session sees them.
+     * <p>
      * Reserves the entries and adds the scripts in the installed data, once per installed data.
      *
      * @param installed the installed data

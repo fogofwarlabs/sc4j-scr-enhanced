@@ -91,7 +91,7 @@ final class ScriptInputPluginTest {
                                                         }
                                                         """;
     /**
-     * Reads the local information in shared code (the top level, onStart, onFrame and core) and in onLocalFrame.
+     * Reads the local information in shared code (the top level, {@code onStart}, {@code onFrame} and {@code core}) and in {@code onLocalFrame}.
      */
     private static final @NotNull String SHARED_SCRIPT = """
                                                          var results = [];

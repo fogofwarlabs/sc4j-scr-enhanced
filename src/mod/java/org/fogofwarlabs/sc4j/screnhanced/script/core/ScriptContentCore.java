@@ -15,10 +15,7 @@ import org.fogofwarlabs.sc4j.scr.data.format.dat.SpritesDat;
 import org.fogofwarlabs.sc4j.scr.data.type.DatColumn;
 import org.fogofwarlabs.sc4j.scr.game.sprite.SpriteImage;
 import org.fogofwarlabs.sc4j.scr.game.state.GameData;
-import org.fogofwarlabs.sc4j.screnhanced.graphics.ImageGraphics;
-import org.fogofwarlabs.sc4j.screnhanced.graphics.ImageReplacements;
-import org.fogofwarlabs.sc4j.screnhanced.graphics.PictureSheet;
-import org.fogofwarlabs.sc4j.screnhanced.graphics.SheetLayout;
+import org.fogofwarlabs.sc4j.screnhanced.graphics.*;
 import org.fogofwarlabs.sc4j.screnhanced.script.ScriptContentExtension;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -36,7 +33,7 @@ import java.util.function.Function;
  * entries {@link ScriptContentExtension} reserves, and their names and counts.
  * <p>
  * The types are registered in shared code at the module top level or in {@code onStart} ({@link ScriptGame#isTypeRegistration()}); each
- * {@code create} takes the next free reserved entry, so the same calls in the same order give the same ids on every peer and in every replay. A
+ * {@code create} takes the next free reserved entry, so the same calls in the same order give the same ids on every machine and in every replay. A
  * registered type has the next id after the native types and the types registered before; {@code getCount()} and {@code getName(id)} count and
  * name it, and {@code core.dat} reads and writes its values.
  * <p>
@@ -44,11 +41,11 @@ import java.util.function.Function;
  * registers an image type that draws a sheet ({@code core.resources.getSheet}). Its iscript is a generic script ({@code script}
  * {@value #STILL_SCRIPT} for {@code Still}, {@value #PROJECTILE_SCRIPT} for {@code Projectile}, {@value #UNIT_SCRIPT} for {@code Unit}, which
  * needs {@link ScriptContentExtension#UNIT_FRAME_SETS} frame sets of {@value SheetLayout#TURNING_DIRECTIONS} directions and makes the image
- * clickable) or that of an image type ({@code scriptImageType}, {@code script} {@code -1}), whose iscript, draw function, color shift,
+ * clickable) or that of an image type ({@code scriptImageType}, {@code script} {@code -1}), whose iscript, draw function, colour shift,
  * Clickable, Use Full Iscript, Draw If Cloaked and overlay files it copies.
  * {@code frameSets} ({@code null} for the sheet's own order) names for each frame set the script plays the frame set of the sheet that draws
  * it; the game's frames of the type, which the simulation reads, are the sheet's frames in that order, quantized in shared code from the
- * map's resource bytes and the layout ({@link org.fogofwarlabs.sc4j.screnhanced.graphics.PictureSheetConverter}). {@code drawFunction} is
+ * map's resource bytes and the layout ({@link PictureSheetConverter}). {@code drawFunction} is
  * {@code -1} for that of the script; {@code animationFrameSets} ({@code null} for none) loop for every image of the type, each for
  * {@code animationFrameTime} game frames, as presentation.
  * <p>

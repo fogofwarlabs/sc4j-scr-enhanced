@@ -19,13 +19,14 @@ import java.io.IOException;
 import java.util.*;
 
 /**
- * Defines {@code core.command}: the script commands, mod commands that carry one value from a peer to the scripts of every peer.
+ * Defines {@code core.command}: the script commands, mod commands that carry one value from one machine to the scripts of every machine.
  * <p>
  * {@code submit(value)} encodes the value ({@link ScriptValueUtils}) and queues its commands for the local player's outgoing turn
  * ({@link ScriptCommandOutbox}): when the turn is full they wait for the next one, and in a replay, for an observer and while the local code's
  * effects are held back ({@link ScriptGame#isEffectsHeldBack()}) they are dropped. It changes no game state and works anywhere; shared code,
- * which runs on every peer, submits once per human peer. The mod commands of the players join into values ({@link ScriptCommands}); each
- * frame start ({@link #startFrame()}) makes the values that completed since the previous one the frame's commands, in the order they ran.
+ * which runs on every machine, submits once per machine of a human player. The mod commands of the players join into values
+ * ({@link ScriptCommands}); each frame start ({@link #startFrame()}) makes the values that completed since the previous one the frame's
+ * commands, in the order they ran.
  * {@code getExecuted()} returns them as new records {@code {player, value, selection, selectionGenerations}}: the sending player's slot id, a
  * new copy of the value, and the ids and generations of the live units the player had selected when the command that completed the value
  * ran, on every call; it works in shared code only.

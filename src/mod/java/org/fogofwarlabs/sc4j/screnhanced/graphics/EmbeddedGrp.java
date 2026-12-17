@@ -14,7 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.SequencedMap;
 
 /**
- * A classic GRP in game memory at a pointer: the header, the frame table with absolute line table addresses, the line tables and the scanlines.
+ * A GRP in game memory at a pointer: the header, the frame table with absolute line table addresses, the line tables and the scanlines.
  * The header and the frame table are read on first use; a frame is read and decoded when it is asked for and kept among the frames asked for last.
  * The writes to the bytes read are observed through the memory view: a header write reads the GRP again, a frame table write changes the frame's
  * entry, and a write to a frame's bytes decodes the frame again on its next use.
