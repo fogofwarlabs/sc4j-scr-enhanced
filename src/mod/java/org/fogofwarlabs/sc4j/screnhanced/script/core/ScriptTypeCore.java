@@ -1,6 +1,5 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
-import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.scr.content.*;
 import org.fogofwarlabs.sc4j.scr.data.format.dat.FlingyDat;
 import org.fogofwarlabs.sc4j.scr.data.format.dat.SpritesDat;
@@ -9,9 +8,6 @@ import org.fogofwarlabs.sc4j.scr.game.sprite.SpriteImage;
 import org.fogofwarlabs.sc4j.scr.game.state.GameData;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.mozilla.javascript.Context;
-import org.mozilla.javascript.ScriptRuntime;
-import org.mozilla.javascript.Scriptable;
 
 import java.io.IOException;
 import java.util.*;
@@ -24,7 +20,7 @@ import java.util.stream.IntStream;
  * {@code flingy.dat}, {@code sprites.dat}, {@code images.dat}, {@code upgrades.dat}, {@code techdata.dat} and {@code orders.dat} by their
  * index. Their DAT values are {@code core.dat} ({@link ScriptDatCore}).
  * <p>
- * Each has {@code getCount()} and {@code getName(id)}, the original data name of the entry ({@code "Terran Marine"}). The {@code images.dat}
+ * Each has {@code getCount()} and {@code getName(id)}, the identity name of the entry ({@code "Terran Marine"}). The {@code images.dat}
  * entries have no names, so an image type is named after its GRP path in {@code images.tbl} when the game starts: the path without the
  * {@code .grp} extension, each part between {@code /} and {@code \} with its first letter in upper case ({@code unit/terran/marine.grp} is
  * {@code UnitTerranMarine}). An image that shares its GRP path with another image and has a drawing function other than the normal one gets
@@ -38,7 +34,7 @@ import java.util.stream.IntStream;
  * {@code Flingy<entry>}.
  * <p>
  * {@code unitType} also has {@code isSightless(id)} and {@code setSightless(id, sightless)}, in shared code: whether units of the type reveal
- * no tile, also not to their owner, whatever their sight range, as the native Nuclear Missile; a sight range of {@code 0} still reveals the
+ * no tile, also not to their owner, whatever their sight range; a sight range of {@code 0} still reveals the
  * tiles around a unit.
  * <p>
  * {@code imageType} also has {@code getAnimImageType(id)}: the image type whose HD anim the image type draws, after the installed
@@ -56,15 +52,19 @@ final class ScriptTypeCore {
      * The largest value of a BYTE.
      */
     private static final int BYTE_MAXIMUM = 0xFF;
+
     private static final @NotNull String GRP_EXTENSION = ".grp";
     private static final @NotNull String GRP_PATH_SEPARATORS = "[/\\\\]";
+
     private static final @NotNull String IMAGE_NAME_PREFIX = "Image";
     private static final @NotNull String SPRITE_NAME_PREFIX = "Sprite";
     private static final @NotNull String FLINGY_NAME_PREFIX = "Flingy";
+
     /**
      * The installed file of the image relations, which shares one HD anim among several image types.
      */
     private static final @NotNull String IMAGE_RELATIONS_PATH = "images.rel";
+
     /**
      * The number the second image with a taken name gets.
      */
@@ -73,6 +73,7 @@ final class ScriptTypeCore {
      * The separator between a taken name and its number.
      */
     private static final @NotNull String NAME_NUMBER_SEPARATOR = "_";
+
     /**
      * The name suffixes of the drawing functions, for an image that shares its GRP path.
      */
@@ -96,41 +97,33 @@ final class ScriptTypeCore {
     /**
      * Defines the type namespaces, and {@code create} of the image, sprite and flingy types ({@link ScriptContentCore}).
      *
-     * @param context      the current context
      * @param scriptGame   the game binding
      * @param graphicsCore the resources, which read sheet arguments
-     * @param core         the {@code core} object
-     * @param global       the global scope
+     * @param core         the {@code core} namespace
      * @return the registration of the image, sprite and flingy types
      */
-    static @NotNull ScriptContentCore define(@NotNull Context context, @NotNull ScriptGame scriptGame, @NotNull ScriptGraphicsCore graphicsCore,
-                                             @NotNull Scriptable core, @NotNull Scriptable global) {
+    static @NotNull ScriptContentCore define(@NotNull ScriptGame scriptGame, @NotNull ScriptGraphicsCore graphicsCore,
+                                             @NotNull ScriptCoreNamespace core) {
         GameData gameData = scriptGame.getGame().getGameData();
         List<String> imageNames = new ArrayList<>(createImageNames(gameData));
         List<String> spriteNames = new ArrayList<>(createSpriteNames(gameData, imageNames));
         List<String> flingyNames = new ArrayList<>(createFlingyNames(gameData, spriteNames));
         ScriptContentCore contentCore = new ScriptContentCore(scriptGame, graphicsCore, imageNames, spriteNames, flingyNames);
 
-        Scriptable unitTypes = defineNames(ScriptCoreUtils.createNamespace(context, global, core, "unitType"), global, "unit type",
-                                           createNames(ScrUnits.COUNT, ScrUnits::getIdentityName));
-        defineNames(ScriptCoreUtils.createNamespace(context, global, core, "weaponType"), global, "weapon type",
-                    createNames(ScrWeapons.COUNT, ScrWeapons::getIdentityName));
-        Scriptable flingyTypes = defineNames(ScriptCoreUtils.createNamespace(context, global, core, "flingyType"), global, "flingy type",
-                                             flingyNames);
-        Scriptable spriteTypes = defineNames(ScriptCoreUtils.createNamespace(context, global, core, "spriteType"), global, "sprite type",
-                                             spriteNames);
-        Scriptable imageTypes = defineNames(ScriptCoreUtils.createNamespace(context, global, core, "imageType"), global, "image type", imageNames);
-        defineNames(ScriptCoreUtils.createNamespace(context, global, core, "upgradeType"), global, "upgrade type",
-                    createNames(ScrUpgrades.COUNT, ScrUpgrades::getIdentityName));
-        defineNames(ScriptCoreUtils.createNamespace(context, global, core, "techType"), global, "tech type",
-                    createNames(ScrTechs.COUNT, ScrTechs::getIdentityName));
-        defineNames(ScriptCoreUtils.createNamespace(context, global, core, "orderType"), global, "order type",
-                    createNames(ScrOrders.COUNT, ScrOrders::getIdentityName));
+        ScriptCoreNamespace unitTypes = defineNames(core.createNamespace("unitType"), "unit type",
+                                                    createNames(ScrUnits.COUNT, ScrUnits::getIdentityName));
+        defineNames(core.createNamespace("weaponType"), "weapon type", createNames(ScrWeapons.COUNT, ScrWeapons::getIdentityName));
+        ScriptCoreNamespace flingyTypes = defineNames(core.createNamespace("flingyType"), "flingy type", flingyNames);
+        ScriptCoreNamespace spriteTypes = defineNames(core.createNamespace("spriteType"), "sprite type", spriteNames);
+        ScriptCoreNamespace imageTypes = defineNames(core.createNamespace("imageType"), "image type", imageNames);
+        defineNames(core.createNamespace("upgradeType"), "upgrade type", createNames(ScrUpgrades.COUNT, ScrUpgrades::getIdentityName));
+        defineNames(core.createNamespace("techType"), "tech type", createNames(ScrTechs.COUNT, ScrTechs::getIdentityName));
+        defineNames(core.createNamespace("orderType"), "order type", createNames(ScrOrders.COUNT, ScrOrders::getIdentityName));
 
-        defineSightless(unitTypes, global, scriptGame);
-        defineAnimImageTypes(imageTypes, global, createAnimImageTypes(gameData), contentCore);
-        defineDamageOverlayCounts(imageTypes, global, scriptGame, contentCore);
-        contentCore.define(imageTypes, spriteTypes, flingyTypes, global);
+        defineSightless(unitTypes, scriptGame);
+        defineAnimImageTypes(imageTypes, createAnimImageTypes(gameData), contentCore);
+        defineDamageOverlayCounts(imageTypes, scriptGame, contentCore);
+        contentCore.define(imageTypes, spriteTypes, flingyTypes);
 
         return contentCore;
     }
@@ -140,11 +133,11 @@ final class ScriptTypeCore {
      *
      * @return the namespace
      */
-    private static @NotNull Scriptable defineNames(@NotNull Scriptable namespace, @NotNull Scriptable global, @NotNull String kind,
-                                                   @NotNull List<@NotNull String> names) {
-        ScriptCoreUtils.defineFunction(global, namespace, "getCount", 0, (context, scope, thisObject, arguments) -> (double) names.size());
-        ScriptCoreUtils.defineFunction(global, namespace, "getName", 1, (context, scope, thisObject, arguments) -> {
-            int id = ScriptCoreUtils.requireId(kind, ScriptCoreUtils.readInteger(arguments, 0), names.size());
+    private static @NotNull ScriptCoreNamespace defineNames(@NotNull ScriptCoreNamespace namespace, @NotNull String kind,
+                                                            @NotNull List<@NotNull String> names) {
+        namespace.define("getCount", 0, call -> (double) names.size());
+        namespace.define("getName", 1, call -> {
+            int id = ScriptCoreUtils.requireId(kind, call.getInt(0), names.size());
 
             return names.get(id);
         });
@@ -277,36 +270,35 @@ final class ScriptTypeCore {
     /**
      * Defines {@code isSightless(id)} and {@code setSightless(id, sightless)} of the unit type namespace.
      */
-    private static void defineSightless(@NotNull Scriptable namespace, @NotNull Scriptable global, @NotNull ScriptGame scriptGame) {
-        ScriptCoreUtils.defineFunction(global, namespace, "isSightless", 1, (context, scope, thisObject, arguments) -> {
-            int id = ScriptCoreUtils.requireId("unit type", ScriptCoreUtils.readInteger(arguments, 0), ScrUnitIds.NONE);
+    private static void defineSightless(@NotNull ScriptCoreNamespace namespace, @NotNull ScriptGame scriptGame) {
+        namespace.define("isSightless", 1, call -> {
+            int id = ScriptCoreUtils.requireId("unit type", call.getInt(0), ScrUnitIds.NONE);
 
             return scriptGame.getGame().requireGameData().getUnitTypes().isSightless(id);
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setSightless", 2, (context, scope, thisObject, arguments) -> {
+        namespace.define("setSightless", 2, call -> {
             scriptGame.checkWritable();
 
-            int id = ScriptCoreUtils.requireId("unit type", ScriptCoreUtils.readInteger(arguments, 0), ScrUnitIds.NONE);
-            boolean sightless = ScriptCoreUtils.readBoolean(arguments, 1);
+            int id = ScriptCoreUtils.requireId("unit type", call.getInt(0), ScrUnitIds.NONE);
+            boolean sightless = call.getBoolean(1);
 
             scriptGame.getGame().requireGameData().getUnitTypes().setSightless(id, sightless);
 
-            return Context.getUndefinedValue();
+            return null;
         });
     }
 
     /**
      * Defines {@code getAnimImageType(id)} of the image type namespace.
      *
-     * @param namespace      the namespace object
-     * @param global         the global scope
+     * @param namespace      the namespace
      * @param animImageTypes the image type whose HD anim each native image type draws, by image type
      * @param contentCore    the registration, which counts the image types; a registered image type draws its own
      */
-    private static void defineAnimImageTypes(@NotNull Scriptable namespace, @NotNull Scriptable global, int @NotNull [] animImageTypes,
+    private static void defineAnimImageTypes(@NotNull ScriptCoreNamespace namespace, int @NotNull [] animImageTypes,
                                              @NotNull ScriptContentCore contentCore) {
-        ScriptCoreUtils.defineFunction(global, namespace, "getAnimImageType", 1, (context, scope, thisObject, arguments) -> {
-            int id = ScriptCoreUtils.requireId("image type", ScriptCoreUtils.readInteger(arguments, 0), contentCore.getImageTypeCount());
+        namespace.define("getAnimImageType", 1, call -> {
+            int id = ScriptCoreUtils.requireId("image type", call.getInt(0), contentCore.getImageTypeCount());
 
             return (double) (id < animImageTypes.length ? animImageTypes[id] : id);
         });
@@ -315,30 +307,30 @@ final class ScriptTypeCore {
     /**
      * Defines {@code getDamageOverlayCount(id)} and {@code setDamageOverlayCount(id, count)} of the image type namespace.
      */
-    private static void defineDamageOverlayCounts(@NotNull Scriptable namespace, @NotNull Scriptable global, @NotNull ScriptGame scriptGame,
+    private static void defineDamageOverlayCounts(@NotNull ScriptCoreNamespace namespace, @NotNull ScriptGame scriptGame,
                                                   @NotNull ScriptContentCore contentCore) {
-        ScriptCoreUtils.defineFunction(global, namespace, "getDamageOverlayCount", 1, (context, scope, thisObject, arguments) -> {
-            int id = ScriptCoreUtils.requireId("image type", ScriptCoreUtils.readInteger(arguments, 0), contentCore.getImageTypeCount());
+        namespace.define("getDamageOverlayCount", 1, call -> {
+            int id = ScriptCoreUtils.requireId("image type", call.getInt(0), contentCore.getImageTypeCount());
 
             try {
                 return (double) scriptGame.getGame().requireGameData().getImageDamageOverlayCount(id);
             } catch (IOException exception) {
-                throw ScriptRuntime.typeError(Exceptions.format("The damage overlay of the image type {0} cannot be read.", id));
+                throw ScriptCoreException.newTypeError("The damage overlay of the image type {0} cannot be read.", id);
             }
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setDamageOverlayCount", 2, (context, scope, thisObject, arguments) -> {
+        namespace.define("setDamageOverlayCount", 2, call -> {
             scriptGame.checkWritable();
 
-            int id = ScriptCoreUtils.requireId("image type", ScriptCoreUtils.readInteger(arguments, 0), ScrImages.COUNT);
-            int count = ScriptCoreUtils.readInteger(arguments, 1);
+            int id = ScriptCoreUtils.requireId("image type", call.getInt(0), ScrImages.COUNT);
+            int count = call.getInt(1);
 
             if (count < 0 || count > BYTE_MAXIMUM) {
-                throw ScriptRuntime.rangeError(Exceptions.format("The damage overlay count {0} is not from 0 to {1}.", count, BYTE_MAXIMUM));
+                throw ScriptCoreException.newRangeError("The damage overlay count {0} is not from 0 to {1}.", count, BYTE_MAXIMUM);
             }
 
             scriptGame.getGame().requireGameData().setImageDamageOverlayCount(id, count);
 
-            return Context.getUndefinedValue();
+            return null;
         });
     }
 

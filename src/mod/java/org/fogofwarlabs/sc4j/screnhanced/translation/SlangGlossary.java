@@ -69,8 +69,7 @@ public final class SlangGlossary {
      *
      * @param contents the file contents
      * @return the created {@link SlangGlossary} instance
-     * @throws IOException if the contents are not an object of languages with objects of terms with objects of text meanings, or a term or
-     *                     meaning is empty
+     * @throws IOException if the contents are not an object of languages with objects of terms with objects of text meanings, or a term or meaning is empty
      */
     public static @NotNull SlangGlossary parse(byte @NotNull [] contents) throws IOException {
         if (!(JsonReader.parse(contents) instanceof Map<?, ?> languages)) {

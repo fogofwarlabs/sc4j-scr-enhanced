@@ -42,7 +42,9 @@ public final class ScrModClone {
     private static final int TASK_PATH_ARGUMENT = 5;
     private static final int SHARED_ARGUMENTS = 6;
     private static final int CLONE_ARGUMENTS = SHARED_ARGUMENTS + 2;
+
     private static final @NotNull String MAIN_SOURCES = "src/main";
+
     private static final int SUCCESS_EXIT = 0;
     private static final int FAILURE_EXIT = 1;
 

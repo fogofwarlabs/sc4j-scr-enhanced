@@ -17,7 +17,7 @@ import java.util.stream.Stream;
  * source map files, are not part of the package, nor are hidden files: those with a path segment that starts with {@code .}.
  * Script names are relative to the folder and resource names relative to {@value #RESOURCE_FOLDER}, both with {@code /} separators.
  * A name has nonempty segments other than {@code .} and {@code ..} and no backslash, colon or control character; names are unique
- * ignoring letter case, and no name is the folder of another, so that every name is one file of a folder on every platform.
+ * ignoring letter case, and no name is the folder of another.
  */
 public final class ScriptPackage {
     /**

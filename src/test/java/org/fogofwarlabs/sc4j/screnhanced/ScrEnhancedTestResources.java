@@ -13,21 +13,22 @@ public final class ScrEnhancedTestResources {
      * The system property, set by the build for every test task, that names the built mod jar {@code scr-enhanced.jar}.
      */
     public static final @NotNull String MOD_JAR_PROPERTY = "sc4j.screnhanced.jar";
-
     /**
      * The system property, set by the build for every test task, that names the built SC:R mod jar {@code scr.jar}.
      */
     public static final @NotNull String SCR_MOD_JAR_PROPERTY = "sc4j.scr.jar";
-
     /**
      * The system property, set by the build for every test task, that names the overlay folder {@code overlay}.
      */
     public static final @NotNull String OVERLAY_PROPERTY = "sc4j.screnhanced.overlay";
-
     /**
      * The system property, set by the build for every test task, that names the folder of the mod's own resources {@code src/mod/resources}.
      */
     public static final @NotNull String MOD_RESOURCES_PROPERTY = "sc4j.screnhanced.resources";
+    /**
+     * The system property, set by the build for every test task, that names the source folder {@code src}.
+     */
+    public static final @NotNull String SOURCES_PROPERTY = "sc4j.screnhanced.sources";
 
     /**
      * @return the built mod jar of SC:R Enhanced
@@ -59,6 +60,14 @@ public final class ScrEnhancedTestResources {
      */
     public static @NotNull Path getModResources() {
         return getPath(MOD_RESOURCES_PROPERTY);
+    }
+
+    /**
+     * @return the source folder of SC:R Enhanced, which holds a folder per source set
+     * @throws IllegalStateException if the build did not name the folder
+     */
+    public static @NotNull Path getSources() {
+        return getPath(SOURCES_PROPERTY);
     }
 
     private static @NotNull Path getPath(@NotNull String property) {

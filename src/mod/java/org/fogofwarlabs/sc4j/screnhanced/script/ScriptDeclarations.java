@@ -273,6 +273,7 @@ final class ScriptDeclarations {
 
             if (skipped >= 0) {
                 index = skipped;
+
                 continue;
             }
 
@@ -306,6 +307,7 @@ final class ScriptDeclarations {
 
             if (skipped >= 0) {
                 index = skipped;
+
                 continue;
             }
 
@@ -629,6 +631,7 @@ final class ScriptDeclarations {
         while (index < text.length()) {
             if (Character.isWhitespace(text.charAt(index))) {
                 index++;
+
                 continue;
             }
 
@@ -637,6 +640,7 @@ final class ScriptDeclarations {
 
                 documentation = readDocumentation(text.substring(index, end));
                 index         = end;
+
                 continue;
             }
 
@@ -644,6 +648,7 @@ final class ScriptDeclarations {
 
             if (skipped >= 0) {
                 index = skipped;
+
                 continue;
             }
 
@@ -678,6 +683,7 @@ final class ScriptDeclarations {
 
             if (skipped >= 0) {
                 index = skipped;
+
                 continue;
             }
 
@@ -725,6 +731,7 @@ final class ScriptDeclarations {
 
             if (start < 0 && Character.isWhitespace(character)) {
                 index++;
+
                 continue;
             }
 
@@ -733,14 +740,17 @@ final class ScriptDeclarations {
 
                 memberDocumentation = readDocumentation(body.substring(index, commentEnd));
                 index               = commentEnd;
+
                 continue;
             }
 
             if (character == ';' && depth == 0) {
                 this.addMember(declaration, name, body.substring(start < 0 ? index : start, index), memberDocumentation, sharedSetters);
+
                 memberDocumentation = "";
                 start               = -1;
                 index++;
+
                 continue;
             }
 
@@ -752,6 +762,7 @@ final class ScriptDeclarations {
                 }
 
                 index = skipped;
+
                 continue;
             }
 

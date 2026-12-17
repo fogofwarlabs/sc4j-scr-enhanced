@@ -1,245 +1,133 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.runtime;
 
-import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.engine.script.ScriptDebugResult;
+import org.fogofwarlabs.sc4j.engine.script.ScriptDebugValue;
+import org.fogofwarlabs.sc4j.engine.script.ScriptDebugger;
+import org.fogofwarlabs.sc4j.engine.script.ScriptException;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.mozilla.javascript.*;
-import org.mozilla.javascript.debug.DebuggableScript;
 
-import java.io.Serial;
-import java.util.List;
+import java.util.Objects;
 
 /**
- * Runs console code on a script runtime: code that a developer console sends to the running game, to read the script and the game and, as
- * shared code, to change them.
+ * Runs console code on the script of a debuggable runtime ({@link ScriptRuntime#getConsole()}), as shared or as local code, in the console's
+ * scope object: its own names ({@code $_}, the last result; {@code modules}, the top level of each loaded module by name; {@code globalThis},
+ * the scope object; and the names the console code defines), then the main module's top-level names, then the globals. Assigning a top-level
+ * name of a module or a global changes it in shared code and throws a {@code TypeError} in local code.
  * <p>
- * The console has its own top-level scope, whose prototype is the top-level scope of the main script: the main script's top-level names,
- * {@code require}, {@code log}, {@code defineHooks} and the globals resolve in it, and the names that console code declares stay in it. The
- * scope also has {@value #LAST_RESULT_NAME}, the last result ({@link #setLastResult}), {@value #MODULES_NAME}, the top-level scopes of the
- * loaded modules by script name, and {@value #GLOBAL_THIS_NAME}, the console's scope itself, whose prototype chain holds every name that
- * console code reaches. An assignment to a name that the main script's scope or the global scope has changes that name in shared code
- * and throws a {@code TypeError} in local code.
- * <p>
- * {@link #run} runs console code within one instruction budget, as shared code or as local code under the rules of the local hooks: the game
- * read-only and local, no random number, no new module and the shared-only functions refused. Every method runs on the caller's thread, the
- * thread of the runtime's other calls.
+ * Each call has the step limit of a call of the runtime. Outside a pause of the debugger the caller runs it on the game thread between the
+ * calls of the runtime; within a pause any thread may, while the game thread waits in the paused call.
  */
 public final class ScriptConsole {
-    /**
-     * The source name of console code, in the locations of its errors.
-     */
-    public static final @NotNull String SOURCE_NAME = "console";
-    /**
-     * The name of the last result in the console's scope.
-     */
-    public static final @NotNull String LAST_RESULT_NAME = "$_";
-    /**
-     * The name of the object of the loaded modules' top-level scopes in the console's scope.
-     */
-    public static final @NotNull String MODULES_NAME = "modules";
-    /**
-     * The name of the global object, which in console code names the console's scope.
-     */
-    public static final @NotNull String GLOBAL_THIS_NAME = "globalThis";
-
-    private static final @NotNull String FUNCTION_PREFIX = "(";
-    private static final @NotNull String FUNCTION_SUFFIX = "\n)";
+    private static final @NotNull String SET_LAST_RESULT_FUNCTION = "function (value) { this.$_ = value; }";
 
     /**
-     * A call of console code.
+     * Represents code that runs in the console's scope object.
      *
-     * @param <T> the type of the call's result
+     * @param <T> the type of the result
      */
     @FunctionalInterface
-    public interface Call<T> {
+    public interface ConsoleCall<T> {
         /**
-         * Runs the call.
+         * Runs the code.
          *
-         * @param context the current context
+         * @param scope the scope object of the console
          * @return the result
+         * @throws ScriptException if the code runs out of memory or budget
          */
-        T run(@NotNull Context context);
-    }
-
-    /**
-     * The console's top-level scope: an assignment to a name that only the scopes of its prototype chain have, the main script's and the global
-     * one, goes to the scope that has it in shared code and throws in local code, instead of adding the name to the console's scope.
-     */
-    private static final class ConsoleScope extends TopLevel {
-        @Serial
-        private static final long serialVersionUID = 1L;
-
-        private boolean local;
-
-        private ConsoleScope() {
-            this.local = false;
-        }
-
-        @Override
-        public void put(@NotNull String name, @NotNull Scriptable start, @Nullable Object value) {
-            if (start == this && !super.has(name, this)) {
-                for (Scriptable owner = this.getPrototype(); owner instanceof TopLevel; owner = owner.getPrototype()) {
-                    if (!owner.has(name, owner)) {
-                        continue;
-                    }
-
-                    if (this.local) {
-                        throw org.mozilla.javascript.ScriptRuntime.typeError(Exceptions.format("Local code cannot change the variable {0} of the script.",
-                                                                                               name));
-                    }
-
-                    owner.put(name, owner, value);
-
-                    return;
-                }
-            }
-
-            super.put(name, start, value);
-        }
-
-        /**
-         * Defines a name of the console's own, not enumerable, whatever the prototypes have.
-         */
-        private void define(@NotNull String name, @Nullable Object value) {
-            super.put(name, this, value);
-            this.setAttributes(name, ScriptableObject.DONTENUM);
-        }
-    }
-
-
-    /**
-     * Tells whether a value is a function of the prelude, the upper layer of the game API.
-     *
-     * @param value the value
-     * @return {@code true} if the value is a function that a file of the prelude defines, {@code false} otherwise
-     */
-    public static boolean isPreludeFunction(@Nullable Object value) {
-        if (!(value instanceof NativeFunction function)) {
-            return false;
-        }
-
-        DebuggableScript script = function.getDebuggableView();
-        String sourceName = script == null ? null : script.getSourceName();
-
-        return sourceName != null && ScriptPrelude.isPreludeSource(sourceName);
+        @Nullable T run(@NotNull ScriptDebugValue scope) throws ScriptException;
     }
 
 
     private final @NotNull ScriptRuntime runtime;
-    private final @NotNull TopLevel global;
-    private final @NotNull ScriptModuleLoader moduleLoader;
-
-    private final @NotNull ConsoleScope scope;
-    private int modulesLoadCount;
+    private final @NotNull ScriptPrelude prelude;
+    private final @NotNull ScriptDebugger debugger;
 
     /**
-     * Creates a {@link ScriptConsole} instance with a new scope.
+     * Creates a {@link ScriptConsole} instance on a runtime.
      *
-     * @param context      the current context
-     * @param runtime      the runtime the console code runs on
-     * @param global       the global scope
-     * @param moduleLoader the module loader of the runtime
-     * @param mainScope    the top-level scope of the main script, or the global scope if the main script did not load
+     * @param runtime  the runtime
+     * @param prelude  the prelude of the runtime
+     * @param debugger the debugger of the runtime's machine
      */
-    ScriptConsole(@NotNull Context context, @NotNull ScriptRuntime runtime, @NotNull TopLevel global, @NotNull ScriptModuleLoader moduleLoader,
-                  @NotNull Scriptable mainScope) {
-        this.runtime      = runtime;
-        this.global       = global;
-        this.moduleLoader = moduleLoader;
-
-        this.scope            = new ConsoleScope();
-        this.modulesLoadCount = -1;
-
-        this.scope.setPrototype(mainScope);
-        this.scope.setParentScope(null);
-        this.scope.cacheBuiltins(global, false);
-        this.scope.define(LAST_RESULT_NAME, Undefined.instance);
-        this.scope.define(GLOBAL_THIS_NAME, this.scope);
-        this.updateModules(context);
+    ScriptConsole(@NotNull ScriptRuntime runtime, @NotNull ScriptPrelude prelude, @NotNull ScriptDebugger debugger) {
+        this.runtime  = runtime;
+        this.prelude  = prelude;
+        this.debugger = debugger;
     }
 
     /**
-     * @return the console's top-level scope, also the {@code this} of console code
+     * @return the debugger of the runtime's machine
      */
-    public @NotNull Scriptable getScope() {
-        return this.scope;
+    public @NotNull ScriptDebugger getDebugger() {
+        return this.debugger;
     }
 
     /**
-     * Sets the last result, {@value #LAST_RESULT_NAME} in the console's scope.
+     * Runs code in the console's scope object as shared or local code.
      *
-     * @param value the result
+     * @param local whether the code runs as local code
+     * @param call  the code, which operates the debugger
+     * @param <T>   the type of the result
+     * @return the result of the code
+     * @throws ScriptException       if the code runs out of memory or budget
+     * @throws IllegalStateException if the runtime is closed
      */
-    public void setLastResult(@Nullable Object value) {
-        this.scope.define(LAST_RESULT_NAME, value);
-    }
+    public <T> @Nullable T run(boolean local, @NotNull ConsoleCall<T> call) throws ScriptException {
+        return this.runtime.runConsole(local, () -> {
+            ScriptDebugValue scope = this.prelude.enterConsole(this.debugger, local);
+            T result;
 
-    /**
-     * Runs console code within one instruction budget of the runtime, as shared or local code; the promise jobs it queued run after it, within
-     * the same budget.
-     *
-     * @param local {@code true} to run local code, {@code false} to run shared code
-     * @param call  the call
-     * @param <T>   the type of the call's result
-     * @return the result of the call
-     * @throws RhinoException        if the console code threw a script error, ran more than the budget or overflowed the stack
-     * @throws IllegalStateException if the runtime has not started, is disposed or runs another call
-     */
-    public <T> T run(boolean local, @NotNull Call<T> call) {
-        return this.runtime.callConsole(local, context -> {
-            this.scope.local = local;
-            this.updateModules(context);
+            try {
+                result = call.run(scope);
+            } catch (ScriptException | RuntimeException | Error failure) {
+                try {
+                    this.prelude.exitConsole(this.debugger);
+                } catch (ScriptException | RuntimeException exitFailure) {
+                    failure.addSuppressed(exitFailure);
+                }
 
-            return call.run(context);
+                throw failure;
+            } finally {
+                this.debugger.release(scope);
+            }
+
+            this.prelude.exitConsole(this.debugger);
+
+            return result;
         });
     }
 
     /**
-     * Evaluates console code in the console's scope; call it inside {@link #run}.
+     * Evaluates console code as shared or local code; its declarations stay for the later console code.
      *
-     * @param context the current context
-     * @param source  the code
-     * @return the value of the code's last statement
-     * @throws RhinoException if the code does not compile or throws
+     * @param local      whether the code runs as local code
+     * @param source     the code
+     * @param lastResult whether a result that the code completes with becomes {@code $_}
+     * @return the value of the code, or the value it threw
+     * @throws ScriptException       if the code runs out of memory or budget
+     * @throws IllegalStateException if the runtime is closed
      */
-    public @Nullable Object evaluate(@NotNull Context context, @NotNull String source) {
-        return context.compileString(source, SOURCE_NAME, 1, null).exec(context, this.scope);
+    public @NotNull ScriptDebugResult evaluate(boolean local, @NotNull String source, boolean lastResult) throws ScriptException {
+        return Objects.requireNonNull(this.run(local, scope -> this.evaluate(scope, source, lastResult)));
     }
 
     /**
-     * Compiles a function expression in the console's scope; call it inside {@link #run}.
+     * Evaluates console code within a call of {@link #run}; its declarations stay for the later console code.
      *
-     * @param context     the current context
-     * @param declaration the text of the function expression
-     * @return the function
-     * @throws RhinoException if the text does not compile, throws, or is no function
+     * @param scope      the scope object of the console, as {@link #run} gives it
+     * @param source     the code
+     * @param lastResult whether a result that the code completes with becomes {@code $_}
+     * @return the value of the code, or the value it threw
+     * @throws ScriptException if the code runs out of memory or budget
      */
-    public @NotNull Function compileFunction(@NotNull Context context, @NotNull String declaration) {
-        Object value = this.evaluate(context, FUNCTION_PREFIX + declaration + FUNCTION_SUFFIX);
+    public @NotNull ScriptDebugResult evaluate(@NotNull ScriptDebugValue scope, @NotNull String source, boolean lastResult) throws ScriptException {
+        ScriptDebugResult evaluated = this.debugger.evaluate(scope, scope, source);
 
-        if (!(value instanceof Function function)) {
-            throw org.mozilla.javascript.ScriptRuntime.typeError("The function declaration is no function.");
+        if (lastResult && !evaluated.isThrown()) {
+            this.debugger.release(this.debugger.callFunction(SET_LAST_RESULT_FUNCTION, scope, evaluated.getValue()).getValue());
         }
 
-        return function;
-    }
-
-    /**
-     * Makes {@value #MODULES_NAME} of the console's scope list the loaded modules, when a module has loaded since the last time.
-     */
-    private void updateModules(@NotNull Context context) {
-        if (this.modulesLoadCount == this.moduleLoader.getLoadCount()) {
-            return;
-        }
-
-        Scriptable modules = context.newObject(this.global);
-        List<ScriptModule> loaded = this.moduleLoader.getLoadedModules();
-
-        for (ScriptModule module : loaded) {
-            ScriptableObject.defineProperty(modules, module.getName(), module.getScope(), ScriptableObject.READONLY);
-        }
-
-        this.scope.define(MODULES_NAME, modules);
-        this.modulesLoadCount = this.moduleLoader.getLoadCount();
+        return evaluated;
     }
 }

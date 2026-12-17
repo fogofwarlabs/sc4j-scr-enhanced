@@ -1,5 +1,6 @@
 package org.fogofwarlabs.sc4j.screnhanced.memory;
 
+import org.fogofwarlabs.sc4j.scr.game.test.SystemSnapshotScenario;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.ClassicAddressSpace;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.ClassicDynamicRegionsUtils;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.ClassicMemorySink;
@@ -8,15 +9,17 @@ import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
- * Checks the served classic structures over the emulation storage of the SC:R mod: the resource icons pointer, the game screen bitmap, the console
- * transparency, the dialogs, the console areas and the image GRP table read as the classic game laid them out, their buffers take writes up to
- * their last byte, every game gets the same heap addresses, and the bytes enter the state hash.
+ * Checks that the served classic structures read in the classic layout, take writes up to their last byte, get the same heap addresses in every
+ * game and on every machine, enter the state hash and come back from a restore.
  */
 final class ClassicMemoryTest {
     private static final int VALUE = 0x5A5AA5A5;
@@ -53,36 +56,87 @@ final class ClassicMemoryTest {
             444, 354, 52, 13,
             466, 325, 174, 29
     };
+    /**
+     * The Zerg console area table and its six areas.
+     */
+    private static final int ZERG_CONSOLE_AREAS = 0x5152A8;
+    private static final int ZERG_CONSOLE_AREAS_SIZE = 0x54;
+    private static final int @NotNull [] ZERG_AREAS = {
+            0, 293, 23, 22,
+            138, 315, 28, 52,
+            138, 367, 358, 21,
+            444, 354, 52, 13,
+            466, 325, 174, 29,
+            496, 300, 20, 20
+    };
+
     private static final int AREA_VALUES = 4;
     private static final int AREA_TOP = 1;
     private static final int AREA_WIDTH = 2;
     private static final int AREA_HEIGHT = 3;
+
     /**
      * The first bytes of the installed resource icons of the tests.
      */
     private static final byte @NotNull [] ICONS = {12, 0, 64, 0, 64, 0};
 
     private static @NotNull ClassicAddressSpace createSpace() {
+        return createSpace(List.of(ClassicStorageRegion.createEmulatorStorageRegion(CONSOLE_AREAS, createConsoleAreas(CONSOLE_AREAS_SIZE, AREAS))));
+    }
+
+    /**
+     * Creates an address space with the image table, the emulator storage, the dynamic regions, the given console area tables and the classic
+     * memory.
+     *
+     * @param consoleAreas the regions of the console area tables
+     * @return the created address space
+     */
+    private static @NotNull ClassicAddressSpace createSpace(@NotNull List<@NotNull ClassicStorageRegion> consoleAreas) {
         ClassicAddressSpace space = new ClassicAddressSpace();
 
         space.add(ClassicStorageRegion.createImageTableRegion());
         space.addAll(ClassicStorageRegion.createEmulatorStorageRegions());
         space.addAll(ClassicDynamicRegionsUtils.create(null));
-        space.add(ClassicStorageRegion.createEmulatorStorageRegion(CONSOLE_AREAS, createConsoleAreas()));
+        space.addAll(consoleAreas);
+
         new ClassicMemory(ICONS::clone).provideRegions(new ClassicMemorySink(space));
 
         return space;
     }
 
     /**
-     * Creates the Terran console area table as SC:R fills it: every area's owner is the resource display node, then the end entry.
+     * Creates the address space of one machine: the console area tables as SC:R serves them, with the table of the machine's console race filled,
+     * and the classic memory.
+     *
+     * @param filledTable the address of the filled console area table
+     * @param filledBytes the bytes of the filled table
+     * @return the created address space
      */
-    private static byte @NotNull [] createConsoleAreas() {
-        ByteBuffer table = ByteBuffer.allocate(CONSOLE_AREAS_SIZE).order(ByteOrder.LITTLE_ENDIAN);
+    private static @NotNull ClassicAddressSpace createMachineSpace(int filledTable, byte @NotNull [] filledBytes) {
+        List<ClassicStorageRegion> tables = new ArrayList<>();
 
-        for (int area = 0; area < AREAS.length; area += AREA_VALUES) {
-            table.putShort((short) AREAS[area]).putShort((short) AREAS[area + AREA_TOP]).putShort((short) AREAS[area + AREA_WIDTH])
-                 .putShort((short) AREAS[area + AREA_HEIGHT]).putInt(RESOURCES_NODE);
+        for (ClassicConsoleAreaStructure.Table table : ClassicConsoleAreaStructure.TABLES) {
+            byte[] bytes = table.getAddress() == filledTable ? filledBytes : new byte[table.getSize()];
+
+            tables.add(ClassicStorageRegion.createMachineEmulatorStorageRegion(table.getAddress(), bytes));
+        }
+
+        return createSpace(tables);
+    }
+
+    /**
+     * Creates a console area table as SC:R fills it: every area's owner is the resource display node, then the end entry.
+     *
+     * @param size  the size of the table
+     * @param areas the left, top, width and height of each area
+     * @return the table bytes
+     */
+    private static byte @NotNull [] createConsoleAreas(int size, int @NotNull [] areas) {
+        ByteBuffer table = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN);
+
+        for (int area = 0; area < areas.length; area += AREA_VALUES) {
+            table.putShort((short) areas[area]).putShort((short) areas[area + AREA_TOP]).putShort((short) areas[area + AREA_WIDTH])
+                 .putShort((short) areas[area + AREA_HEIGHT]).putInt(RESOURCES_NODE);
         }
 
         table.putInt(-1).putInt(-1).putInt(0);
@@ -99,6 +153,7 @@ final class ClassicMemoryTest {
 
         return (int) (both >>> (address - aligned) * Byte.SIZE);
     }
+
 
     @Test
     void the_resource_icons_pointer_names_a_writable_buffer_that_starts_with_the_installed_icons() {
@@ -248,6 +303,31 @@ final class ClassicMemoryTest {
     }
 
     @Test
+    void machines_with_other_console_races_get_the_same_shared_addresses_and_state_hash() {
+        ClassicAddressSpace terran = createMachineSpace(CONSOLE_AREAS, createConsoleAreas(CONSOLE_AREAS_SIZE, AREAS));
+        ClassicAddressSpace zerg = createMachineSpace(ZERG_CONSOLE_AREAS, createConsoleAreas(ZERG_CONSOLE_AREAS_SIZE, ZERG_AREAS));
+
+        Assertions.assertNotEquals(0, terran.readDword(CONSOLE_AREAS + ClassicConsoleAreaStructure.OWNER_OFFSET));
+        Assertions.assertEquals(0, zerg.readDword(CONSOLE_AREAS + ClassicConsoleAreaStructure.OWNER_OFFSET));
+        Assertions.assertNotEquals(0, zerg.readDword(ZERG_CONSOLE_AREAS + ClassicConsoleAreaStructure.OWNER_OFFSET));
+
+        for (int image = 0; image < ClassicGrpTableStructure.GRP_TABLE_ENTRIES; image++) {
+            int entry = ClassicGrpTableStructure.GRP_TABLE + image * Integer.BYTES;
+
+            Assertions.assertEquals(terran.readDword(entry), zerg.readDword(entry), "image " + image);
+        }
+
+        Assertions.assertEquals(terran.readDword(ClassicMemory.GAME_SCREEN + Integer.BYTES),
+                                zerg.readDword(ClassicMemory.GAME_SCREEN + Integer.BYTES));
+        Assertions.assertEquals(terran.computeStateHash(HASH_SEED), zerg.computeStateHash(HASH_SEED));
+        Assertions.assertNotEquals(terran.computeMachineStateHash(HASH_SEED), zerg.computeMachineStateHash(HASH_SEED));
+
+        terran.writeDword(ClassicGrpTableStructure.GRP_TABLE, VALUE);
+
+        Assertions.assertNotEquals(terran.computeStateHash(HASH_SEED), zerg.computeStateHash(HASH_SEED), "the shared structures stay in the hash");
+    }
+
+    @Test
     void the_grp_table_names_a_zero_block_per_image_and_takes_writes() {
         ClassicAddressSpace space = createSpace();
         Set<Integer> pointers = new HashSet<>();
@@ -289,5 +369,54 @@ final class ClassicMemoryTest {
         Assertions.assertEquals(1, block.getChangeCount());
         Assertions.assertEquals(0, block.findChangeSince(0, Integer.BYTES, 0));
         Assertions.assertTrue(block.isPlainMemory());
+    }
+
+    @Test
+    void a_restore_gives_every_structure_the_bytes_of_the_capture() throws IOException {
+        ClassicAddressSpace space = createSpace();
+        int icons = space.readDword(ClassicMemory.RESOURCE_ICONS);
+        int screen = space.readDword(ClassicMemory.GAME_SCREEN + Integer.BYTES);
+
+        space.writeDword(icons, VALUE);
+
+        int capturedHash = space.computeStateHash(HASH_SEED);
+        byte[] captured = SystemSnapshotScenario.captureSnapshot(space);
+
+        space.writeDword(icons, 0);
+        space.writeDword(screen, VALUE);
+        space.writeDword(ClassicGrpTableStructure.GRP_TABLE, VALUE);
+
+        Assertions.assertNotEquals(capturedHash, space.computeStateHash(HASH_SEED));
+
+        SystemSnapshotScenario.restoreSnapshot(captured, space);
+
+        Assertions.assertEquals(VALUE, space.readDword(icons));
+        Assertions.assertEquals(0, space.readDword(screen));
+        Assertions.assertNotEquals(VALUE, space.readDword(ClassicGrpTableStructure.GRP_TABLE));
+        Assertions.assertEquals(capturedHash, space.computeStateHash(HASH_SEED));
+        Assertions.assertArrayEquals(captured, SystemSnapshotScenario.captureSnapshot(space));
+    }
+
+    @Test
+    void a_memory_block_writes_its_bytes_and_a_read_grows_its_change_count() throws IOException {
+        ClassicMemoryBlock block = new ClassicMemoryBlock(ClassicHeap.BASE, ClassicHeap.ALIGNMENT);
+        ClassicMemoryBlock copy = new ClassicMemoryBlock(ClassicHeap.BASE, ClassicHeap.ALIGNMENT);
+        byte[] created = SystemSnapshotScenario.captureSnapshot(block);
+
+        block.writeByte(1, 1);
+
+        byte[] written = SystemSnapshotScenario.captureSnapshot(block);
+        long changeCount = copy.getChangeCount();
+
+        SystemSnapshotScenario.restoreSnapshot(written, copy);
+
+        Assertions.assertEquals(1, copy.readByte(1));
+        Assertions.assertEquals(0, copy.findChangeSince(0, Integer.BYTES, changeCount), "a read changes the bytes for their readers");
+        Assertions.assertTrue(created.length < ClassicHeap.ALIGNMENT, "bytes as they were created are written as their digest");
+        Assertions.assertTrue(written.length > ClassicHeap.ALIGNMENT, "changed bytes are written whole");
+
+        SystemSnapshotScenario.restoreSnapshot(created, copy);
+
+        Assertions.assertEquals(0, copy.readByte(1));
     }
 }

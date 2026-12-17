@@ -9,8 +9,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Tests the mod commands of script command values ({@link ScriptCommands}): the split into commands with their header, the join per player,
- * and the commands that are no script commands or do not continue a value.
+ * Tests that {@link ScriptCommands} splits script command values into mod commands and joins them back per player.
  */
 final class ScriptCommandsTest {
     private static final int MORE_FLAG = 1;

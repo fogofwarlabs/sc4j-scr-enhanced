@@ -1,159 +1,136 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.runtime;
 
-import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.engine.script.ScriptCall;
+import org.fogofwarlabs.sc4j.engine.script.ScriptErrorType;
+import org.fogofwarlabs.sc4j.engine.script.ScriptException;
+import org.fogofwarlabs.sc4j.engine.script.ScriptFunction;
+import org.fogofwarlabs.sc4j.screnhanced.script.core.ScriptCoreDefinition;
+import org.fogofwarlabs.sc4j.screnhanced.script.core.ScriptCoreException;
+import org.fogofwarlabs.sc4j.screnhanced.script.core.ScriptCoreNamespace;
 import org.jetbrains.annotations.NotNull;
-import org.mozilla.javascript.*;
-import org.mozilla.javascript.ScriptRuntime;
+import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * Creates the global scope of a script runtime.
+ * Defines the host functions of the script globals on a script machine, as globals with dotted names that the bootstrap of the prelude moves
+ * into their objects ({@link ScriptPrelude}): every function of the {@code core} namespace ({@link ScriptCoreNamespace}) under its path, such
+ * as {@code core.unit.getOrderQueue}, and the script RNG as {@code random.next}, {@code random.nextInt}, {@code random.chance} and
+ * {@code Math.random}.
  * <p>
- * The scope starts from Rhino's safe standard objects, which expose no Java package or class. The globals that run code from strings
- * ({@code eval}, {@code Script}), depend on the clock or the platform ({@code Date}) or belong to Rhino's Java and legacy features are
- * removed. The {@code Function} constructor and the generator function constructor are replaced by functions that throw a
- * {@code TypeError}, also as the {@code constructor} of their prototypes, so that no function object leads to a constructor that compiles
- * a string; the prototypes and {@code instanceof Function} stay, and the generator replacement is the read-only global
- * {@code GeneratorFunction}. {@code Math} is replaced by {@link ScriptMath} and {@code random} is added.
+ * The arguments reach a {@code core} function as a {@link ScriptCall}, a thrown {@link ScriptCoreException} becomes an error of its type
+ * that the script can catch, and the result becomes a script value as {@link ScriptFunction#call} describes. Any other
+ * {@link RuntimeException} of a {@code core} function becomes an {@code Error} with the exception's text.
  */
 final class ScriptGlobalUtils {
     /**
-     * The name of the script RNG global.
+     * The separator of the names of the dotted globals.
      */
-    static final @NotNull String RANDOM_NAME = "random";
+    static final char NAME_SEPARATOR = '.';
 
-    /**
-     * The globals of Rhino's safe standard objects that the runtime removes.
-     */
-    private static final @NotNull List<@NotNull String> REMOVED_GLOBALS = List.of(
-            "eval", "Script", "Date", "Continuation", "With", "Call", "JavaException", "XML", "XMLList", "Namespace", "QName", "isXMLName"
-    );
-    private static final @NotNull String FUNCTION_NAME = "Function";
-    private static final @NotNull String GENERATOR_FUNCTION_NAME = "__GeneratorFunction";
-    private static final @NotNull String GENERATOR_FUNCTION_BUILTIN_NAME = "GeneratorFunction";
-    private static final @NotNull String PROTOTYPE_PROPERTY = "prototype";
-    private static final @NotNull String CONSTRUCTOR_PROPERTY = "constructor";
+    private static final @NotNull String RANDOM_PREFIX = "random.";
+    private static final @NotNull String MATH_RANDOM_NAME = "Math.random";
     /**
      * The largest bound of {@code random.nextInt}: every integer below it is exact as a JavaScript number.
      */
     private static final double LARGEST_RANDOM_BOUND = 0x1.0p53;
 
+    private static final @NotNull String NAME_KEY = "name";
+    private static final @NotNull String FUNCTIONS_KEY = "functions";
+    private static final @NotNull String NAMESPACES_KEY = "namespaces";
+
     /**
-     * Creates the global scope.
+     * Defines the functions of the {@code core} namespace as dotted globals.
      *
-     * @param context the current context
-     * @param random  the random numbers of {@code random} and {@code Math.random()}
-     * @return the created global scope
+     * @param functions the host functions of the script machine
+     * @param core      the {@code core} namespace
+     * @return the layout of the namespace for the bootstrap: {@code {functions, namespaces}}, the names of its functions and the layouts of its inner namespaces, each with its {@code name}
+     * @throws ScriptException if the machine refuses a global name
      */
-    static @NotNull TopLevel createGlobal(@NotNull Context context, @NotNull ScriptRandom random) {
-        TopLevel global = new TopLevel();
+    static @NotNull Map<String, Object> defineCore(@NotNull ScriptHostFunctions functions, @NotNull ScriptCoreNamespace core) throws ScriptException {
+        return defineNamespace(functions, core.getName(), core);
+    }
 
-        context.initSafeStandardObjects(global, false);
+    private static @NotNull Map<String, Object> defineNamespace(@NotNull ScriptHostFunctions functions, @NotNull String path,
+                                                                @NotNull ScriptCoreNamespace namespace) throws ScriptException {
+        List<Object> functionNames = new ArrayList<>();
+        List<Object> namespaces = new ArrayList<>();
 
-        disableConstructor(global, FUNCTION_NAME, FUNCTION_NAME);
-        disableConstructor(global, GENERATOR_FUNCTION_NAME, GENERATOR_FUNCTION_BUILTIN_NAME);
+        for (ScriptCoreDefinition definition : namespace.getFunctions()) {
+            ScriptFunction function = definition.getFunction();
 
-        for (String name : REMOVED_GLOBALS) {
-            removeGlobal(global, name);
+            functions.define(path + NAME_SEPARATOR + definition.getName(), definition.getArgumentCount(), call -> callCore(function, call));
+            functionNames.add(definition.getName());
         }
 
-        removeGlobal(global, ScriptMath.NAME);
-        ScriptMath.install(global, random);
-        installRandom(context, global, random);
+        for (ScriptCoreNamespace inner : namespace.getNamespaces()) {
+            Map<String, Object> layout = defineNamespace(functions, path + NAME_SEPARATOR + inner.getName(), inner);
 
-        global.cacheBuiltins(global, false);
+            layout.put(NAME_KEY, inner.getName());
+            namespaces.add(layout);
+        }
 
-        return global;
+        Map<String, Object> layout = new LinkedHashMap<>();
+
+        layout.put(FUNCTIONS_KEY, functionNames);
+        layout.put(NAMESPACES_KEY, namespaces);
+
+        return layout;
+    }
+
+    private static @Nullable Object callCore(@NotNull ScriptFunction function, @NotNull ScriptCall call) throws ScriptException {
+        try {
+            return function.call(call);
+        } catch (ScriptCoreException exception) {
+            throw new ScriptException(exception.getErrorType(), exception.getMessage());
+        } catch (RuntimeException exception) {
+            throw new ScriptException(ScriptErrorType.ERROR, exception.toString());
+        }
     }
 
     /**
-     * Replaces a constructor by a function that throws a {@code TypeError} when called and is no constructor, with the same
-     * {@code prototype}; the prototype's {@code constructor} becomes the replacement.
-     * <p>
-     * Rhino caches the built-in constructors of a top-level scope by their builtin names, and creates a new generator function
-     * constructor (global {@code __GeneratorFunction}) when the scope has none under {@code GeneratorFunction}. A
-     * constructor whose global name differs from its builtin name is therefore removed and the replacement is defined under the builtin name,
-     * read-only and permanent, so that every module scope caches the replacement.
+     * Defines the script RNG as dotted globals: {@code random.next()} (a number at least {@code 0} and below {@code 1}),
+     * {@code random.nextInt(bound)} (an integer at least {@code 0} and below a positive integer bound up to {@code 2^53}),
+     * {@code random.chance(probability)} ({@code true} with the probability) and {@code Math.random()}, which draws as {@code random.next()}.
+     * A locked generator refuses each with a {@code TypeError}.
      *
-     * @param global      the global scope
-     * @param name        the global name of the constructor
-     * @param builtinName the name under which Rhino looks up the constructor when it caches the built-in constructors
+     * @param functions the host functions of the script machine
+     * @param random    the script RNG
+     * @throws ScriptException if the machine refuses a global name
      */
-    private static void disableConstructor(@NotNull TopLevel global, @NotNull String name, @NotNull String builtinName) {
-        if (!(global.get(name, global) instanceof Scriptable constructor)) {
-            throw Exceptions.newIllegalStateException("The standard objects have no constructor {0}.", name);
-        }
-
-        Object prototype = ScriptableObject.getProperty(constructor, PROTOTYPE_PROPERTY);
-
-        if (!(prototype instanceof Scriptable prototypeObject)) {
-            throw Exceptions.newIllegalStateException("The constructor {0} has no prototype.", name);
-        }
-
-        LambdaFunction replacement = new LambdaFunction(global, FUNCTION_NAME, 1, (context, scope, thisObject, arguments) -> {
-            throw ScriptRuntime.typeError("Creating functions from strings is not supported.");
-        });
-
-        replacement.setImmunePrototypeProperty(prototypeObject);
-        ScriptableObject.defineProperty(prototypeObject, CONSTRUCTOR_PROPERTY, replacement, ScriptableObject.DONTENUM);
-
-        if (builtinName.equals(name)) {
-            ScriptableObject.defineProperty(global, name, replacement, ScriptableObject.DONTENUM);
-        } else {
-            removeGlobal(global, name);
-            ScriptableObject.defineProperty(global, builtinName, replacement,
-                                            ScriptableObject.READONLY | ScriptableObject.DONTENUM | ScriptableObject.PERMANENT);
-        }
-    }
-
-    private static void removeGlobal(@NotNull TopLevel global, @NotNull String name) {
-        global.delete(name);
-
-        if (global.has(name, global)) {
-            throw Exceptions.newIllegalStateException("The global {0} cannot be removed.", name);
-        }
-    }
-
-    /**
-     * Defines the global {@code random}: {@code next()} (a number at least {@code 0} and below {@code 1}), {@code nextInt(bound)} (an
-     * integer at least {@code 0} and below a positive integer bound up to {@code 2^53}) and {@code chance(probability)} ({@code true} with
-     * the probability).
-     */
-    private static void installRandom(@NotNull Context context, @NotNull TopLevel global, @NotNull ScriptRandom random) {
-        Scriptable randomObject = context.newObject(global);
-
-        defineFunction(global, randomObject, "next", 0, (callContext, scope, thisObject, arguments) -> random.nextDouble());
-        defineFunction(global, randomObject, "nextInt", 1, (callContext, scope, thisObject, arguments) -> {
-            double bound = arguments.length > 0 ? Context.toNumber(arguments[0]) : Double.NaN;
+    static void defineRandom(@NotNull ScriptHostFunctions functions, @NotNull ScriptRandom random) throws ScriptException {
+        functions.define(RANDOM_PREFIX + "next", 0, call -> random.nextDouble());
+        functions.define(RANDOM_PREFIX + "nextInt", 1, call -> {
+            double bound = readNumber(call, 0);
 
             if (!(bound >= 1 && bound <= LARGEST_RANDOM_BOUND) || bound != StrictMath.floor(bound)) {
-                throw ScriptRuntime.rangeError("random.nextInt needs an integer bound from 1 to 2^53.");
+                throw new ScriptException(ScriptErrorType.RANGE_ERROR, "random.nextInt needs an integer bound from 1 to 2^53.");
             }
 
             return (double) random.nextLong((long) bound);
         });
-        defineFunction(global, randomObject, "chance", 1, (callContext, scope, thisObject, arguments) -> {
-            double probability = arguments.length > 0 ? Context.toNumber(arguments[0]) : Double.NaN;
+        functions.define(RANDOM_PREFIX + "chance", 1, call -> {
+            double probability = readNumber(call, 0);
 
             return random.nextDouble() < probability;
         });
-
-        ScriptableObject.defineProperty(global, RANDOM_NAME, randomObject, ScriptableObject.DONTENUM);
+        functions.define(MATH_RANDOM_NAME, 0, call -> random.nextDouble());
     }
 
     /**
-     * Defines a function as a non-enumerable property of an object.
+     * Reads an argument that is a number.
      *
-     * @param global the global scope
-     * @param owner  the object
-     * @param name   the property and function name
-     * @param length the function's {@code length}
-     * @param target the function body
+     * @return the number, or {@link Double#NaN} if the argument is no number
      */
-    static void defineFunction(@NotNull Scriptable global, @NotNull Scriptable owner, @NotNull String name, int length,
-                               @NotNull Callable target) {
-        ScriptableObject.defineProperty(owner, name, new LambdaFunction(global, name, length, target), ScriptableObject.DONTENUM);
+    private static double readNumber(@NotNull ScriptCall call, int index) {
+        try {
+            return call.getDouble(index);
+        } catch (ScriptException exception) {
+            return Double.NaN;
+        }
     }
 
 

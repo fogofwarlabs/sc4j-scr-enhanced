@@ -1,18 +1,26 @@
 package org.fogofwarlabs.sc4j.screnhanced.script;
 
+import org.fogofwarlabs.sc4j.engine.script.inspector.ScriptInspector;
 import org.fogofwarlabs.sc4j.scr.content.ScrUnitIds;
 import org.fogofwarlabs.sc4j.scr.core.test.RequiresInstallation;
+import org.fogofwarlabs.sc4j.scr.data.format.image.GrpFile;
 import org.fogofwarlabs.sc4j.scr.data.format.replay.*;
+import org.fogofwarlabs.sc4j.scr.game.extension.ScrConsoleArt;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrGamePlugin;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrInputModifiers;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrKeyInput;
 import org.fogofwarlabs.sc4j.scr.game.order.UnitSelection;
+import org.fogofwarlabs.sc4j.scr.game.player.PlayerColorRows;
 import org.fogofwarlabs.sc4j.scr.game.player.PlayerTable;
 import org.fogofwarlabs.sc4j.scr.game.presentation.LocalSelection;
 import org.fogofwarlabs.sc4j.scr.game.replay.ReplayRuntime;
+import org.fogofwarlabs.sc4j.scr.game.save.NativeSaveLayout;
+import org.fogofwarlabs.sc4j.scr.game.save.SaveGameContext;
+import org.fogofwarlabs.sc4j.scr.game.save.SaveGameFile;
 import org.fogofwarlabs.sc4j.scr.game.sprite.SpriteImage;
 import org.fogofwarlabs.sc4j.scr.game.sprite.SpritePool;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
+import org.fogofwarlabs.sc4j.scr.game.state.GameCheats;
 import org.fogofwarlabs.sc4j.scr.game.test.GameResourcesExtension;
 import org.fogofwarlabs.sc4j.scr.game.test.InstallationTestResources;
 import org.fogofwarlabs.sc4j.scr.game.test.LockstepMapGameScenario;
@@ -24,8 +32,11 @@ import org.fogofwarlabs.sc4j.scr.game.unit.UnitPool;
 import org.fogofwarlabs.sc4j.screnhanced.graphics.ImageFileScenario;
 import org.fogofwarlabs.sc4j.screnhanced.graphics.ImageGraphics;
 import org.fogofwarlabs.sc4j.screnhanced.graphics.ImageReplacements;
+import org.fogofwarlabs.sc4j.screnhanced.save.ExtendedSaveLayout;
+import org.fogofwarlabs.sc4j.screnhanced.script.inspector.ScriptGameInspector;
 import org.fogofwarlabs.sc4j.screnhanced.script.runtime.ScriptRuntime;
 import org.jetbrains.annotations.NotNull;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,15 +48,8 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * Tests the script of a map with a script package in a live melee game, run by the game's {@link ScriptSimulationPlugin}: the start and
- * frame hooks, the frame hook while the script pauses the game, live and in the replay, the map tile changes that move a unit at the frame
- * start, live and in the replay, the event hooks with their captured values and the position of a death, the decision hooks that change
- * damage, also of {@code applyDamage}, and reject orders, the requested position of an order and the ground queries, the stats of single units
- * that the simulation reads through the plugin, a unit's replacement with frame sets, a hidden shadow and hidden remains, the local code of
- * every player on its own peer of a game of two human peers, the read-only game in a decision with its refused trigger writes and its local
- * display, the channel messages of shared code and of the local hooks that the game's
- * {@link ScriptInputPlugin} calls, live and in the replay, the hooks of {@code defineHooks}, which play the game as top-level function hooks
- * do, protected too, and a map without a script package.
+ * Tests the hooks, decisions, local code and channels of a map script that {@link ScriptSimulationPlugin} runs in live games and replays, and
+ * the saved games of script maps.
  */
 @RequiresInstallation
 @ExtendWith(GameResourcesExtension.class)
@@ -79,33 +83,41 @@ final class ScriptSimulationPluginTest {
                                                             }
                                                         }
                                                         """;
+
     private static final int FIGHT_FRAMES = 400;
+
     /**
      * The frame sets the replacement test gives a Marine, and the frames it plays after the Marine's death.
      */
     private static final int REPLACED_FRAME_SETS = 3;
     private static final int REMAINS_FRAMES = 40;
+
     /**
      * The human peers, the seed and the frames of the game of several peers.
      */
     private static final int PEERS = 2;
     private static final int LOCKSTEP_SEED = 0x2F6A11;
     private static final int LOCKSTEP_FRAMES = 60;
+
     private static final int KEY_Q = 0x51;
     private static final int KEY_W = 0x57;
+
     /**
-     * The stat_txt string that onLocalFrame writes what it reads to.
+     * The {@code stat_txt} string that {@code onLocalFrame} writes what it reads to.
      */
     private static final int LOCAL_TEXT = 1000;
+
     /**
      * The frames the selection test runs before the start units are in place, and the slot of the human player.
      */
     private static final int START_FRAMES = 8;
     private static final int HUMAN = 0;
+
     /**
      * The switches the channel test reads: the 32 bits of the digest of the handler calls, then one switch per call.
      */
     private static final int CHANNEL_SWITCHES = 36;
+
     /**
      * The switches the pause test script sets when its third paused frame resumes the game and when the game runs again, the frame it runs again
      * at, and the most frames the test waits for that.
@@ -114,15 +126,143 @@ final class ScriptSimulationPluginTest {
     private static final int RESUMED_SWITCH = 2;
     private static final int PAUSE_RESUMED_FRAME = 4;
     private static final int PAUSE_FRAMES = 20;
+
     /**
      * The most frames the terrain test waits for its report, and the frames it plays after the report.
      */
     private static final int TERRAIN_FRAMES = 60;
     private static final int TERRAIN_AFTER_FRAMES = 40;
+
     /**
      * The switch the terrain test script sets when the changed tiles moved the Marine.
      */
     private static final int TERRAIN_SWITCH = 3;
+
+    /**
+     * The frames a saved game plays before its save, and the frames the saved and the loaded game play after it.
+     */
+    private static final int SAVE_FRAMES = 30;
+    private static final int CONTINUE_FRAMES = 30;
+
+    /**
+     * The image type whose graphics the saved game test script replaces.
+     */
+    private static final int SAVED_IMAGE_TYPE = 239;
+    /**
+     * The tokens at the start of a print of the saved game test script that its own state gives: the prefix, its frame count, the frame, the
+     * drawn number, the total, the history length and the counter.
+     */
+    private static final int SCRIPT_VALUE_COUNT = 7;
+
+    /**
+     * The script of the saved game tests: shared code keeps counters, a closure, the script RNG, the units it saw created and an image
+     * replacement with a resource GRP, and prints its state every frame.
+     */
+    private static final @NotNull String SAVED_SCRIPT = """
+                                                        var frames = 0;
+                                                        var total = 0;
+                                                        var history = [];
+                                                        var units = [];
+                                                        var grp = null;
+                                                        function makeCounter(step) {
+                                                            var value = 0;
+                                                            return function () {
+                                                                value += step;
+                                                                return value;
+                                                            };
+                                                        }
+                                                        var counter = makeCounter(7);
+                                                        function onUnitCreated(event) {
+                                                            units.push(event.getUnit());
+                                                        }
+                                                        function onFrame(frame) {
+                                                            frames++;
+                                                            var drawn = random.nextInt(1000);
+                                                            total += drawn;
+                                                            history.push(drawn);
+                                                            if (frames === 5) {
+                                                                grp = game.map.resources.getGrp('units/marine.grp');
+                                                                display.images.replace(ImageType.get(239), {sd: grp});
+                                                            }
+                                                            var alive = units.filter(function (unit) { return unit.exists(); }).length;
+                                                            game.print('ES ' + frames + ' ' + frame + ' ' + drawn + ' ' + total + ' ' + history.length + ' ' + counter() + ' ' +
+                                                                       units.length + ' ' + alive + ' ' + (grp === null ? 'none' : grp.getId() + ':' + grp.getName()));
+                                                        }
+                                                        """;
+
+    /**
+     * The sheets and the tile picture of the restore test, and their colour.
+     */
+    private static final int TREE_FRAME_WIDTH = 16;
+    private static final int TREE_FRAME_HEIGHT = 32;
+    private static final int TREE_FRAMES = 2;
+    private static final int BOLT_SIZE = 8;
+    private static final int TILE_PICTURE_SIDE = 32;
+    private static final int OPAQUE_GREEN = 0xFF20A040;
+    /**
+     * The image types whose graphics the restore test script replaces with a sheet in its own order and in other frame sets.
+     */
+    private static final int OWN_ORDER_IMAGE_TYPE = 239;
+    private static final int FRAME_SET_IMAGE_TYPE = 240;
+    /**
+     * The fog brightness of visible tiles, the unit colour and the minimap colour of player {@code 0} and the cheat flag the restore test script
+     * sets in {@code onStart}.
+     */
+    private static final int RESTORED_FOG_BRIGHTNESS = 20;
+    private static final int RESTORED_UNIT_COLOR = 111;
+    private static final int RESTORED_MINIMAP_COLOR = 112;
+    private static final int RESTORED_CHEAT_FLAG = GameCheats.UNIDENTIFIED_CHEAT;
+
+    /**
+     * The script of the restore test: it registers image, sprite and flingy types of sheets, gives a tile a picture, and in {@code onStart}
+     * raises the Marine's hit points, creates an effect of its sprite type, replaces image graphics with a sheet and the console art with a
+     * picture, sets the fog brightness, a unit colour and the minimap colour of player {@code 0} and a cheat flag. Every fourth frame it creates
+     * a bullet of its flingy type and holds it. It prints its frame count, the frame, a drawn number, the ids of its types, the Marine's hit
+     * points, the bullets it created, the generation of the last one and whether the effect exists.
+     */
+    private static final @NotNull String RESTORED_SCRIPT = """
+                                                           var tree = game.map.resources.getSheet('art/tree.png', {frameWidth: 16, frameHeight: 32});
+                                                           var treeImage = ImageType.create({sheet: tree, name: 'Tree', animation: {frameSets: [0, 1], frameTime: 4}});
+                                                           var treeSprite = SpriteType.create({image: treeImage, name: 'Tree'});
+                                                           var bolt = ImageType.create({sheet: game.map.resources.getSheet('art/bolt.png', {frameWidth: 8, frameHeight: 8}),
+                                                                                        script: ImageScript.Projectile});
+                                                           var boltFlingy = FlingyType.create({sprite: SpriteType.create({image: bolt}), topSpeed: 2560, acceleration: 1000});
+                                                           game.map.terrain.replaceTileImage(game.map.terrain.getTile(0, 0), game.map.resources.getImage('tiles/wall.png'));
+                                                           var frames = 0;
+                                                           var marine = null;
+                                                           var effect = null;
+                                                           var bullets = 0;
+                                                           var generation = 0;
+                                                           function onStart() {
+                                                               var human = game.players.getHumans()[0];
+                                                               var commandCenter = game.units.findOne({type: UnitType.TerranCommandCenter, owner: human});
+                                                               UnitType.TerranMarine.setMaxHp(60);
+                                                               marine = game.units.create(UnitType.TerranMarine, human, commandCenter.getPosition());
+                                                               effect = game.createEffect(treeSprite, Position.of(commandCenter.getX() + 96, commandCenter.getY()));
+                                                               display.images.replace(ImageType.get(239), {sheet: tree});
+                                                               display.images.replace(ImageType.get(240), {sheet: tree, frameSets: [1, 0]});
+                                                               display.console.replaceImage(ConsoleImage.Console, game.map.resources.getImage('ui/console.png'));
+                                                               core.vision.setFogBrightness(20);
+                                                               core.player.setUnitColor(0, 0, 111);
+                                                               core.player.setMinimapColor(0, 112);
+                                                               core.game.setCheatFlags(core.game.getCheatFlags() | 0x100000);
+                                                           }
+                                                           function onFrame(frame) {
+                                                               frames++;
+                                                               var drawn = random.nextInt(1000);
+                                                               if (frames % 4 === 0 && marine !== null && marine.exists()) {
+                                                                   var bullet = game.createBullet(WeaponType.get(0), marine, marine.getPosition(),
+                                                                                                  {target: Position.of(marine.getX() + 32, marine.getY()), flingy: boltFlingy});
+                                                                   if (bullet !== null) {
+                                                                       core.bullet.setHeld(bullet.getId(), true);
+                                                                       bullets++;
+                                                                       generation = core.bullet.getGeneration(bullet.getId());
+                                                                   }
+                                                               }
+                                                               game.print('ES ' + frames + ' ' + frame + ' ' + drawn + ' ' + treeImage.getId() + ' ' + boltFlingy.getId() + ' ' +
+                                                                          UnitType.TerranMarine.getMaxHp() + ' ' + bullets + ' ' + generation + ' ' + (effect !== null && effect.exists()));
+                                                           }
+                                                           """;
 
     /**
      * Counts the images of the game's sprites that draw nothing ({@link ImageGraphics#HIDDEN}).
@@ -146,6 +286,32 @@ final class ScriptSimulationPluginTest {
         return count;
     }
 
+    /**
+     * Takes the tokens of each print of the saved game test script that its own state gives ({@link #SCRIPT_VALUE_COUNT}).
+     */
+    private static @NotNull List<String> takeScriptValues(@NotNull List<String> prints) {
+        List<String> values = new ArrayList<>();
+
+        for (String print : prints) {
+            values.add(String.join(" ", Arrays.asList(print.split(" ")).subList(0, SCRIPT_VALUE_COUNT)));
+        }
+
+        return values;
+    }
+
+    /**
+     * Finds which console art files the console settings of a script plugin draw a picture for, in {@link ScrConsoleArt} order.
+     */
+    private static @NotNull List<Boolean> findReplacedConsoleArts(@NotNull ScriptSimulationPlugin plugin) {
+        List<Boolean> replaced = new ArrayList<>();
+
+        for (ScrConsoleArt art : ScrConsoleArt.values()) {
+            replaced.add(plugin.getConsoleSettings().getArt(art) != null);
+        }
+
+        return replaced;
+    }
+
     private static @NotNull ScriptInputPlugin findInputPlugin(@NotNull Game game) {
         for (ScrGamePlugin plugin : game.getPlugins()) {
             if (plugin instanceof ScriptInputPlugin inputPlugin) {
@@ -154,24 +320,6 @@ final class ScriptSimulationPluginTest {
         }
 
         return Assertions.fail("The game has no script input plugin.");
-    }
-
-    /**
-     * Plays a replay up to a frame.
-     *
-     * @return the game of the replay at the frame
-     */
-    private static @NotNull Game playReplay(@NotNull InstallationTestResources resources, byte @NotNull [] replay, int frames) throws IOException {
-        ReplayRuntime playback = RunningGameScenario.createRuntime(ReplayFile.parse(replay), resources.getGameData());
-        Game game = playback.getGame();
-
-        playback.start(0);
-
-        while (game.getCurrentFrame() < frames) {
-            Assertions.assertTrue(playback.step(0));
-        }
-
-        return game;
     }
 
     private static @NotNull String readSwitches(@NotNull Game game) {
@@ -187,248 +335,276 @@ final class ScriptSimulationPluginTest {
         return switches.toString();
     }
 
+    private final @NotNull List<Game> openGames;
+
+    /**
+     * Creates a {@link ScriptSimulationPluginTest} instance without open games.
+     */
+    ScriptSimulationPluginTest() {
+        this.openGames = new ArrayList<>();
+    }
+
+    /**
+     * Closes the simulation plugins of the games the test played apart from its scenario.
+     */
+    @AfterEach
+    void closeOpenGames() {
+        for (Game game : this.openGames) {
+            ScriptMapGameScenario.closePlugins(game);
+        }
+    }
+
+    /**
+     * Plays a replay up to a frame; the game's simulation plugins close after the test.
+     *
+     * @return the game of the replay at the frame
+     */
+    private @NotNull Game playReplay(@NotNull InstallationTestResources resources, byte @NotNull [] replay, int frames) throws IOException {
+        ReplayRuntime playback = RunningGameScenario.createRuntime(ReplayFile.parse(replay), resources.getGameData());
+        Game game = playback.getGame();
+
+        this.openGames.add(game);
+
+        playback.start(0);
+
+        while (game.getCurrentFrame() < frames) {
+            Assertions.assertTrue(playback.step(0));
+        }
+
+        return game;
+    }
+
+
     @Test
-    void a_map_script_starts_runs_its_frames_and_receives_the_start_units(@NotNull InstallationTestResources resources,
-                                                                          @TempDir @NotNull Path folder) throws IOException {
-        ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, """
-                                                                                                           var frames = [];
-                                                                                                           var commandCenter = null;
-                                                                                                           function onStart() {
-                                                                                                               frames.push('start ' + game.getFrame());
-                                                                                                           }
-                                                                                                           function onUnitCreated(event) {
-                                                                                                               if (event.getUnitType() === UnitType.TerranCommandCenter) {
-                                                                                                                   commandCenter = event;
-                                                                                                               }
-                                                                                                           }
-                                                                                                           function onFrame(frame) {
-                                                                                                               frames.push(frame);
-                                                                                                               if (frames.length === 4) {
-                                                                                                                   var unit = commandCenter.getUnit();
-                                                                                                                   game.print('ES frames ' + frames.join(' ') + ', center ' + (unit === game.units.findOne({type: UnitType.TerranCommandCenter})) +
-                                                                                                                              ' ' + unit.exists() + ' ' + commandCenter.getOwner().isHuman() + ' ' + commandCenter.getFrame());
-                                                                                                               }
-                                                                                                           }
-                                                                                                           """);
+    void a_map_script_starts_runs_its_frames_and_receives_the_start_units(@NotNull InstallationTestResources resources, @TempDir @NotNull Path folder) throws IOException {
+        try (ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, """
+                                                                                                                var frames = [];
+                                                                                                                var commandCenter = null;
+                                                                                                                function onStart() {
+                                                                                                                    frames.push('start ' + game.getFrame());
+                                                                                                                }
+                                                                                                                function onUnitCreated(event) {
+                                                                                                                    if (event.getUnitType() === UnitType.TerranCommandCenter) {
+                                                                                                                        commandCenter = event;
+                                                                                                                    }
+                                                                                                                }
+                                                                                                                function onFrame(frame) {
+                                                                                                                    frames.push(frame);
+                                                                                                                    if (frames.length === 4) {
+                                                                                                                        var unit = commandCenter.getUnit();
+                                                                                                                        game.print('ES frames ' + frames.join(' ') + ', center ' + (unit === game.units.findOne({type: UnitType.TerranCommandCenter})) +
+                                                                                                                                   ' ' + unit.exists() + ' ' + commandCenter.getOwner().isHuman() + ' ' + commandCenter.getFrame());
+                                                                                                                    }
+                                                                                                                }
+                                                                                                                """)) {
+            scenario.stepFrames(4);
 
-        scenario.stepFrames(4);
+            ScriptSimulationPlugin plugin = ScriptMapGameScenario.findPlugin(scenario.getGame());
 
-        ScriptSimulationPlugin plugin = ScriptMapGameScenario.findPlugin(scenario.getGame());
+            Assertions.assertNotNull(plugin);
 
-        Assertions.assertNotNull(plugin);
+            ScriptRuntime runtime = plugin.getRuntime();
 
-        ScriptRuntime runtime = plugin.getRuntime();
-
-        Assertions.assertFalse(runtime.isStopped());
-        Assertions.assertFalse(scenario.getGame().isSaveAllowed(), "a script game cannot be saved");
-        Assertions.assertEquals(List.of("frames start 1 1 2 3, center true true true 0"), scenario.getPrints());
+            Assertions.assertFalse(runtime.isStopped());
+            Assertions.assertTrue(scenario.getGame().isSaveAllowed(), "a started script game can be saved");
+            Assertions.assertEquals(List.of("frames start 1 1 2 3, center true true true 0"), scenario.getPrints());
+        }
     }
 
     @Test
     void a_paused_game_runs_the_frame_hook_until_the_script_resumes_it_live_and_in_the_replay(@NotNull InstallationTestResources resources,
                                                                                               @TempDir @NotNull Path folder) throws IOException {
-        ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, """
-                                                                                                           var paused = 0;
-                                                                                                           var pausedFrame = -1;
-                                                                                                           var reported = false;
-                                                                                                           function onFrame(frame) {
-                                                                                                               if (frame === 3 && pausedFrame < 0 && !game.isPaused()) {
-                                                                                                                   game.pause();
-                                                                                                               }
-                                                                                                               if (game.isPaused()) {
-                                                                                                                   paused++;
-                                                                                                                   if (pausedFrame < 0) {
-                                                                                                                       pausedFrame = frame;
-                                                                                                                   }
-                                                                                                                   if (paused === 3) {
-                                                                                                                       game.switches.set(1, true);
-                                                                                                                       game.resume();
-                                                                                                                   }
-                                                                                                               } else if (paused > 0 && !reported) {
-                                                                                                                   reported = true;
-                                                                                                                   game.switches.set(2, true);
-                                                                                                                   game.print('ES paused ' + paused + ' at ' + pausedFrame + ', now ' + frame);
-                                                                                                               }
-                                                                                                           }
-                                                                                                           """);
+        try (ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, """
+                                                                                                                var paused = 0;
+                                                                                                                var pausedFrame = -1;
+                                                                                                                var reported = false;
+                                                                                                                function onFrame(frame) {
+                                                                                                                    if (frame === 3 && pausedFrame < 0 && !game.isPaused()) {
+                                                                                                                        game.pause();
+                                                                                                                    }
+                                                                                                                    if (game.isPaused()) {
+                                                                                                                        paused++;
+                                                                                                                        if (pausedFrame < 0) {
+                                                                                                                            pausedFrame = frame;
+                                                                                                                        }
+                                                                                                                        if (paused === 3) {
+                                                                                                                            game.switches.set(1, true);
+                                                                                                                            game.resume();
+                                                                                                                        }
+                                                                                                                    } else if (paused > 0 && !reported) {
+                                                                                                                        reported = true;
+                                                                                                                        game.switches.set(2, true);
+                                                                                                                        game.print('ES paused ' + paused + ' at ' + pausedFrame + ', now ' + frame);
+                                                                                                                    }
+                                                                                                                }
+                                                                                                                """)) {
+            scenario.stepUntilPrinted("paused", PAUSE_FRAMES);
 
-        scenario.stepUntilPrinted("paused", PAUSE_FRAMES);
+            Game live = scenario.getGame();
 
-        Game live = scenario.getGame();
+            Assertions.assertEquals(List.of("paused 3 at 3, now 4"), scenario.getPrints(), "the frame hook runs at every trigger step of the pause");
+            Assertions.assertEquals(PAUSE_RESUMED_FRAME, live.getCurrentFrame());
 
-        Assertions.assertEquals(List.of("paused 3 at 3, now 4"), scenario.getPrints(), "the frame hook runs at every trigger step of the pause");
-        Assertions.assertEquals(PAUSE_RESUMED_FRAME, live.getCurrentFrame());
+            Game game = this.playReplay(resources, scenario.writeReplay(), PAUSE_RESUMED_FRAME);
+            ScrTriggerContext triggers = game.getTriggerContext();
 
-        ReplayRuntime playback = RunningGameScenario.createRuntime(ReplayFile.parse(scenario.writeReplay()), resources.getGameData());
-        Game game = playback.getGame();
-
-        playback.start(0);
-
-        while (game.getCurrentFrame() < PAUSE_RESUMED_FRAME) {
-            Assertions.assertTrue(playback.step(0));
-        }
-
-        ScrTriggerContext triggers = game.getTriggerContext();
-
-        Assertions.assertNotNull(triggers);
-        Assertions.assertTrue(triggers.isSwitchSet(PAUSED_SWITCH), "the replay pauses and runs the paused frames");
-        Assertions.assertTrue(triggers.isSwitchSet(RESUMED_SWITCH));
-        Assertions.assertEquals(0, triggers.getPhaseGate());
-    }
-
-    @Test
-    void terrain_changes_apply_at_the_frame_start_live_and_in_the_replay(@NotNull InstallationTestResources resources,
-                                                                         @TempDir @NotNull Path folder) throws IOException {
-        ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SPAWN_SCRIPT + """
-                                                                                                                          withoutZergling = true;
-                                                                                                                          var blocked, changeFrame, tileX, tileY;
-                                                                                                                          function findBlocked() {
-                                                                                                                              for (var y = 0; y < game.map.getTileHeight(); y++) {
-                                                                                                                                  for (var x = 0; x < game.map.getTileWidth(); x++) {
-                                                                                                                                      var tile = game.map.terrain.getTile(x, y);
-                                                                                                                                      if (!tile.isWalkable() && !tile.isPartiallyWalkable() && !tile.hasCreep()) {
-                                                                                                                                          return tile;
-                                                                                                                                      }
-                                                                                                                                  }
-                                                                                                                              }
-                                                                                                                              return null;
-                                                                                                                          }
-                                                                                                                          function afterSpawn(frame) {
-                                                                                                                              if (changeFrame === undefined && frame >= spawnFrame + 4) {
-                                                                                                                                  changeFrame = frame;
-                                                                                                                                  blocked = findBlocked();
-                                                                                                                                  tileX = Math.floor(marine.getX() / 32);
-                                                                                                                                  tileY = Math.floor(marine.getY() / 32);
-                                                                                                                                  for (var dy = -1; dy <= 1; dy++) {
-                                                                                                                                      for (var dx = -1; dx <= 1; dx++) {
-                                                                                                                                          game.map.terrain.setTile(tileX + dx, tileY + dy, blocked);
-                                                                                                                                      }
-                                                                                                                                  }
-                                                                                                                              } else if (changeFrame !== undefined && frame === changeFrame + 1) {
-                                                                                                                                  var moved = Math.floor(marine.getX() / 32) !== tileX || Math.floor(marine.getY() / 32) !== tileY;
-                                                                                                                                  game.switches.set(3, moved && game.map.terrain.getTile(tileX, tileY) === blocked);
-                                                                                                                                  game.print('ES terrain ' + moved + ' ' + (game.map.terrain.getTile(tileX, tileY) === blocked) + ' ' +
-                                                                                                                                             core.terrain.isTileWalkable(core.terrain.getTile(tileX, tileY)));
-                                                                                                                              }
-                                                                                                                          }
-                                                                                                                          """);
-
-        scenario.stepUntilPrinted("terrain", TERRAIN_FRAMES);
-        scenario.stepFrames(TERRAIN_AFTER_FRAMES);
-
-        Game live = scenario.getGame();
-
-        Assertions.assertEquals(List.of("terrain true true false"), scenario.getPrints(), "the changed tiles move the Marine at the frame start");
-
-        Game replayed = playReplay(resources, scenario.writeReplay(), live.getCurrentFrame());
-        ScrTriggerContext triggers = replayed.getTriggerContext();
-
-        Assertions.assertNotNull(triggers);
-        Assertions.assertTrue(triggers.isSwitchSet(TERRAIN_SWITCH), "the replay moves the Marine at the same frame");
-
-        for (int tileIndex = 0; tileIndex < live.getMap().getTileCount(); tileIndex++) {
-            Assertions.assertEquals(live.getMap().getTerrainTileId(tileIndex), replayed.getMap().getTerrainTileId(tileIndex));
+            Assertions.assertNotNull(triggers);
+            Assertions.assertTrue(triggers.isSwitchSet(PAUSED_SWITCH), "the replay pauses and runs the paused frames");
+            Assertions.assertTrue(triggers.isSwitchSet(RESUMED_SWITCH));
+            Assertions.assertEquals(0, triggers.getPhaseGate());
         }
     }
 
     @Test
-    void on_unit_died_receives_the_killer_and_the_weapon(@NotNull InstallationTestResources resources,
-                                                         @TempDir @NotNull Path folder) throws IOException {
-        ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SPAWN_SCRIPT + """
-                                                                                                                          var victim;
-                                                                                                                          function afterSpawn(frame) {
-                                                                                                                              if (frame === spawnFrame) {
-                                                                                                                                  zergling.setHp(1);
-                                                                                                                                  victim = game.units.create(UnitType.TerranMarine, human, marine.getPosition());
-                                                                                                                                  victim.kill();
-                                                                                                                              }
-                                                                                                                          }
-                                                                                                                          function onUnitDied(event) {
-                                                                                                                              if (event.getUnit() === zergling) {
-                                                                                                                                  game.print('ES zergling ' + (event.getKiller() === marine) + ' ' + (event.getKillerPlayer() === human) + ' ' +
-                                                                                                                                             event.getWeapon() + ' ' + event.getUnitType() + ' ' + (event.getOwner() === computer) + ' ' +
-                                                                                                                                             event.getUnit().exists());
-                                                                                                                              }
-                                                                                                                              if (event.getUnit() === victim) {
-                                                                                                                                  game.print('ES victim ' + event.getKiller() + ' ' + event.getKillerPlayer() + ' ' + event.getWeapon() + ' ' +
-                                                                                                                                             victim.exists());
-                                                                                                                              }
-                                                                                                                          }
-                                                                                                                          """);
+    void terrain_changes_apply_at_the_frame_start_live_and_in_the_replay(@NotNull InstallationTestResources resources, @TempDir @NotNull Path folder) throws IOException {
+        try (ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SPAWN_SCRIPT + """
+                                                                                                                               withoutZergling = true;
+                                                                                                                               var blocked, changeFrame, tileX, tileY;
+                                                                                                                               function findBlocked() {
+                                                                                                                                   for (var y = 0; y < game.map.getTileHeight(); y++) {
+                                                                                                                                       for (var x = 0; x < game.map.getTileWidth(); x++) {
+                                                                                                                                           var tile = game.map.terrain.getTile(x, y);
+                                                                                                                                           if (!tile.isWalkable() && !tile.isPartiallyWalkable() && !tile.hasCreep()) {
+                                                                                                                                               return tile;
+                                                                                                                                           }
+                                                                                                                                       }
+                                                                                                                                   }
+                                                                                                                                   return null;
+                                                                                                                               }
+                                                                                                                               function afterSpawn(frame) {
+                                                                                                                                   if (changeFrame === undefined && frame >= spawnFrame + 4) {
+                                                                                                                                       changeFrame = frame;
+                                                                                                                                       blocked = findBlocked();
+                                                                                                                                       tileX = Math.floor(marine.getX() / 32);
+                                                                                                                                       tileY = Math.floor(marine.getY() / 32);
+                                                                                                                                       for (var dy = -1; dy <= 1; dy++) {
+                                                                                                                                           for (var dx = -1; dx <= 1; dx++) {
+                                                                                                                                               game.map.terrain.setTile(tileX + dx, tileY + dy, blocked);
+                                                                                                                                           }
+                                                                                                                                       }
+                                                                                                                                   } else if (changeFrame !== undefined && frame === changeFrame + 1) {
+                                                                                                                                       var moved = Math.floor(marine.getX() / 32) !== tileX || Math.floor(marine.getY() / 32) !== tileY;
+                                                                                                                                       game.switches.set(3, moved && game.map.terrain.getTile(tileX, tileY) === blocked);
+                                                                                                                                       game.print('ES terrain ' + moved + ' ' + (game.map.terrain.getTile(tileX, tileY) === blocked) + ' ' +
+                                                                                                                                                  core.terrain.isTileWalkable(core.terrain.getTile(tileX, tileY)));
+                                                                                                                                   }
+                                                                                                                               }
+                                                                                                                               """)) {
+            scenario.stepUntilPrinted("terrain", TERRAIN_FRAMES);
+            scenario.stepFrames(TERRAIN_AFTER_FRAMES);
 
-        scenario.stepUntilPrinted("zergling", FIGHT_FRAMES);
+            Game live = scenario.getGame();
 
-        Assertions.assertEquals(List.of("victim null null null false", "zergling true true Gauss Rifle Zerg Zergling true false"),
-                                scenario.getPrints());
+            Assertions.assertEquals(List.of("terrain true true false"), scenario.getPrints(), "the changed tiles move the Marine at the frame start");
+
+            Game replayed = this.playReplay(resources, scenario.writeReplay(), live.getCurrentFrame());
+            ScrTriggerContext triggers = replayed.getTriggerContext();
+
+            Assertions.assertNotNull(triggers);
+            Assertions.assertTrue(triggers.isSwitchSet(TERRAIN_SWITCH), "the replay moves the Marine at the same frame");
+
+            for (int tileIndex = 0; tileIndex < live.getMap().getTileCount(); tileIndex++) {
+                Assertions.assertEquals(live.getMap().getTerrainTileId(tileIndex), replayed.getMap().getTerrainTileId(tileIndex));
+            }
+        }
     }
 
     @Test
-    void a_kill_with_a_source_names_the_killer_in_on_unit_died(@NotNull InstallationTestResources resources,
-                                                               @TempDir @NotNull Path folder) throws IOException {
-        ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SPAWN_SCRIPT + """
-                                                                                                                          var victim;
-                                                                                                                          function afterSpawn(frame) {
-                                                                                                                              if (frame === spawnFrame) {
-                                                                                                                                  victim = game.units.create(UnitType.ZergZergling, computer, marine.getPosition());
-                                                                                                                                  zergling.kill(marine);
-                                                                                                                                  victim.damage(victim.getHp(), human);
-                                                                                                                              }
-                                                                                                                          }
-                                                                                                                          function onUnitDied(event) {
-                                                                                                                              if (event.getUnit() === zergling || event.getUnit() === victim) {
-                                                                                                                                  game.print('ES ' + (event.getUnit() === zergling ? 'zergling ' : 'victim ') +
-                                                                                                                                             (event.getKiller() === marine) + ' ' + (event.getKillerPlayer() === human) + ' ' +
-                                                                                                                                             event.getWeapon());
-                                                                                                                              }
-                                                                                                                          }
-                                                                                                                          """);
+    void on_unit_died_receives_the_killer_and_the_weapon(@NotNull InstallationTestResources resources, @TempDir @NotNull Path folder) throws IOException {
+        try (ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SPAWN_SCRIPT + """
+                                                                                                                               var victim;
+                                                                                                                               function afterSpawn(frame) {
+                                                                                                                                   if (frame === spawnFrame) {
+                                                                                                                                       zergling.setHp(1);
+                                                                                                                                       victim = game.units.create(UnitType.TerranMarine, human, marine.getPosition());
+                                                                                                                                       victim.kill();
+                                                                                                                                   }
+                                                                                                                               }
+                                                                                                                               function onUnitDied(event) {
+                                                                                                                                   if (event.getUnit() === zergling) {
+                                                                                                                                       game.print('ES zergling ' + (event.getKiller() === marine) + ' ' + (event.getKillerPlayer() === human) + ' ' +
+                                                                                                                                                  event.getWeapon() + ' ' + event.getUnitType() + ' ' + (event.getOwner() === computer) + ' ' +
+                                                                                                                                                  event.getUnit().exists());
+                                                                                                                                   }
+                                                                                                                                   if (event.getUnit() === victim) {
+                                                                                                                                       game.print('ES victim ' + event.getKiller() + ' ' + event.getKillerPlayer() + ' ' + event.getWeapon() + ' ' +
+                                                                                                                                                  victim.exists());
+                                                                                                                                   }
+                                                                                                                               }
+                                                                                                                               """)) {
+            scenario.stepUntilPrinted("zergling", FIGHT_FRAMES);
 
-        scenario.stepUntilPrinted("victim", FIGHT_FRAMES);
+            Assertions.assertEquals(List.of("victim null null null false", "zergling true true Gauss Rifle Zerg Zergling true false"),
+                                    scenario.getPrints());
+        }
+    }
 
-        Assertions.assertEquals(List.of("victim false true null", "zergling true true null"), scenario.getPrints());
+    @Test
+    void a_kill_with_a_source_names_the_killer_in_on_unit_died(@NotNull InstallationTestResources resources, @TempDir @NotNull Path folder) throws IOException {
+        try (ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SPAWN_SCRIPT + """
+                                                                                                                               var victim;
+                                                                                                                               function afterSpawn(frame) {
+                                                                                                                                   if (frame === spawnFrame) {
+                                                                                                                                       victim = game.units.create(UnitType.ZergZergling, computer, marine.getPosition());
+                                                                                                                                       zergling.kill(marine);
+                                                                                                                                       victim.damage(victim.getHp(), human);
+                                                                                                                                   }
+                                                                                                                               }
+                                                                                                                               function onUnitDied(event) {
+                                                                                                                                   if (event.getUnit() === zergling || event.getUnit() === victim) {
+                                                                                                                                       game.print('ES ' + (event.getUnit() === zergling ? 'zergling ' : 'victim ') +
+                                                                                                                                                  (event.getKiller() === marine) + ' ' + (event.getKillerPlayer() === human) + ' ' +
+                                                                                                                                                  event.getWeapon());
+                                                                                                                                   }
+                                                                                                                               }
+                                                                                                                               """)) {
+            scenario.stepUntilPrinted("victim", FIGHT_FRAMES);
+
+            Assertions.assertEquals(List.of("victim false true null", "zergling true true null"), scenario.getPrints());
+        }
     }
 
     @Test
     void replace_unit_takes_frame_sets_and_hides_the_shadow_and_the_remains(@NotNull InstallationTestResources resources,
                                                                             @TempDir @NotNull Path folder) throws IOException {
-        ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SPAWN_SCRIPT + """
-                                                                                                                          withoutZergling = true;
-                                                                                                                          var sheet = game.map.resources.getSheet('art/pixels.png', {frameWidth: 1, frameHeight: 1});
-                                                                                                                          function afterSpawn(frame) {
-                                                                                                                              if (frame === spawnFrame) {
-                                                                                                                                  display.images.replaceUnit(marine, {sheet: sheet, frameSets: [1, 0, 1]},
-                                                                                                                                                             {shadow: null, remains: null});
-                                                                                                                                  game.print('ES replaced ' + marine.getId() + ' ' +
-                                                                                                                                             marine.getSprite().getMainImage().getType().getId());
-                                                                                                                              } else if (frame === spawnFrame + 1) {
-                                                                                                                                  marine.kill();
-                                                                                                                                  game.print('ES killed');
-                                                                                                                              }
-                                                                                                                          }
-                                                                                                                          """,
-                                                                          Map.of("art/pixels.png", ImageFileScenario.createPng()));
+        try (ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SPAWN_SCRIPT + """
+                                                                                                                               withoutZergling = true;
+                                                                                                                               var sheet = game.map.resources.getSheet('art/pixels.png', {frameWidth: 1, frameHeight: 1});
+                                                                                                                               function afterSpawn(frame) {
+                                                                                                                                   if (frame === spawnFrame) {
+                                                                                                                                       display.images.replaceUnit(marine, {sheet: sheet, frameSets: [1, 0, 1]},
+                                                                                                                                                                  {shadow: null, remains: null});
+                                                                                                                                       game.print('ES replaced ' + marine.getId() + ' ' +
+                                                                                                                                                  marine.getSprite().getMainImage().getType().getId());
+                                                                                                                                   } else if (frame === spawnFrame + 1) {
+                                                                                                                                       marine.kill();
+                                                                                                                                       game.print('ES killed');
+                                                                                                                                   }
+                                                                                                                               }
+                                                                                                                               """,
+                                                                               Map.of("art/pixels.png", ImageFileScenario.createPng()))) {
+            scenario.stepUntilPrinted("replaced", FIGHT_FRAMES);
 
-        scenario.stepUntilPrinted("replaced", FIGHT_FRAMES);
+            String[] values = scenario.getPrints().getFirst().split(" ");
+            Game game = scenario.getGame();
+            Unit marine = game.getUnitSystem().requireUnitPool().getUnit(Integer.parseInt(values[1]));
+            ScriptSimulationPlugin plugin = ScriptMapGameScenario.findPlugin(game);
 
-        String[] values = scenario.getPrints().getFirst().split(" ");
-        Game game = scenario.getGame();
-        Unit marine = game.getUnitSystem().requireUnitPool().getUnit(Integer.parseInt(values[1]));
-        ScriptSimulationPlugin plugin = ScriptMapGameScenario.findPlugin(game);
+            Assertions.assertNotNull(plugin);
 
-        Assertions.assertNotNull(plugin);
+            ImageReplacements replacements = plugin.getImageReplacements();
+            ImageGraphics graphics = replacements.findUnitImageGraphics(marine, Integer.parseInt(values[2]));
 
-        ImageReplacements replacements = plugin.getImageReplacements();
-        ImageGraphics graphics = replacements.findUnitImageGraphics(marine, Integer.parseInt(values[2]));
+            Assertions.assertNotNull(graphics);
+            Assertions.assertNotNull(graphics.getGrp());
+            Assertions.assertEquals(REPLACED_FRAME_SETS, graphics.getGrp().getFrameCount(), "one frame of the sheet per given frame set");
+            Assertions.assertEquals(1, countHidden(game, replacements), "the shadow");
 
-        Assertions.assertNotNull(graphics);
-        Assertions.assertNotNull(graphics.getGrp());
-        Assertions.assertEquals(REPLACED_FRAME_SETS, graphics.getGrp().getFrameCount(), "one frame of the sheet per given frame set");
-        Assertions.assertEquals(1, countHidden(game, replacements), "the shadow");
+            scenario.stepUntilPrinted("killed", FIGHT_FRAMES);
+            scenario.stepFrames(REMAINS_FRAMES);
 
-        scenario.stepUntilPrinted("killed", FIGHT_FRAMES);
-        scenario.stepFrames(REMAINS_FRAMES);
-
-        Assertions.assertTrue(countHidden(game, replacements) > 0, "the remains of the dead Marine");
+            Assertions.assertTrue(countHidden(game, replacements) > 0, "the remains of the dead Marine");
+        }
     }
 
     @Test
@@ -451,6 +627,7 @@ final class ScriptSimulationPluginTest {
 
         for (int peer = 0; peer < PEERS; peer++) {
             prints.add(new LinkedHashSet<>());
+            this.openGames.add(scenario.getGame(peer));
         }
 
         for (int frame = 0; frame < LOCKSTEP_FRAMES; frame++) {
@@ -469,481 +646,496 @@ final class ScriptSimulationPluginTest {
     }
 
     @Test
-    void on_before_damage_doubles_the_damage_of_a_weapon_hit(@NotNull InstallationTestResources resources,
-                                                             @TempDir @NotNull Path folder) throws IOException {
-        ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SPAWN_SCRIPT + """
-                                                                                                                          var printed = false;
-                                                                                                                          function onBeforeDamage(damage) {
-                                                                                                                              if (damage.getTarget() === zergling && damage.getWeapon() === WeaponType.GaussRifle) {
-                                                                                                                                  damage.setAmount(damage.getAmount() * 2);
-                                                                                                                              }
-                                                                                                                          }
-                                                                                                                          function onUnitDamaged(event) {
-                                                                                                                              if (event.getUnit() === zergling && !printed) {
-                                                                                                                                  printed = true;
-                                                                                                                                  game.print('ES damaged ' + event.getAmount() + ' ' + (event.getSource() === marine) + ' ' + zergling.getHp());
-                                                                                                                              }
-                                                                                                                          }
-                                                                                                                          """);
+    void on_before_damage_doubles_the_damage_of_a_weapon_hit(@NotNull InstallationTestResources resources, @TempDir @NotNull Path folder) throws IOException {
+        try (ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SPAWN_SCRIPT + """
+                                                                                                                               var printed = false;
+                                                                                                                               function onBeforeDamage(damage) {
+                                                                                                                                   if (damage.getTarget() === zergling && damage.getWeapon() === WeaponType.GaussRifle) {
+                                                                                                                                       damage.setAmount(damage.getAmount() * 2);
+                                                                                                                                   }
+                                                                                                                               }
+                                                                                                                               function onUnitDamaged(event) {
+                                                                                                                                   if (event.getUnit() === zergling && !printed) {
+                                                                                                                                       printed = true;
+                                                                                                                                       game.print('ES damaged ' + event.getAmount() + ' ' + (event.getSource() === marine) + ' ' + zergling.getHp());
+                                                                                                                                   }
+                                                                                                                               }
+                                                                                                                               """)) {
+            scenario.stepUntilPrinted("damaged", FIGHT_FRAMES);
 
-        scenario.stepUntilPrinted("damaged", FIGHT_FRAMES);
-
-        Assertions.assertEquals(List.of("damaged 12 true 23"), scenario.getPrints());
+            Assertions.assertEquals(List.of("damaged 12 true 23"), scenario.getPrints());
+        }
     }
 
     @Test
-    void on_before_damage_cancels_every_weapon_hit(@NotNull InstallationTestResources resources,
-                                                   @TempDir @NotNull Path folder) throws IOException {
-        ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SPAWN_SCRIPT + """
-                                                                                                                          var cancelled = 0;
-                                                                                                                          function onBeforeDamage(damage) {
-                                                                                                                              damage.cancel();
-                                                                                                                              cancelled++;
-                                                                                                                          }
-                                                                                                                          function afterSpawn(frame) {
-                                                                                                                              if (frame === spawnFrame + 200) {
-                                                                                                                                  game.print('ES hit points ' + marine.getHp() + ' ' + zergling.getHp() + ' ' + (cancelled > 1));
-                                                                                                                              }
-                                                                                                                          }
-                                                                                                                          """);
+    void on_before_damage_cancels_every_weapon_hit(@NotNull InstallationTestResources resources, @TempDir @NotNull Path folder) throws IOException {
+        try (ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SPAWN_SCRIPT + """
+                                                                                                                               var cancelled = 0;
+                                                                                                                               function onBeforeDamage(damage) {
+                                                                                                                                   damage.cancel();
+                                                                                                                                   cancelled++;
+                                                                                                                               }
+                                                                                                                               function afterSpawn(frame) {
+                                                                                                                                   if (frame === spawnFrame + 200) {
+                                                                                                                                       game.print('ES hit points ' + marine.getHp() + ' ' + zergling.getHp() + ' ' + (cancelled > 1));
+                                                                                                                                   }
+                                                                                                                               }
+                                                                                                                               """)) {
+            scenario.stepUntilPrinted("hit points", FIGHT_FRAMES);
 
-        scenario.stepUntilPrinted("hit points", FIGHT_FRAMES);
-
-        Assertions.assertEquals(List.of("hit points 40 35 true"), scenario.getPrints());
+            Assertions.assertEquals(List.of("hit points 40 35 true"), scenario.getPrints());
+        }
     }
 
     @Test
-    void a_unit_keeps_its_own_maximum_hit_points_weapon_range_and_speed(@NotNull InstallationTestResources resources,
-                                                                        @TempDir @NotNull Path folder) throws IOException {
-        ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SPAWN_SCRIPT + """
-                                                                                                                          withoutZergling = true;
-                                                                                                                          var other;
-                                                                                                                          function afterSpawn(frame) {
-                                                                                                                              if (frame === spawnFrame) {
-                                                                                                                                  other = game.units.create(UnitType.TerranMarine, human, marine.getPosition());
-                                                                                                                                  var range = marine.getWeaponRange(WeaponType.GaussRifle);
-                                                                                                                                  var before = marine.getMaxHp() + ' ' + marine.getWeaponRangeBonus() + ' ' + marine.getSpeedPercent();
-                                                                                                                                  marine.setMaxHp(100);
-                                                                                                                                  marine.setHp(90);
-                                                                                                                                  marine.setWeaponRangeBonus(32);
-                                                                                                                                  marine.setSpeedPercent(200);
-                                                                                                                                  var stats = marine.getMaxHp() + ' ' + marine.getHp() + ' ' + other.getMaxHp() + ' ' +
-                                                                                                                                              (marine.getWeaponRange(WeaponType.GaussRifle) - range) + ' ' +
-                                                                                                                                              (other.getWeaponRange(WeaponType.GaussRifle) === range) + ' ' + marine.getSpeedPercent();
-                                                                                                                                  marine.setMaxHp(20);
-                                                                                                                                  var lowered = marine.getHp();
-                                                                                                                                  marine.setMaxHp(null);
-                                                                                                                                  game.print('ES stats ' + before + ' ' + stats + ' ' + lowered + ' ' + marine.getMaxHp());
-                                                                                                                                  marine.issueOrder(Order.Move, Position.of(marine.getX(), marine.getY() + 256));
-                                                                                                                                  other.issueOrder(Order.Move, Position.of(other.getX(), other.getY() + 256));
-                                                                                                                              } else if (frame === spawnFrame + 12) {
-                                                                                                                                  game.print('ES faster ' + (marine.getCurrentSpeed() > other.getCurrentSpeed()));
-                                                                                                                              }
-                                                                                                                          }
-                                                                                                                          """);
+    void a_unit_keeps_its_own_maximum_hit_points_weapon_range_and_speed(@NotNull InstallationTestResources resources, @TempDir @NotNull Path folder) throws IOException {
+        try (ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SPAWN_SCRIPT + """
+                                                                                                                               withoutZergling = true;
+                                                                                                                               var other;
+                                                                                                                               function afterSpawn(frame) {
+                                                                                                                                   if (frame === spawnFrame) {
+                                                                                                                                       other = game.units.create(UnitType.TerranMarine, human, marine.getPosition());
+                                                                                                                                       var range = marine.getWeaponRange(WeaponType.GaussRifle);
+                                                                                                                                       var before = marine.getMaxHp() + ' ' + marine.getWeaponRangeBonus() + ' ' + marine.getSpeedPercent();
+                                                                                                                                       marine.setMaxHp(100);
+                                                                                                                                       marine.setHp(90);
+                                                                                                                                       marine.setWeaponRangeBonus(32);
+                                                                                                                                       marine.setSpeedPercent(200);
+                                                                                                                                       var stats = marine.getMaxHp() + ' ' + marine.getHp() + ' ' + other.getMaxHp() + ' ' +
+                                                                                                                                                   (marine.getWeaponRange(WeaponType.GaussRifle) - range) + ' ' +
+                                                                                                                                                   (other.getWeaponRange(WeaponType.GaussRifle) === range) + ' ' + marine.getSpeedPercent();
+                                                                                                                                       marine.setMaxHp(20);
+                                                                                                                                       var lowered = marine.getHp();
+                                                                                                                                       marine.setMaxHp(null);
+                                                                                                                                       game.print('ES stats ' + before + ' ' + stats + ' ' + lowered + ' ' + marine.getMaxHp());
+                                                                                                                                       marine.issueOrder(Order.Move, Position.of(marine.getX(), marine.getY() + 256));
+                                                                                                                                       other.issueOrder(Order.Move, Position.of(other.getX(), other.getY() + 256));
+                                                                                                                                   } else if (frame === spawnFrame + 12) {
+                                                                                                                                       game.print('ES faster ' + (marine.getCurrentSpeed() > other.getCurrentSpeed()));
+                                                                                                                                   }
+                                                                                                                               }
+                                                                                                                               """)) {
+            scenario.stepUntilPrinted("faster", FIGHT_FRAMES);
 
-        scenario.stepUntilPrinted("faster", FIGHT_FRAMES);
-
-        Assertions.assertEquals(List.of("stats 40 0 100 100 90 40 32 true 200 20 40", "faster true"), scenario.getPrints());
+            Assertions.assertEquals(List.of("stats 40 0 100 100 90 40 32 true 200 20 40", "faster true"), scenario.getPrints());
+        }
     }
 
     @Test
     void apply_damage_runs_on_before_damage_and_the_death_keeps_the_position(@NotNull InstallationTestResources resources,
                                                                              @TempDir @NotNull Path folder) throws IOException {
-        ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SPAWN_SCRIPT + """
-                                                                                                                          withoutZergling = true;
-                                                                                                                          var target, deathX, deathY;
-                                                                                                                          var decided = [];
-                                                                                                                          function onBeforeDamage(damage) {
-                                                                                                                              if (damage.getTarget() === target) {
-                                                                                                                                  decided.push((damage.getWeapon() === WeaponType.GaussRifle) + ' ' + damage.getAmount() + ' ' +
-                                                                                                                                               (damage.getSource() === marine) + ' ' + (damage.getSourcePlayer() === human));
-                                                                                                                                  damage.setAmount(damage.getAmount() * 2);
-                                                                                                                              }
-                                                                                                                          }
-                                                                                                                          function afterSpawn(frame) {
-                                                                                                                              if (frame === spawnFrame) {
-                                                                                                                                  target = game.units.create(UnitType.ZergZergling, computer, marine.getPosition());
-                                                                                                                                  target.applyDamage(6, marine, {weapon: WeaponType.GaussRifle});
-                                                                                                                                  var hit = target.getHp();
-                                                                                                                                  target.damage(5, marine);
-                                                                                                                                  game.print('ES hit ' + hit + ' ' + target.getHp() + ' ' + decided.join(','));
-                                                                                                                                  deathX = target.getX();
-                                                                                                                                  deathY = target.getY();
-                                                                                                                                  target.applyDamage(100, human);
-                                                                                                                              }
-                                                                                                                          }
-                                                                                                                          function onUnitDied(event) {
-                                                                                                                              if (event.getUnit() === target) {
-                                                                                                                                  game.print('ES died ' + (event.getPosition().getX() === deathX) + ' ' + (event.getPosition().getY() === deathY) +
-                                                                                                                                             ' ' + (deathX > 0) + ' ' + event.getUnit().exists() + ' ' + (event.getKillerPlayer() === human) + ' ' +
-                                                                                                                                             event.getWeapon() + ' ' + decided[1]);
-                                                                                                                              }
-                                                                                                                          }
-                                                                                                                          """);
+        try (ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SPAWN_SCRIPT + """
+                                                                                                                               withoutZergling = true;
+                                                                                                                               var target, deathX, deathY;
+                                                                                                                               var decided = [];
+                                                                                                                               function onBeforeDamage(damage) {
+                                                                                                                                   if (damage.getTarget() === target) {
+                                                                                                                                       decided.push((damage.getWeapon() === WeaponType.GaussRifle) + ' ' + damage.getAmount() + ' ' +
+                                                                                                                                                    (damage.getSource() === marine) + ' ' + (damage.getSourcePlayer() === human));
+                                                                                                                                       damage.setAmount(damage.getAmount() * 2);
+                                                                                                                                   }
+                                                                                                                               }
+                                                                                                                               function afterSpawn(frame) {
+                                                                                                                                   if (frame === spawnFrame) {
+                                                                                                                                       target = game.units.create(UnitType.ZergZergling, computer, marine.getPosition());
+                                                                                                                                       target.applyDamage(6, marine, {weapon: WeaponType.GaussRifle});
+                                                                                                                                       var hit = target.getHp();
+                                                                                                                                       target.damage(5, marine);
+                                                                                                                                       game.print('ES hit ' + hit + ' ' + target.getHp() + ' ' + decided.join(','));
+                                                                                                                                       deathX = target.getX();
+                                                                                                                                       deathY = target.getY();
+                                                                                                                                       target.applyDamage(100, human);
+                                                                                                                                   }
+                                                                                                                               }
+                                                                                                                               function onUnitDied(event) {
+                                                                                                                                   if (event.getUnit() === target) {
+                                                                                                                                       game.print('ES died ' + (event.getPosition().getX() === deathX) + ' ' + (event.getPosition().getY() === deathY) +
+                                                                                                                                                  ' ' + (deathX > 0) + ' ' + event.getUnit().exists() + ' ' + (event.getKillerPlayer() === human) + ' ' +
+                                                                                                                                                  event.getWeapon() + ' ' + decided[1]);
+                                                                                                                                   }
+                                                                                                                               }
+                                                                                                                               """)) {
+            scenario.stepUntilPrinted("died", FIGHT_FRAMES);
 
-        scenario.stepUntilPrinted("died", FIGHT_FRAMES);
-
-        Assertions.assertEquals(List.of("hit 23 18 true 6 true true", "died true true true false true null false 100 false true"), scenario.getPrints());
+            Assertions.assertEquals(List.of("hit 23 18 true 6 true true", "died true true true false true null false 100 false true"),
+                                    scenario.getPrints());
+        }
     }
 
     @Test
     void on_before_order_rejects_an_order(@NotNull InstallationTestResources resources, @TempDir @NotNull Path folder) throws IOException {
-        ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SPAWN_SCRIPT + """
-                                                                                                                          withoutZergling = true;
-                                                                                                                          var moved = false;
-                                                                                                                          function onBeforeOrder(order) {
-                                                                                                                              if (order.getUnit() === marine && order.getOrder() === Order.Move) {
-                                                                                                                                  order.reject();
-                                                                                                                              }
-                                                                                                                          }
-                                                                                                                          function onOrderIssued(event) {
-                                                                                                                              if (event.getUnit() === marine && event.getOrder() === Order.Move) {
-                                                                                                                                  moved = true;
-                                                                                                                              }
-                                                                                                                          }
-                                                                                                                          function afterSpawn(frame) {
-                                                                                                                              if (frame === spawnFrame) {
-                                                                                                                                  marine.issueOrder(Order.Move, Position.of(marine.getX() + 64, marine.getY()));
-                                                                                                                                  game.print('ES order ' + (marine.getOrder() === Order.Move));
-                                                                                                                              } else if (frame === spawnFrame + 2) {
-                                                                                                                                  game.print('ES issued ' + moved);
-                                                                                                                              }
-                                                                                                                          }
-                                                                                                                          """);
+        try (ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SPAWN_SCRIPT + """
+                                                                                                                               withoutZergling = true;
+                                                                                                                               var moved = false;
+                                                                                                                               function onBeforeOrder(order) {
+                                                                                                                                   if (order.getUnit() === marine && order.getOrder() === Order.Move) {
+                                                                                                                                       order.reject();
+                                                                                                                                   }
+                                                                                                                               }
+                                                                                                                               function onOrderIssued(event) {
+                                                                                                                                   if (event.getUnit() === marine && event.getOrder() === Order.Move) {
+                                                                                                                                       moved = true;
+                                                                                                                                   }
+                                                                                                                               }
+                                                                                                                               function afterSpawn(frame) {
+                                                                                                                                   if (frame === spawnFrame) {
+                                                                                                                                       marine.issueOrder(Order.Move, Position.of(marine.getX() + 64, marine.getY()));
+                                                                                                                                       game.print('ES order ' + (marine.getOrder() === Order.Move));
+                                                                                                                                   } else if (frame === spawnFrame + 2) {
+                                                                                                                                       game.print('ES issued ' + moved);
+                                                                                                                                   }
+                                                                                                                               }
+                                                                                                                               """)) {
+            scenario.stepUntilPrinted("issued", FIGHT_FRAMES);
 
-        scenario.stepUntilPrinted("issued", FIGHT_FRAMES);
+            Assertions.assertEquals(List.of("order false", "issued false"), scenario.getPrints());
+        }
+    }
 
-        Assertions.assertEquals(List.of("order false", "issued false"), scenario.getPrints());
+    @Test
+    void promise_jobs_of_a_decision_run_after_the_call_that_caused_it(@NotNull InstallationTestResources resources, @TempDir @NotNull Path folder) throws IOException {
+        try (ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SPAWN_SCRIPT + """
+                                                                                                                               withoutZergling = true;
+                                                                                                                               var steps = [];
+                                                                                                                               function onBeforeOrder(order) {
+                                                                                                                                   if (order.getUnit() === marine && order.getOrder() === Order.Move) {
+                                                                                                                                       Promise.resolve().then(function () { steps.push('decision job ' + game.isReadOnly()); });
+                                                                                                                                       steps.push('decision');
+                                                                                                                                   }
+                                                                                                                               }
+                                                                                                                               function afterSpawn(frame) {
+                                                                                                                                   if (frame === spawnFrame) {
+                                                                                                                                       Promise.resolve().then(function () { steps.push('frame job ' + game.isReadOnly()); });
+                                                                                                                                       marine.issueOrder(Order.Move, Position.of(marine.getX() + 64, marine.getY()));
+                                                                                                                                       steps.push('issued');
+                                                                                                                                   } else if (frame === spawnFrame + 1) {
+                                                                                                                                       game.print('ES steps ' + steps.join(', '));
+                                                                                                                                   }
+                                                                                                                               }
+                                                                                                                               """)) {
+            scenario.stepUntilPrinted("steps", FIGHT_FRAMES);
+
+            Assertions.assertEquals(List.of("steps decision, issued, frame job false, decision job false"), scenario.getPrints());
+        }
     }
 
     @Test
     void on_before_order_reads_the_requested_position_and_the_ground_queries_follow_the_terrain(@NotNull InstallationTestResources resources,
                                                                                                 @TempDir @NotNull Path folder) throws IOException {
-        ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SPAWN_SCRIPT + """
-                                                                                                                          withoutZergling = true;
-                                                                                                                          var requested = null;
-                                                                                                                          function onBeforeOrder(order) {
-                                                                                                                              if (order.getUnit() === marine && order.getOrder() === Order.Move) {
-                                                                                                                                  requested = order.getRequestedPosition().getX() + ' ' + order.isInserted();
-                                                                                                                              }
-                                                                                                                          }
-                                                                                                                          function findBlocked() {
-                                                                                                                              for (var tileY = 2; tileY < game.map.getTileHeight() - 2; tileY++) {
-                                                                                                                                  for (var tileX = 2; tileX < game.map.getTileWidth() - 2; tileX++) {
-                                                                                                                                      var tile = core.terrain.getTile(tileX, tileY);
-                                                                                                                                      var left = core.terrain.getTile(tileX - 1, tileY);
-                                                                                                                                      if (!core.terrain.isTileWalkable(tile) && !core.terrain.isTilePartiallyWalkable(tile) &&
-                                                                                                                                          core.terrain.isTileWalkable(left) && !core.terrain.isTilePartiallyWalkable(left)) {
-                                                                                                                                          return Position.of(tileX * 32 + 16, tileY * 32 + 16);
-                                                                                                                                      }
-                                                                                                                                  }
-                                                                                                                              }
-                                                                                                                              return null;
-                                                                                                                          }
-                                                                                                                          function afterSpawn(frame) {
-                                                                                                                              if (frame !== spawnFrame) {
-                                                                                                                                  return;
-                                                                                                                              }
-                                                                                                                              var target = Position.of(marine.getX() + 64, marine.getY());
-                                                                                                                              marine.issueOrder(Order.Move, target);
-                                                                                                                              var issued = requested === target.getX() + ' false';
-                                                                                                                              var here = game.map.findWalkablePosition(marine.getPosition(), marine);
-                                                                                                                              var stays = here.getX() === marine.getX() && here.getY() === marine.getY();
-                                                                                                                              var blocked = findBlocked();
-                                                                                                                              var ground = Position.of(blocked.getX() - 32, blocked.getY());
-                                                                                                                              var found = game.map.findWalkablePosition(blocked, ground, UnitType.TerranMarine);
-                                                                                                                              game.print('ES checks ' + issued + ' ' + stays + ' ' + marine.canReach(marine.getPosition()) + ' ' +
-                                                                                                                                         (found.getX() !== blocked.getX() || found.getY() !== blocked.getY()) + ' ' +
-                                                                                                                                         game.map.isReachable(ground, found) + ' ' + game.map.isReachable(ground, blocked) + ' ' +
-                                                                                                                                         marine.canReach(blocked));
-                                                                                                                          }
-                                                                                                                          """);
+        try (ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SPAWN_SCRIPT + """
+                                                                                                                               withoutZergling = true;
+                                                                                                                               var requested = null;
+                                                                                                                               function onBeforeOrder(order) {
+                                                                                                                                   if (order.getUnit() === marine && order.getOrder() === Order.Move) {
+                                                                                                                                       requested = order.getRequestedPosition().getX() + ' ' + order.isInserted();
+                                                                                                                                   }
+                                                                                                                               }
+                                                                                                                               function findBlocked() {
+                                                                                                                                   for (var tileY = 2; tileY < game.map.getTileHeight() - 2; tileY++) {
+                                                                                                                                       for (var tileX = 2; tileX < game.map.getTileWidth() - 2; tileX++) {
+                                                                                                                                           var tile = core.terrain.getTile(tileX, tileY);
+                                                                                                                                           var left = core.terrain.getTile(tileX - 1, tileY);
+                                                                                                                                           if (!core.terrain.isTileWalkable(tile) && !core.terrain.isTilePartiallyWalkable(tile) &&
+                                                                                                                                               core.terrain.isTileWalkable(left) && !core.terrain.isTilePartiallyWalkable(left)) {
+                                                                                                                                               return Position.of(tileX * 32 + 16, tileY * 32 + 16);
+                                                                                                                                           }
+                                                                                                                                       }
+                                                                                                                                   }
+                                                                                                                                   return null;
+                                                                                                                               }
+                                                                                                                               function afterSpawn(frame) {
+                                                                                                                                   if (frame !== spawnFrame) {
+                                                                                                                                       return;
+                                                                                                                                   }
+                                                                                                                                   var target = Position.of(marine.getX() + 64, marine.getY());
+                                                                                                                                   marine.issueOrder(Order.Move, target);
+                                                                                                                                   var issued = requested === target.getX() + ' false';
+                                                                                                                                   var here = game.map.findWalkablePosition(marine.getPosition(), marine);
+                                                                                                                                   var stays = here.getX() === marine.getX() && here.getY() === marine.getY();
+                                                                                                                                   var blocked = findBlocked();
+                                                                                                                                   var ground = Position.of(blocked.getX() - 32, blocked.getY());
+                                                                                                                                   var found = game.map.findWalkablePosition(blocked, ground, UnitType.TerranMarine);
+                                                                                                                                   game.print('ES checks ' + issued + ' ' + stays + ' ' + marine.canReach(marine.getPosition()) + ' ' +
+                                                                                                                                              (found.getX() !== blocked.getX() || found.getY() !== blocked.getY()) + ' ' +
+                                                                                                                                              game.map.isReachable(ground, found) + ' ' + game.map.isReachable(ground, blocked) + ' ' +
+                                                                                                                                              marine.canReach(blocked));
+                                                                                                                               }
+                                                                                                                               """)) {
+            scenario.stepUntilPrinted("checks", FIGHT_FRAMES);
 
-        scenario.stepUntilPrinted("checks", FIGHT_FRAMES);
-
-        Assertions.assertEquals(List.of("checks true true true true true false false"), scenario.getPrints());
+            Assertions.assertEquals(List.of("checks true true true true true false false"), scenario.getPrints());
+        }
     }
 
     @Test
-    void a_state_change_in_a_decision_throws_and_leaves_the_decision(@NotNull InstallationTestResources resources,
-                                                                     @TempDir @NotNull Path folder) throws IOException {
-        ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SPAWN_SCRIPT + """
-                                                                                                                          var errors = [];
-                                                                                                                          var printed = false;
-                                                                                                                          function onBeforeDamage(damage) {
-                                                                                                                              if (damage.getTarget() !== zergling) {
-                                                                                                                                  return;
-                                                                                                                              }
-                                                                                                                              try {
-                                                                                                                                  zergling.setHp(1);
-                                                                                                                              } catch (error) {
-                                                                                                                                  errors.push(error.name + ' ' + game.isReadOnly());
-                                                                                                                              }
-                                                                                                                              damage.setAmount(0);
-                                                                                                                              zergling.kill();
-                                                                                                                          }
-                                                                                                                          function onUnitDamaged(event) {
-                                                                                                                              if (event.getUnit() === zergling && !printed) {
-                                                                                                                                  printed = true;
-                                                                                                                                  game.print('ES damaged ' + event.getAmount() + ' ' + errors[0] + ' ' + game.isReadOnly() + ' ' + zergling.getHp());
-                                                                                                                              }
-                                                                                                                          }
-                                                                                                                          """);
+    void a_state_change_in_a_decision_throws_and_leaves_the_decision(@NotNull InstallationTestResources resources, @TempDir @NotNull Path folder) throws IOException {
+        try (ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SPAWN_SCRIPT + """
+                                                                                                                               var errors = [];
+                                                                                                                               var printed = false;
+                                                                                                                               function onBeforeDamage(damage) {
+                                                                                                                                   if (damage.getTarget() !== zergling) {
+                                                                                                                                       return;
+                                                                                                                                   }
+                                                                                                                                   try {
+                                                                                                                                       zergling.setHp(1);
+                                                                                                                                   } catch (error) {
+                                                                                                                                       errors.push(error.name + ' ' + game.isReadOnly());
+                                                                                                                                   }
+                                                                                                                                   damage.setAmount(0);
+                                                                                                                                   zergling.kill();
+                                                                                                                               }
+                                                                                                                               function onUnitDamaged(event) {
+                                                                                                                                   if (event.getUnit() === zergling && !printed) {
+                                                                                                                                       printed = true;
+                                                                                                                                       game.print('ES damaged ' + event.getAmount() + ' ' + errors[0] + ' ' + game.isReadOnly() + ' ' + zergling.getHp());
+                                                                                                                                   }
+                                                                                                                               }
+                                                                                                                               """)) {
+            scenario.stepUntilPrinted("damaged", FIGHT_FRAMES);
 
-        scenario.stepUntilPrinted("damaged", FIGHT_FRAMES);
-
-        Assertions.assertEquals(List.of("damaged 6 TypeError true false 29"), scenario.getPrints());
+            Assertions.assertEquals(List.of("damaged 6 TypeError true false 29"), scenario.getPrints());
+        }
     }
 
     @Test
-    void trigger_writes_in_a_decision_throw_while_the_local_display_runs(@NotNull InstallationTestResources resources,
-                                                                         @TempDir @NotNull Path folder) throws IOException {
-        ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SPAWN_SCRIPT + """
-                                                                                                                          var refused = null;
-                                                                                                                          var displayed = false;
-                                                                                                                          var printed = false;
-                                                                                                                          function onBeforeDamage(damage) {
-                                                                                                                              if (damage.getTarget() !== zergling || refused !== null) {
-                                                                                                                                  return;
-                                                                                                                              }
-                                                                                                                              var writes = [
-                                                                                                                                  function () { game.switches.set(0, true); },
-                                                                                                                                  function () { game.countdown.set(30); },
-                                                                                                                                  function () { human.deaths.set(UnitType.TerranMarine, 1); },
-                                                                                                                                  function () { human.score.set(ScoreType.Custom, 1); },
-                                                                                                                                  function () { computer.units.kill(UnitType.ZergDrone); },
-                                                                                                                                  function () { human.setAlliance(computer, Alliance.Ally); },
-                                                                                                                                  function () { computer.runAiScript('EnBk'); },
-                                                                                                                                  function () { human.setMissionObjectives('Objectives'); },
-                                                                                                                                  function () { game.leaderboard.showGreed(10); },
-                                                                                                                                  function () { zergling.disableDoodad(); }
-                                                                                                                              ];
-                                                                                                                              refused = writes.filter(function (write) {
-                                                                                                                                  try {
-                                                                                                                                      write();
-                                                                                                                                      return false;
-                                                                                                                                  } catch (error) {
-                                                                                                                                      return error.name === 'TypeError';
-                                                                                                                                  }
-                                                                                                                              }).length + '/' + writes.length;
-                                                                                                                              human.pingMinimap(marine.getPosition());
-                                                                                                                              human.print('a decision text');
-                                                                                                                              human.deaths.get(UnitType.TerranMarine);
-                                                                                                                              human.units.count(UnitType.TerranMarine);
-                                                                                                                              displayed = true;
-                                                                                                                          }
-                                                                                                                          function onUnitDamaged(event) {
-                                                                                                                              if (event.getUnit() === zergling && !printed) {
-                                                                                                                                  printed = true;
-                                                                                                                                  game.print('ES refused ' + refused + ' ' + displayed + ' ' + game.switches.isSet(0) + ' ' + game.countdown.get() + ' ' +
-                                                                                                                                             human.deaths.get(UnitType.TerranMarine) + ' ' + computer.units.count(UnitType.ZergDrone));
-                                                                                                                              }
-                                                                                                                          }
-                                                                                                                          """);
+    void trigger_writes_in_a_decision_throw_while_the_local_display_runs(@NotNull InstallationTestResources resources, @TempDir @NotNull Path folder) throws IOException {
+        try (ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SPAWN_SCRIPT + """
+                                                                                                                               var refused = null;
+                                                                                                                               var displayed = false;
+                                                                                                                               var printed = false;
+                                                                                                                               function onBeforeDamage(damage) {
+                                                                                                                                   if (damage.getTarget() !== zergling || refused !== null) {
+                                                                                                                                       return;
+                                                                                                                                   }
+                                                                                                                                   var writes = [
+                                                                                                                                       function () { game.switches.set(0, true); },
+                                                                                                                                       function () { game.countdown.set(30); },
+                                                                                                                                       function () { human.deaths.set(UnitType.TerranMarine, 1); },
+                                                                                                                                       function () { human.score.set(ScoreType.Custom, 1); },
+                                                                                                                                       function () { computer.units.kill(UnitType.ZergDrone); },
+                                                                                                                                       function () { human.setAlliance(computer, Alliance.Ally); },
+                                                                                                                                       function () { computer.runAiScript('EnBk'); },
+                                                                                                                                       function () { human.setMissionObjectives('Objectives'); },
+                                                                                                                                       function () { game.leaderboard.showGreed(10); },
+                                                                                                                                       function () { zergling.disableDoodad(); }
+                                                                                                                                   ];
+                                                                                                                                   refused = writes.filter(function (write) {
+                                                                                                                                       try {
+                                                                                                                                           write();
+                                                                                                                                           return false;
+                                                                                                                                       } catch (error) {
+                                                                                                                                           return error.name === 'TypeError';
+                                                                                                                                       }
+                                                                                                                                   }).length + '/' + writes.length;
+                                                                                                                                   human.pingMinimap(marine.getPosition());
+                                                                                                                                   human.print('a decision text');
+                                                                                                                                   human.deaths.get(UnitType.TerranMarine);
+                                                                                                                                   human.units.count(UnitType.TerranMarine);
+                                                                                                                                   displayed = true;
+                                                                                                                               }
+                                                                                                                               function onUnitDamaged(event) {
+                                                                                                                                   if (event.getUnit() === zergling && !printed) {
+                                                                                                                                       printed = true;
+                                                                                                                                       game.print('ES refused ' + refused + ' ' + displayed + ' ' + game.switches.isSet(0) + ' ' + game.countdown.get() + ' ' +
+                                                                                                                                                  human.deaths.get(UnitType.TerranMarine) + ' ' + computer.units.count(UnitType.ZergDrone));
+                                                                                                                                   }
+                                                                                                                               }
+                                                                                                                               """)) {
+            scenario.stepUntilPrinted("refused", FIGHT_FRAMES);
 
-        scenario.stepUntilPrinted("refused", FIGHT_FRAMES);
-
-        Assertions.assertEquals(List.of("refused 10/10 true false 0 0 4"), scenario.getPrints());
+            Assertions.assertEquals(List.of("refused 10/10 true false 0 0 4"), scenario.getPrints());
+        }
     }
 
     @Test
     void channel_messages_of_shared_code_and_local_hooks_reach_the_handler_live_and_in_the_replay(@NotNull InstallationTestResources resources,
                                                                                                   @TempDir @NotNull Path folder) throws IOException {
-        ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, """
-                                                                                                           var DIGEST_BITS = 32;
-                                                                                                           var human;
-                                                                                                           var digest = 0;
-                                                                                                           var count = 0;
-                                                                                                           var score = sync.createPlayerValue(0);
-                                                                                                           var channel = sync.createChannel(function (player, value) {
-                                                                                                               var text = 'channel ' + (player === human) + ' ' + (typeof value === 'string' ? value : JSON.stringify(value)) + ' ' +
-                                                                                                                          score.get(player);
-                                                                                                               game.print('ES ' + text);
-                                                                                                               for (var index = 0; index < text.length; index++) {
-                                                                                                                   digest = (digest * 31 + text.charCodeAt(index)) | 0;
-                                                                                                               }
-                                                                                                               for (var bit = 0; bit < DIGEST_BITS; bit++) {
-                                                                                                                   game.switches.set(bit, (digest >>> bit & 1) === 1);
-                                                                                                               }
-                                                                                                               game.switches.set(DIGEST_BITS + count++, true);
-                                                                                                           });
-                                                                                                           function onStart() {
-                                                                                                               human = game.players.getHumans()[0];
-                                                                                                               channel.send({start: [1, 'two', true, null]});
-                                                                                                               game.print('ES started');
-                                                                                                           }
-                                                                                                           function onLocalKeyDown(event) {
-                                                                                                               if (event.getKey() === Key.Q) {
-                                                                                                                   score.set(7);
-                                                                                                                   channel.send('key ' + event.isShift() + ' ' + event.getMousePosition());
-                                                                                                                   event.consume();
-                                                                                                               }
-                                                                                                           }
-                                                                                                           function onLocalChat(event) {
-                                                                                                               if (event.getText().charAt(0) === '!') {
-                                                                                                                   channel.send(event.getText());
-                                                                                                                   event.consume();
-                                                                                                               }
-                                                                                                           }
-                                                                                                           """);
+        try (ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, """
+                                                                                                                var DIGEST_BITS = 32;
+                                                                                                                var human;
+                                                                                                                var digest = 0;
+                                                                                                                var count = 0;
+                                                                                                                var score = sync.createPlayerValue(0);
+                                                                                                                var channel = sync.createChannel(function (player, value) {
+                                                                                                                    var text = 'channel ' + (player === human) + ' ' + (typeof value === 'string' ? value : JSON.stringify(value)) + ' ' +
+                                                                                                                               score.get(player);
+                                                                                                                    game.print('ES ' + text);
+                                                                                                                    for (var index = 0; index < text.length; index++) {
+                                                                                                                        digest = (digest * 31 + text.charCodeAt(index)) | 0;
+                                                                                                                    }
+                                                                                                                    for (var bit = 0; bit < DIGEST_BITS; bit++) {
+                                                                                                                        game.switches.set(bit, (digest >>> bit & 1) === 1);
+                                                                                                                    }
+                                                                                                                    game.switches.set(DIGEST_BITS + count++, true);
+                                                                                                                });
+                                                                                                                function onStart() {
+                                                                                                                    human = game.players.getHumans()[0];
+                                                                                                                    channel.send({start: [1, 'two', true, null]});
+                                                                                                                    game.print('ES started');
+                                                                                                                }
+                                                                                                                function onLocalKeyDown(event) {
+                                                                                                                    if (event.getKey() === Key.Q) {
+                                                                                                                        score.set(7);
+                                                                                                                        channel.send('key ' + event.isShift() + ' ' + event.getMousePosition());
+                                                                                                                        event.consume();
+                                                                                                                    }
+                                                                                                                }
+                                                                                                                function onLocalChat(event) {
+                                                                                                                    if (event.getText().charAt(0) === '!') {
+                                                                                                                        channel.send(event.getText());
+                                                                                                                        event.consume();
+                                                                                                                    }
+                                                                                                                }
+                                                                                                                """)) {
+            scenario.stepUntilPrinted("channel", FIGHT_FRAMES);
 
-        scenario.stepUntilPrinted("channel", FIGHT_FRAMES);
+            ScriptInputPlugin plugin = findInputPlugin(scenario.getGame());
 
-        ScriptInputPlugin plugin = findInputPlugin(scenario.getGame());
+            scenario.getGame().getInterfaceLink().getLocalView().setView(640, 320, 100, 50);
+            Assertions.assertTrue(plugin.onKeyInput(new ScrKeyInput(KEY_Q, true, ScrInputModifiers.SHIFT)));
+            Assertions.assertFalse(plugin.onKeyInput(new ScrKeyInput(KEY_W, true, 0)));
+            Assertions.assertTrue(plugin.onChatInput("!go"));
+            Assertions.assertFalse(plugin.onChatInput("hello"));
 
-        scenario.getGame().getInterfaceLink().getLocalView().setView(640, 320, 100, 50);
-        Assertions.assertTrue(plugin.onKeyInput(new ScrKeyInput(KEY_Q, true, ScrInputModifiers.SHIFT)));
-        Assertions.assertFalse(plugin.onKeyInput(new ScrKeyInput(KEY_W, true, 0)));
-        Assertions.assertTrue(plugin.onChatInput("!go"));
-        Assertions.assertFalse(plugin.onChatInput("hello"));
+            scenario.stepUntilPrinted("channel true !go", FIGHT_FRAMES);
 
-        scenario.stepUntilPrinted("channel true !go", FIGHT_FRAMES);
+            List<String> expected = List.of("started",
+                                            "channel true {\"start\":[1,\"two\",true,null]} 0",
+                                            "channel true key true (740, 370) 7",
+                                            "channel true !go 7");
 
-        List<String> expected = List.of("started",
-                                        "channel true {\"start\":[1,\"two\",true,null]} 0",
-                                        "channel true key true (740, 370) 7",
-                                        "channel true !go 7");
+            Assertions.assertEquals(expected, scenario.getPrints());
+            Assertions.assertTrue(readSwitches(scenario.getGame()).endsWith("1110"), "one switch per handler call");
 
-        Assertions.assertEquals(expected, scenario.getPrints());
-        Assertions.assertTrue(readSwitches(scenario.getGame()).endsWith("1110"), "one switch per handler call");
+            Game game = this.playReplay(resources, scenario.writeReplay(), scenario.getGame().getCurrentFrame());
 
-        int frames = scenario.getGame().getCurrentFrame();
-        ReplayRuntime playback = RunningGameScenario.createRuntime(ReplayFile.parse(scenario.writeReplay()), resources.getGameData());
-        Game game = playback.getGame();
-
-        playback.start(0);
-
-        while (game.getCurrentFrame() < frames) {
-            Assertions.assertTrue(playback.step(0));
+            Assertions.assertEquals(readSwitches(scenario.getGame()), readSwitches(game), "the replay calls the handler with the recorded commands");
+            Assertions.assertFalse(findInputPlugin(game).onKeyInput(new ScrKeyInput(KEY_Q, true, 0)), "a replay calls no local hook");
         }
-
-        Assertions.assertEquals(readSwitches(scenario.getGame()), readSwitches(game), "the replay calls the handler with the recorded commands");
-        Assertions.assertFalse(findInputPlugin(game).onKeyInput(new ScrKeyInput(KEY_Q, true, 0)), "a replay calls no local hook");
     }
 
     @Test
     void player_selections_follow_the_selection_commands_and_set_selection_live_and_in_the_replay(@NotNull InstallationTestResources resources,
                                                                                                   @TempDir @NotNull Path folder) throws IOException {
-        ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, """
-                                                                                                           var human, computer, last = null, set = false;
-                                                                                                           var LOCAL_TEXT = 1000;
-                                                                                                           function describe(units) {
-                                                                                                               return units.map(function (unit) { return unit.getId(); }).join(',');
-                                                                                                           }
-                                                                                                           function onStart() {
-                                                                                                               human = game.players.getHumans()[0];
-                                                                                                               computer = game.units.findOne({type: UnitType.ZergHatchery}).getOwner();
-                                                                                                           }
-                                                                                                           function onFrame(frame) {
-                                                                                                               var selection = human.getSelection();
-                                                                                                               var text = describe(selection);
-                                                                                                               if (text !== last) {
-                                                                                                                   last = text;
-                                                                                                                   game.print('ES selection [' + text + ']');
-                                                                                                               }
-                                                                                                               if (selection.length === 4 && !set) {
-                                                                                                                   set = true;
-                                                                                                                   var scvs = game.units.find({type: UnitType.TerranSCV, owner: human});
-                                                                                                                   var center = game.units.findOne({type: UnitType.TerranCommandCenter, owner: human});
-                                                                                                                   var neutral = game.units.findOne(function (unit) { return unit.getOwner().getId() === 11; });
-                                                                                                                   var drones = game.units.find({type: UnitType.ZergDrone, owner: computer});
-                                                                                                                   var tooMany = 'none';
-                                                                                                                   try {
-                                                                                                                       human.setSelection(scvs.concat(scvs, scvs, scvs));
-                                                                                                                   } catch (error) {
-                                                                                                                       tooMany = error.name;
-                                                                                                                   }
-                                                                                                                   var mixed = human.setSelection([scvs[1], center, neutral, scvs[2]]);
-                                                                                                                   var computerSet = computer.setSelection(drones.slice(0, 2));
-                                                                                                                   game.print('ES set ' + tooMany + ' ' + mixed + ' [' + describe(human.getSelection()) + '] ' + computerSet + ' ' +
-                                                                                                                              (describe(computer.getSelection()) === describe(drones.slice(0, 2))));
-                                                                                                               }
-                                                                                                           }
-                                                                                                           function onLocalFrame(frame) {
-                                                                                                               display.strings.setStatText(LOCAL_TEXT, 'local ' + local.getPlayer() + ' ' + local.isReplay() + ' [' + describe(local.getSelection()) + ']');
-                                                                                                               if (local.isReplay() && local.getPlayer() === null && local.getSelection().length === 0) {
-                                                                                                                   local.setScreenPosition(Position.of(64, 96));
-                                                                                                               }
-                                                                                                           }
-                                                                                                           """);
+        try (ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, """
+                                                                                                                var human, computer, last = null, set = false;
+                                                                                                                var LOCAL_TEXT = 1000;
+                                                                                                                function describe(units) {
+                                                                                                                    return units.map(function (unit) { return unit.getId(); }).join(',');
+                                                                                                                }
+                                                                                                                function onStart() {
+                                                                                                                    human = game.players.getHumans()[0];
+                                                                                                                    computer = game.units.findOne({type: UnitType.ZergHatchery}).getOwner();
+                                                                                                                }
+                                                                                                                function onFrame(frame) {
+                                                                                                                    var selection = human.getSelection();
+                                                                                                                    var text = describe(selection);
+                                                                                                                    if (text !== last) {
+                                                                                                                        last = text;
+                                                                                                                        game.print('ES selection [' + text + ']');
+                                                                                                                    }
+                                                                                                                    if (selection.length === 4 && !set) {
+                                                                                                                        set = true;
+                                                                                                                        var scvs = game.units.find({type: UnitType.TerranSCV, owner: human});
+                                                                                                                        var center = game.units.findOne({type: UnitType.TerranCommandCenter, owner: human});
+                                                                                                                        var neutral = game.units.findOne(function (unit) { return unit.getOwner().getId() === 11; });
+                                                                                                                        var drones = game.units.find({type: UnitType.ZergDrone, owner: computer});
+                                                                                                                        var tooMany = 'none';
+                                                                                                                        try {
+                                                                                                                            human.setSelection(scvs.concat(scvs, scvs, scvs));
+                                                                                                                        } catch (error) {
+                                                                                                                            tooMany = error.name;
+                                                                                                                        }
+                                                                                                                        var mixed = human.setSelection([scvs[1], center, neutral, scvs[2]]);
+                                                                                                                        var computerSet = computer.setSelection(drones.slice(0, 2));
+                                                                                                                        game.print('ES set ' + tooMany + ' ' + mixed + ' [' + describe(human.getSelection()) + '] ' + computerSet + ' ' +
+                                                                                                                                   (describe(computer.getSelection()) === describe(drones.slice(0, 2))));
+                                                                                                                    }
+                                                                                                                }
+                                                                                                                function onLocalFrame(frame) {
+                                                                                                                    display.strings.setStatText(LOCAL_TEXT, 'local ' + local.getPlayer() + ' ' + local.isReplay() + ' [' + describe(local.getSelection()) + ']');
+                                                                                                                    if (local.isReplay() && local.getPlayer() === null && local.getSelection().length === 0) {
+                                                                                                                        local.setScreenPosition(Position.of(64, 96));
+                                                                                                                    }
+                                                                                                                }
+                                                                                                                """)) {
+            scenario.stepFrames(START_FRAMES);
 
-        scenario.stepFrames(START_FRAMES);
+            Game live = scenario.getGame();
+            UnitPool pool = live.getUnitSystem().requireUnitPool();
+            List<Integer> scvs = new ArrayList<>();
 
-        Game live = scenario.getGame();
-        UnitPool pool = live.getUnitSystem().requireUnitPool();
-        List<Integer> scvs = new ArrayList<>();
+            for (int id = 1; id <= pool.getCapacity(); id++) {
+                Unit unit = pool.isAllocated(id) ? pool.getUnit(id) : null;
 
-        for (int id = 1; id <= pool.getCapacity(); id++) {
-            Unit unit = pool.isAllocated(id) ? pool.getUnit(id) : null;
-
-            if (unit != null && unit.getSpriteOrNull() != null && unit.getUnitId() == ScrUnitIds.TERRAN_SCV && unit.getOwnerIndex() == HUMAN) {
-                scvs.add(id);
+                if (unit != null && unit.getSpriteOrNull() != null && unit.getUnitId() == ScrUnitIds.TERRAN_SCV && unit.getOwnerIndex() == HUMAN) {
+                    scvs.add(id);
+                }
             }
-        }
 
-        long[] handles = new long[scvs.size()];
+            long[] handles = new long[scvs.size()];
 
-        for (int index = 0; index < handles.length; index++) {
-            handles[index] = Integer.toUnsignedLong(pool.getHandle(scvs.get(index)));
-        }
-
-        Assertions.assertEquals(4, scvs.size(), "the start SCVs");
-        Assertions.assertTrue(scenario.submit(ReplayCommandIds.SELECT_121, ReplayCommandCodecs.encode(
-                ReplayCommandCodecs.SELECT_121, ReplaySelectionCommand.create(SelectionRequest.Operation.REPLACE, Integer.BYTES, handles)
-        )));
-
-        scenario.stepUntilPrinted("set", FIGHT_FRAMES);
-        scenario.stepFrames(1);
-
-        String all = scvs.stream().map(String::valueOf).collect(Collectors.joining(","));
-        String kept = scvs.get(1) + "," + scvs.get(2);
-
-        Assertions.assertEquals(List.of("selection []", "selection [" + all + "]", "set RangeError false [" + kept + "] true true",
-                                        "selection [" + kept + "]"), scenario.getPrints());
-
-        LocalSelection shown = live.getInterfaceLink().getLocalSelection();
-
-        Assertions.assertEquals(scvs.get(1), shown.getSelectedPoolIndex(0), "the local player sees the selection the script set");
-        Assertions.assertEquals(scvs.get(2), shown.getSelectedPoolIndex(1));
-        Assertions.assertEquals(LocalSelection.EMPTY_SLOT, shown.getSelectedPoolIndex(2));
-
-        findInputPlugin(live).onFramePlayed(live.getCurrentFrame());
-
-        Assertions.assertEquals("local Player 0 false [" + kept + "]", live.getInterfaceLink().getStatTextOverrides().find(LOCAL_TEXT),
-                                "onLocalFrame reads the local values");
-
-        int frames = live.getCurrentFrame();
-        byte[] replay = scenario.writeReplay();
-        Game game = playReplay(resources, replay, frames);
-        Game otherPeer = playReplay(resources, replay, frames);
-
-        UnitSelection liveSelection = live.requireSelection();
-        UnitSelection replaySelection = game.requireSelection();
-
-        for (int player = 0; player < PlayerTable.PLAYABLE_PLAYER_SLOTS; player++) {
-            for (int position = 0; position < UnitSelection.MAXIMUM_SELECTED; position++) {
-                Assertions.assertEquals(liveSelection.getSelectedPoolIndexRaw(player, position), replaySelection.getSelectedPoolIndexRaw(player, position),
-                                        "the selection of player " + player + " at " + position);
+            for (int index = 0; index < handles.length; index++) {
+                handles[index] = Integer.toUnsignedLong(pool.getHandle(scvs.get(index)));
             }
+
+            Assertions.assertEquals(4, scvs.size(), "the start SCVs");
+            Assertions.assertTrue(scenario.submit(ReplayCommandIds.SELECT_121, ReplayCommandCodecs.encode(
+                    ReplayCommandCodecs.SELECT_121, ReplaySelectionCommand.create(SelectionRequest.Operation.REPLACE, Integer.BYTES, handles)
+            )));
+
+            scenario.stepUntilPrinted("set", FIGHT_FRAMES);
+            scenario.stepFrames(1);
+
+            String all = scvs.stream().map(String::valueOf).collect(Collectors.joining(","));
+            String kept = scvs.get(1) + "," + scvs.get(2);
+
+            Assertions.assertEquals(List.of("selection []", "selection [" + all + "]", "set RangeError false [" + kept + "] true true",
+                                            "selection [" + kept + "]"), scenario.getPrints());
+
+            LocalSelection shown = live.getInterfaceLink().getLocalSelection();
+
+            Assertions.assertEquals(scvs.get(1), shown.getSelectedPoolIndex(0), "the local player sees the selection the script set");
+            Assertions.assertEquals(scvs.get(2), shown.getSelectedPoolIndex(1));
+            Assertions.assertEquals(LocalSelection.EMPTY_SLOT, shown.getSelectedPoolIndex(2));
+
+            findInputPlugin(live).onFramePlayed(live.getCurrentFrame());
+
+            Assertions.assertEquals("local Player 0 false [" + kept + "]", live.getInterfaceLink().getStatTextOverrides().find(LOCAL_TEXT),
+                                    "onLocalFrame reads the local values");
+
+            int frames = live.getCurrentFrame();
+            byte[] replay = scenario.writeReplay();
+            Game game = this.playReplay(resources, replay, frames);
+            Game otherPeer = this.playReplay(resources, replay, frames);
+
+            UnitSelection liveSelection = live.requireSelection();
+            UnitSelection replaySelection = game.requireSelection();
+
+            for (int player = 0; player < PlayerTable.PLAYABLE_PLAYER_SLOTS; player++) {
+                for (int position = 0; position < UnitSelection.MAXIMUM_SELECTED; position++) {
+                    Assertions.assertEquals(liveSelection.getSelectedPoolIndexRaw(player, position),
+                                            replaySelection.getSelectedPoolIndexRaw(player, position),
+                                            "the selection of player " + player + " at " + position);
+                }
+            }
+
+            Assertions.assertEquals(game.getEngineGame().computeStateHash(), otherPeer.getEngineGame().computeStateHash(),
+                                    "two peers of one identity have one state");
+
+            LocalView view = game.getInterfaceLink().getLocalView();
+
+            view.setView(0, 0, 0, 0);
+            view.setScreenGeometry(640, 480, LocalView.calculatePlayViewRows(480), 2000, 1000);
+            findInputPlugin(game).onFramePlayed(game.getCurrentFrame());
+
+            Assertions.assertEquals(64, view.getScreenX(), "a replay calls onLocalFrame without a local player or a local selection");
+            Assertions.assertEquals(96, view.getScreenY());
         }
-
-        Assertions.assertEquals(game.getEngineGame().computeStateHash(), otherPeer.getEngineGame().computeStateHash(),
-                                "two peers of one identity have one state");
-
-        LocalView view = game.getInterfaceLink().getLocalView();
-
-        view.setView(0, 0, 0, 0);
-        view.setScreenGeometry(640, 480, LocalView.calculatePlayViewRows(480), 2000, 1000);
-        findInputPlugin(game).onFramePlayed(game.getCurrentFrame());
-
-        Assertions.assertEquals(64, view.getScreenX(), "a replay calls onLocalFrame without a local player or a local selection");
-        Assertions.assertEquals(96, view.getScreenY());
     }
 
     @Test
-    void hooks_of_define_hooks_play_the_game_as_top_level_function_hooks(@NotNull InstallationTestResources resources,
-                                                                         @TempDir @NotNull Path folder) throws IOException {
+    void hooks_of_define_hooks_play_the_game_as_top_level_function_hooks(@NotNull InstallationTestResources resources, @TempDir @NotNull Path folder) throws IOException {
         String state = """
                        var damaged = 0, drawn = 0;
                        function report(frame) {
@@ -999,11 +1191,12 @@ final class ScriptSimulationPluginTest {
         List<ScriptMapGameScenario> scenarios = List.of(
                 ScriptMapGameScenario.startMelee(resources.getGameData(), folder.resolve("function"), SPAWN_SCRIPT + state + functionHooks),
                 ScriptMapGameScenario.startMelee(resources.getGameData(), folder.resolve("defined"), SPAWN_SCRIPT + state + definedHooks),
-                ScriptMapGameScenario.startMelee(resources.getGameData(), folder.resolve("protected"), SPAWN_SCRIPT + state + definedHooks, Map.of(),
-                                                 true)
+                ScriptMapGameScenario.startMelee(resources.getGameData(), folder.resolve("protected"), SPAWN_SCRIPT + state + definedHooks,
+                                                 Map.of(), true)
         );
 
         for (ScriptMapGameScenario scenario : scenarios) {
+            this.openGames.add(scenario.getGame());
             scenario.stepFrames(FIGHT_FRAMES);
         }
 
@@ -1018,14 +1211,280 @@ final class ScriptSimulationPluginTest {
     }
 
     @Test
-    void a_map_without_a_script_package_gets_no_plugin(@NotNull InstallationTestResources resources,
-                                                       @TempDir @NotNull Path folder) throws IOException {
-        ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, null);
+    void a_map_without_a_script_package_gets_no_plugin(@NotNull InstallationTestResources resources, @TempDir @NotNull Path folder) throws IOException {
+        try (ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, null)) {
+            scenario.stepFrames(3);
 
-        scenario.stepFrames(3);
+            Assertions.assertNull(ScriptMapGameScenario.findPlugin(scenario.getGame()));
+            Assertions.assertNull(scenario.getGame().getSimulationPlugins(), "a map without a script package gets no simulation plugin");
+            Assertions.assertEquals(List.of(), scenario.getPrints());
+        }
+    }
 
-        Assertions.assertNull(ScriptMapGameScenario.findPlugin(scenario.getGame()));
-        Assertions.assertNull(scenario.getGame().getSimulationPlugins(), "a map without a script package gets no simulation plugin");
-        Assertions.assertEquals(List.of(), scenario.getPrints());
+    @Test
+    void a_single_player_game_runs_the_debug_build_while_the_devtools_console_runs(@NotNull InstallationTestResources resources,
+                                                                                   @TempDir @NotNull Path folder) throws IOException {
+        try (ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, "var frames = 0;")) {
+            ScriptSimulationPlugin plugin = Objects.requireNonNull(ScriptMapGameScenario.findPlugin(scenario.getGame()));
+            ScriptInspector inspector = plugin.getRuntime().getHost().getInspector().getInspector();
+            boolean running = inspector.isRunning();
+
+            if (!running) {
+                inspector.start(0);
+            }
+
+            try {
+                scenario.stepFrames(2);
+
+                Assertions.assertNotNull(plugin.getRuntime().getConsole());
+            } finally {
+                if (!running) {
+                    inspector.stop();
+                }
+            }
+        }
+    }
+
+    @Test
+    void a_multiplayer_game_runs_the_release_build_while_the_devtools_console_runs(@NotNull InstallationTestResources resources,
+                                                                                   @TempDir @NotNull Path folder) throws IOException {
+        try (ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, "var frames = 0;")) {
+            Game game = scenario.getGame();
+            ScriptSimulationPlugin plugin = Objects.requireNonNull(ScriptMapGameScenario.findPlugin(game));
+            ScriptInspector inspector = plugin.getRuntime().getHost().getInspector().getInspector();
+            boolean running = inspector.isRunning();
+
+            if (!running) {
+                inspector.start(0);
+            }
+
+            try {
+                ScrTriggerContext triggers = Objects.requireNonNull(game.getTriggerContext());
+                int[] controls = new int[ScrTriggerContext.CONTROL_COUNT];
+
+                // Marks the trigger context as a multiplayer game from the start.
+                controls[ScrTriggerContext.CONTROL_MULTIPLAYER_SESSION] = 1;
+                controls[ScrTriggerContext.CONTROL_LOCAL_PLAYER]        = triggers.getLocalPlayer();
+
+                triggers.initializeEvaluation(game.getPlayerTable().requireUnitAccounting(), game.getPlayerTable().requirePlayerRelations(), controls);
+                scenario.stepFrames(2);
+
+                Assertions.assertFalse(ScriptGameInspector.isInspectable(game));
+                Assertions.assertNull(plugin.getRuntime().getConsole());
+            } finally {
+                if (!running) {
+                    inspector.stop();
+                }
+            }
+        }
+    }
+
+    @Test
+    void a_saved_script_game_loads_and_runs_on_as_the_saved_one(@NotNull InstallationTestResources resources, @TempDir @NotNull Path folder) throws IOException {
+        Map<String, byte[]> files = Map.of("units/marine.grp", ImageFileScenario.createGrp(0));
+
+        try (ScriptMapGameScenario saved = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SAVED_SCRIPT, files)) {
+            saved.stepFrames(SAVE_FRAMES);
+
+            Assertions.assertTrue(saved.getGame().isSaveAllowed(), "a started script game can be saved");
+            Assertions.assertTrue(saved.getGame().isReplayAllowed(), "a script game records its replay until it is saved");
+
+            SaveGameFile file = saved.save();
+
+            Assertions.assertInstanceOf(ExtendedSaveLayout.class, file.getLayout(), "a script game is saved in the extended layout");
+            Assertions.assertNotNull(file.readModSection(ExtendedSaveLayout.SOURCE_PART));
+            Assertions.assertNotNull(file.readModSection(ExtendedSaveLayout.STATE_PART));
+
+            try (ScriptMapGameScenario first = saved.load(resources.getGameData(), file)) {
+                SaveGameFile resaved = first.save();
+
+                try (ScriptMapGameScenario second = first.load(resources.getGameData(), resaved)) {
+                    ScriptSimulationPlugin plugin = ScriptMapGameScenario.findPlugin(first.getGame());
+
+                    Assertions.assertNotNull(plugin);
+                    Assertions.assertFalse(saved.getGame().isReplayAllowed(), "a saved script game records no replay");
+                    Assertions.assertFalse(first.getGame().isReplayAllowed(), "a loaded script game records no replay");
+                    Assertions.assertArrayEquals(file.readModSection(ExtendedSaveLayout.SOURCE_PART),
+                                                 resaved.readModSection(ExtendedSaveLayout.SOURCE_PART),
+                                                 "the loaded game saves the same script source");
+                    Assertions.assertArrayEquals(resaved.readModSection(ExtendedSaveLayout.STATE_PART),
+                                                 second.save().readModSection(ExtendedSaveLayout.STATE_PART),
+                                                 "a game loaded from the re-save saves the same script state");
+                    Assertions.assertNotNull(plugin.getRuntime().getImageReplacements().findImageGraphics(SAVED_IMAGE_TYPE),
+                                             "the loaded game keeps the replacement");
+
+                    int savedPrints = saved.getPrints().size();
+
+                    saved.stepFrames(CONTINUE_FRAMES);
+                    first.stepFrames(CONTINUE_FRAMES);
+                    second.stepFrames(CONTINUE_FRAMES);
+
+                    List<String> straight = saved.getPrints().subList(savedPrints, saved.getPrints().size());
+                    List<String> continued = first.getPrints();
+
+                    Assertions.assertFalse(continued.isEmpty());
+                    Assertions.assertEquals(continued, second.getPrints(), "the games loaded from the save and from its re-save print the same");
+                    Assertions.assertEquals(first.getGame().getEngineGame().computeStateHash(), second.getGame().getEngineGame().computeStateHash(),
+                                            "the games loaded from the save and from its re-save continue identically");
+                    Assertions.assertEquals(takeScriptValues(straight), takeScriptValues(continued), "the loaded script continues the saved script");
+                }
+            }
+        }
+    }
+
+    @Test
+    void a_saved_script_game_restores_its_types_tables_graphics_and_generations(@NotNull InstallationTestResources resources,
+                                                                                @TempDir @NotNull Path folder) throws IOException {
+        Map<String, byte[]> files = Map.of("art/tree.png", ImageFileScenario.createPng(TREE_FRAME_WIDTH * TREE_FRAMES, TREE_FRAME_HEIGHT, OPAQUE_GREEN),
+                                           "art/bolt.png", ImageFileScenario.createPng(BOLT_SIZE, BOLT_SIZE, OPAQUE_GREEN),
+                                           "tiles/wall.png", ImageFileScenario.createPng(TILE_PICTURE_SIDE, TILE_PICTURE_SIDE, OPAQUE_GREEN),
+                                           "ui/console.png", ImageFileScenario.createPng());
+
+        try (ScriptMapGameScenario saved = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, RESTORED_SCRIPT, files)) {
+            saved.stepFrames(SAVE_FRAMES);
+
+            SaveGameFile file = saved.save();
+
+            try (ScriptMapGameScenario first = saved.load(resources.getGameData(), file)) {
+                SaveGameFile resaved = first.save();
+
+                try (ScriptMapGameScenario second = first.load(resources.getGameData(), resaved)) {
+                    ScriptSimulationPlugin savedPlugin = ScriptMapGameScenario.findPlugin(saved.getGame());
+                    ScriptSimulationPlugin plugin = ScriptMapGameScenario.findPlugin(first.getGame());
+                    ScriptContentExtension.Entries entries = ScriptContentExtension.findEntries(resources.getGameData().getAddedGraphics());
+
+                    Assertions.assertNotNull(savedPlugin);
+                    Assertions.assertNotNull(plugin);
+                    Assertions.assertNotNull(entries);
+                    Assertions.assertArrayEquals(resaved.readModSection(ExtendedSaveLayout.STATE_PART),
+                                                 second.save().readModSection(ExtendedSaveLayout.STATE_PART),
+                                                 "a game loaded from the re-save saves the same script state");
+
+                    GrpFile savedFrames = saved.getGame().requireGameData().getGrpFile(entries.getFirstImage());
+                    GrpFile loadedFrames = first.getGame().requireGameData().getGrpFile(entries.getFirstImage());
+
+                    Assertions.assertEquals(TREE_FRAMES, loadedFrames.getFrameCount(), "the loaded game has the frames of the registered image type");
+                    Assertions.assertEquals(savedFrames.getWidth(), loadedFrames.getWidth());
+                    Assertions.assertEquals(savedFrames.getHeight(), loadedFrames.getHeight());
+                    Assertions.assertNotNull(plugin.getImageReplacements().findImageGraphics(OWN_ORDER_IMAGE_TYPE), "the sheet in its own order");
+                    Assertions.assertNotNull(plugin.getImageReplacements().findImageGraphics(FRAME_SET_IMAGE_TYPE), "the sheet in other frame sets");
+                    Assertions.assertFalse(plugin.getTerrainReplacements().isEmpty(), "the loaded game keeps the tile picture");
+                    Assertions.assertTrue(findReplacedConsoleArts(plugin).contains(true), "the loaded game keeps the console art");
+                    Assertions.assertEquals(findReplacedConsoleArts(savedPlugin), findReplacedConsoleArts(plugin));
+
+                    PlayerColorRows colors = first.getGame().getPlayerTable().getPlayerColorRows();
+
+                    Assertions.assertNotNull(colors);
+                    Assertions.assertEquals(RESTORED_FOG_BRIGHTNESS, first.getGame().getGameContext().getVisibleFogLevel(), "the fog brightness");
+                    Assertions.assertEquals(RESTORED_UNIT_COLOR, colors.getUnitColor(0, 0), "the unit color");
+                    Assertions.assertEquals(RESTORED_MINIMAP_COLOR, colors.getMinimapColor(0), "the minimap color");
+                    Assertions.assertEquals(saved.getGame().getCheatFlags(), first.getGame().getCheatFlags(), "the cheat flags");
+                    Assertions.assertNotEquals(0, first.getGame().getCheatFlags() & RESTORED_CHEAT_FLAG);
+
+                    int savedPrints = saved.getPrints().size();
+
+                    saved.stepFrames(CONTINUE_FRAMES);
+                    first.stepFrames(CONTINUE_FRAMES);
+                    second.stepFrames(CONTINUE_FRAMES);
+
+                    List<String> straight = saved.getPrints().subList(savedPrints, saved.getPrints().size());
+                    List<String> continued = first.getPrints();
+
+                    Assertions.assertFalse(continued.isEmpty());
+                    Assertions.assertTrue(continued.getLast().endsWith(" true"), "the effect of the registered sprite type lives on");
+                    Assertions.assertEquals(continued, second.getPrints(), "the games loaded from the save and from its re-save print the same");
+                    Assertions.assertEquals(first.getGame().getEngineGame().computeStateHash(), second.getGame().getEngineGame().computeStateHash(),
+                                            "the games loaded from the save and from its re-save continue identically");
+                    Assertions.assertEquals(straight, continued, "the loaded game continues the types, the tables and the bullet generations");
+                }
+            }
+        }
+    }
+
+    @Test
+    void a_game_whose_script_stopped_saves_and_loads_with_the_stopped_script(@NotNull InstallationTestResources resources,
+                                                                             @TempDir @NotNull Path folder) throws IOException {
+        try (ScriptMapGameScenario saved = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, """
+                                                                                                             var frames = 0;
+                                                                                                             function onFrame(frame) {
+                                                                                                                 frames++;
+                                                                                                                 if (frames === 3) {
+                                                                                                                     throw new Error('stop');
+                                                                                                                 }
+                                                                                                             }
+                                                                                                             """)) {
+            saved.stepFrames(SAVE_FRAMES);
+
+            ScriptSimulationPlugin savedPlugin = ScriptMapGameScenario.findPlugin(saved.getGame());
+
+            Assertions.assertNotNull(savedPlugin);
+            Assertions.assertTrue(savedPlugin.getRuntime().isStopped());
+            Assertions.assertTrue(saved.getGame().isSaveAllowed(), "a game whose script stopped can be saved");
+
+            try (ScriptMapGameScenario first = saved.load(resources.getGameData(), saved.save());
+                 ScriptMapGameScenario second = first.load(resources.getGameData(), first.save())) {
+                ScriptSimulationPlugin firstPlugin = ScriptMapGameScenario.findPlugin(first.getGame());
+                ScriptSimulationPlugin secondPlugin = ScriptMapGameScenario.findPlugin(second.getGame());
+
+                Assertions.assertNotNull(firstPlugin);
+                Assertions.assertNotNull(secondPlugin);
+                Assertions.assertTrue(firstPlugin.getRuntime().isStopped(), "the loaded script stays stopped");
+                Assertions.assertTrue(secondPlugin.getRuntime().isStopped(), "the script loaded again stays stopped");
+                Assertions.assertNotNull(second.save().readModSection(ExtendedSaveLayout.STATE_PART), "the game loaded again saves its script state");
+
+                first.stepFrames(CONTINUE_FRAMES);
+                second.stepFrames(CONTINUE_FRAMES);
+
+                Assertions.assertEquals(first.getGame().getEngineGame().computeStateHash(), second.getGame().getEngineGame().computeStateHash());
+            }
+        }
+    }
+
+    @Test
+    void a_script_game_saves_once_its_script_started_and_a_map_without_a_script_saves_natively(@NotNull InstallationTestResources resources,
+                                                                                               @TempDir @NotNull Path folder) throws IOException {
+        try (ScriptMapGameScenario unstarted = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, "var frames = 0;")) {
+            Assertions.assertFalse(unstarted.getGame().isSaveAllowed(), "a game whose script did not start cannot be saved");
+            Assertions.assertEquals("The game cannot be saved: a simulation plugin does not allow it.",
+                                    Assertions.assertThrows(IllegalStateException.class, unstarted::save).getMessage());
+        }
+
+        try (ScriptMapGameScenario plain = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, null)) {
+            plain.stepFrames(SAVE_FRAMES);
+
+            SaveGameFile file = plain.save();
+
+            Assertions.assertInstanceOf(NativeSaveLayout.class, file.getLayout(), "a game without a script is saved in the native layout");
+            Assertions.assertNull(file.readModSection(ExtendedSaveLayout.SOURCE_PART));
+
+            try (ScriptMapGameScenario loaded = plain.load(resources.getGameData(), file)) {
+                Assertions.assertNull(ScriptMapGameScenario.findPlugin(loaded.getGame()), "a saved game without a script source gets no plugin");
+            }
+        }
+    }
+
+    @Test
+    void only_a_plugin_that_waits_for_its_saved_state_reads_it(@NotNull InstallationTestResources resources, @TempDir @NotNull Path folder) throws IOException {
+        try (ScriptMapGameScenario saved = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, "var frames = 0;")) {
+            saved.stepFrames(SAVE_FRAMES);
+
+            SaveGameFile file = saved.save();
+            byte[] state = file.readModSection(ExtendedSaveLayout.STATE_PART);
+
+            Assertions.assertNotNull(state);
+
+            try (ScriptMapGameScenario loaded = saved.load(resources.getGameData(), file)) {
+                for (ScriptMapGameScenario scenario : List.of(saved, loaded)) {
+                    ScriptSimulationPlugin plugin = ScriptMapGameScenario.findPlugin(scenario.getGame());
+                    SaveGameContext context = scenario.createContext();
+
+                    Assertions.assertNotNull(plugin);
+                    Assertions.assertEquals("The script of the started game takes no saved state.",
+                                            Assertions.assertThrows(IOException.class, () -> plugin.readSavedTables(context, state)).getMessage());
+                    Assertions.assertEquals("The script of the started game read no saved tables.",
+                                            Assertions.assertThrows(IOException.class, () -> plugin.readSavedState(context)).getMessage());
+                }
+            }
+        }
     }
 }

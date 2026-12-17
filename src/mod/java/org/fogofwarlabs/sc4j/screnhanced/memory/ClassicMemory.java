@@ -9,9 +9,9 @@ import java.io.IOException;
 import java.util.List;
 
 /**
- * The classic memory of one game: the classic structures ({@link #createStructures}) that SC:R serves as zero or write-protected values, as nodes
- * of its own or smaller than the classic game, each served as the classic game laid it out, with its buffers on a heap of the game's own
- * ({@link ClassicHeap}). Every other address keeps what SC:R serves.
+ * The classic memory of one game: the classic structures ({@link #createStructures}) that the SC:R mod does not serve in the classic layout,
+ * each served in the classic layout with its buffers on a heap of the game ({@link ClassicHeap}). Every other address keeps what the SC:R mod
+ * serves.
  */
 public final class ClassicMemory implements ClassicMemorySource {
     /**
@@ -23,12 +23,12 @@ public final class ClassicMemory implements ClassicMemorySource {
      */
     public static final int SCREEN_HEIGHT = 480;
     /**
-     * The game screen bitmap: the frame the classic game draws and shows.
+     * The classic address of the game screen bitmap: the picture the classic game draws and shows.
      */
     public static final int GAME_SCREEN = 0x6CEFF0;
     /**
-     * The pointer to the resource icons: the installed {@code game\icons.grp}, a GRP whose frames hold their pixels uncompressed, rows from the
-     * top.
+     * The classic address of the pointer to the resource icons: the installed {@code game\icons.grp}, a GRP whose frames hold their pixels
+     * uncompressed, rows from the top.
      */
     public static final int RESOURCE_ICONS = 0x68C238;
     /**
@@ -36,13 +36,13 @@ public final class ClassicMemory implements ClassicMemorySource {
      */
     public static final int RESOURCE_ICONS_SIZE = 0x10000;
     /**
-     * The pointer to the console transparency: a header whose DWORD at {@code +8} is {@link #CONSOLE_TRANSPARENCY_DATA}, followed by the
-     * picture size and the bounds of its opaque pixels.
+     * The classic address of the pointer to the console transparency: a header whose DWORD at {@code +8} is {@link #CONSOLE_TRANSPARENCY_DATA},
+     * followed by the picture size and the bounds of its opaque pixels.
      */
     public static final int CONSOLE_TRANSPARENCY = 0x6D5E14;
     /**
-     * The data of the console transparency: for every screen row, pairs of BYTE counts of skipped and copied pixels, and a zero pair at the row's
-     * end.
+     * The classic address of the data of the console transparency: for every screen row, pairs of BYTE counts of skipped and copied pixels, and
+     * a zero pair at the row's end.
      */
     public static final int CONSOLE_TRANSPARENCY_DATA = 0xE770B0;
     /**
@@ -65,8 +65,7 @@ public final class ClassicMemory implements ClassicMemorySource {
     }
 
     /**
-     * Lists the served structures, in heap order: the buffers, the dialogs ({@link ClassicDialogStructure#DIALOGS}), the console areas and the image
-     * GRP table.
+     * Lists the served structures: the buffers, the dialogs ({@link ClassicDialogStructure#DIALOGS}), the image GRP table and the console areas.
      *
      * @param resourceIcons the initial bytes of the resource icons, at most {@link #RESOURCE_ICONS_SIZE}
      * @return the structures
@@ -83,8 +82,8 @@ public final class ClassicMemory implements ClassicMemorySource {
                 ClassicDialogStructure.MINIMAP,
                 ClassicDialogStructure.MENU,
                 ClassicDialogStructure.TEXT_BOX,
-                new ClassicConsoleAreaStructure(),
-                new ClassicGrpTableStructure()
+                new ClassicGrpTableStructure(),
+                new ClassicConsoleAreaStructure()
         );
     }
 
@@ -107,17 +106,31 @@ public final class ClassicMemory implements ClassicMemorySource {
     }
 
     /**
-     * Adds the regions of every served structure to the game's address space; the resource icons are zero when the installed file cannot be read
-     * or does not fit.
+     * Adds the source's regions to a game's address space, once, when the address space is created, after the regions of the SC:R mod and before
+     * the plugins see the address space.
+     * <p>
+     * Adds the regions of every served structure in the order of {@link #createStructures}: first the structures that do not follow the machine,
+     * then those that do ({@link ClassicStructure#isMachineState()}), so the heap addresses of the first stay the same on every machine. The
+     * resource icons are zero when the installed file cannot be read or does not fit.
      *
      * @param sink the sink that adds the regions
+     * @throws IllegalArgumentException if a region overlaps memory a source may not serve
      */
     @Override
     public void provideRegions(@NotNull ClassicMemorySink sink) {
         ClassicHeap heap = new ClassicHeap();
+        List<ClassicStructure> structures = createStructures(this.readResourceIcons());
 
-        for (ClassicStructure structure : createStructures(this.readResourceIcons())) {
-            structure.provide(sink, heap);
+        for (ClassicStructure structure : structures) {
+            if (!structure.isMachineState()) {
+                structure.provide(sink, heap);
+            }
+        }
+
+        for (ClassicStructure structure : structures) {
+            if (structure.isMachineState()) {
+                structure.provide(sink, heap);
+            }
         }
     }
 

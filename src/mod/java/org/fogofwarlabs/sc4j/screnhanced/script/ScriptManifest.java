@@ -11,7 +11,7 @@ import java.util.Map;
  * Represents the manifest of a script package: a UTF-8 JSON object with the package name ({@code name}), the script that runs first
  * ({@code main}) and the script API version ({@code api}), each a nonempty string, and optionally the compatibility mark of the map
  * ({@code compatibility}: {@code enhanced-only}, {@code compatible} or {@code auto}, {@link ScriptCompatibility}), {@code auto} without
- * it. The manifest keeps its JSON text as given, so that packing and unpacking write the same bytes back.
+ * it. The manifest keeps its JSON text as given; packing and unpacking write the same bytes back.
  */
 public final class ScriptManifest {
     /**
@@ -29,8 +29,7 @@ public final class ScriptManifest {
      *
      * @param content the UTF-8 JSON text, copied
      * @return the created {@link ScriptManifest} instance
-     * @throws IOException if the text is not a JSON object, lacks one of {@code name}, {@code main} and {@code api} as a nonempty string or
-     *                     has a {@code compatibility} that is no mark name
+     * @throws IOException if the text is not a JSON object, lacks one of {@code name}, {@code main} and {@code api} as a nonempty string or has a {@code compatibility} that is no mark name
      */
     public static @NotNull ScriptManifest parse(byte @NotNull [] content) throws IOException {
         Object value;

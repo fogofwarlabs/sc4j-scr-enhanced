@@ -4,8 +4,8 @@ import org.fogofwarlabs.sc4j.scr.game.trigger.eud.ClassicMemorySink;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * A classic buffer at a fixed address with the size the classic game gave it: a zeroed writable block from that address, over the smaller
- * buffer SC:R serves there and the addresses after it.
+ * A classic buffer at a fixed address with its size in the classic layout: a zeroed writable block from that address, over the smaller buffer
+ * the SC:R mod serves there and the addresses after it.
  */
 public final class ClassicBufferStructure implements ClassicStructure {
     private final int address;
@@ -23,6 +23,8 @@ public final class ClassicBufferStructure implements ClassicStructure {
     }
 
     /**
+     * Adds the structure's regions to a game's address space.
+     * <p>
      * Adds the buffer.
      *
      * @param sink the sink that adds the regions

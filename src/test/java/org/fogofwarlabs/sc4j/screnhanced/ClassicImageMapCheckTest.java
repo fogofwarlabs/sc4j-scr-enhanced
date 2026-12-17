@@ -4,6 +4,7 @@ import org.fogofwarlabs.sc4j.engine.resource.graphics.TextureSheet;
 import org.fogofwarlabs.sc4j.scr.content.ScrRaceIds;
 import org.fogofwarlabs.sc4j.scr.core.test.ExternalInput;
 import org.fogofwarlabs.sc4j.scr.core.test.RequiresInstallation;
+import org.fogofwarlabs.sc4j.scr.core.test.TestWorkUtils;
 import org.fogofwarlabs.sc4j.scr.data.resource.ScrImageAnimation;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrGamePlugin;
 import org.fogofwarlabs.sc4j.scr.game.frame.GameSpeed;
@@ -29,10 +30,9 @@ import java.util.TreeSet;
 import java.util.stream.Stream;
 
 /**
- * Runs every raw map ({@code .chk}) in the folder that the system property {@value #MAPS_PROPERTY} names (a local check; the maps stay outside
- * the repository) twice with the classic memory of SC:R Enhanced: once with its plugins asked for every image's graphics every frame as a renderer
- * asks, once with the plugins replaced by plugins that give nothing. The state hash of every frame is the same, and an image of each map draws an
- * anim or another image's installed graphics.
+ * Checks that every raw map ({@code .chk}) in the folder the system property {@value #MAPS_PROPERTY} names keeps the state hash of every frame
+ * with the classic memory of SC:R Enhanced whether its plugins are asked for every image's graphics or give nothing, and that an image of each
+ * map draws an anim or another image's installed graphics.
  */
 @RequiresInstallation
 @EnabledIfSystemProperty(named = ClassicImageMapCheckTest.MAPS_PROPERTY, matches = ".+")
@@ -186,7 +186,7 @@ final class ClassicImageMapCheckTest {
 
         Assertions.assertFalse(maps.isEmpty(), "the folder holds no raw map");
 
-        try (GameData gameData = GameData.loadFrom(ExternalInput.INSTALLATION.getPath())) {
+        try (GameData gameData = GameData.loadFrom(ExternalInput.INSTALLATION.getPath(), TestWorkUtils.getCompute())) {
             for (Path map : maps) {
                 MapRun idle = run(gameData, map, false);
                 MapRun asked = run(gameData, map, true);

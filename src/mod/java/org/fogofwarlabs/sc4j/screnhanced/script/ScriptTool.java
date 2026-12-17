@@ -2,10 +2,13 @@ package org.fogofwarlabs.sc4j.screnhanced.script;
 
 import org.fogofwarlabs.sc4j.base.binary.LittleEndianUtils;
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.base.work.WorkService;
+import org.fogofwarlabs.sc4j.base.work.WorkSettings;
+import org.fogofwarlabs.sc4j.engine.script.inspector.ScriptInspector;
 import org.fogofwarlabs.sc4j.scr.client.glue.lobby.FileBrowserScreen;
 import org.fogofwarlabs.sc4j.scr.data.format.chk.ChkFile;
 import org.fogofwarlabs.sc4j.scr.data.format.mpq.MpqArchive;
-import org.fogofwarlabs.sc4j.screnhanced.script.inspector.ScriptInspector;
+import org.fogofwarlabs.sc4j.screnhanced.script.inspector.ScriptGameInspector;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -20,22 +23,26 @@ import java.util.concurrent.TimeUnit;
 /**
  * The command line tool of SC:R Enhanced Script.
  * <p>
- * Commands: {@code init <folder> [--ts]} writes a new script folder, with {@code --ts} a TypeScript project ({@link ScriptProjectUtils});
- * {@code check <folder>} prints one line per finding of a script folder ({@link ScriptCheckUtils}); {@code pack <map> --script <folder> -o
- * <output> [--protect] [--compatibility <mark>]} writes the map with the package of the script folder to the output file, the bytes of the map followed by the script
- * trailer ({@link ScriptStorageUtils}), which replaces an old one; a script keeps the source map file that tsc wrote for it inside
- * ({@link ScriptPackage#readFolder}), shrunk to its lines ({@link ScriptCompiledMapUtils#shrinkMap}), while {@code run} keeps the whole map.
- * With {@code --protect} the map is protected: its scripts are packed in protected form without their source maps ({@link ScriptProtector})
- * and the source map of the protected scripts and their sources is written next to the output file ({@link ScriptSourceMap#resolveFile}), not
- * into the map. {@code unpack <map> -o <folder>} writes the package of the map to the folder, which
- * must be absent or hold only hidden entries, and refuses a protected map; {@code trace <source map> --at <script>:<line>} prints the original location of a
- * location of a protected script, and {@code trace <source map> --log <file>} prints the file, such as a player's log, with the original
- * locations; {@code run <map> --script <folder> [--melee] [--lan] [--watch] [--inspect[=<port>]]
- * [--install <folder>]} packs the script folder into a copy of the map and runs SC:R Enhanced of an SC4J install on it until the game ends
- * ({@link ScriptRunner}), as a melee game with {@code --melee}, else as a Use Map Settings game, hosted as a LAN game with {@code --lan},
- * packing again on every change of the folder with {@code --watch}, with the DevTools console on the port, by default
- * {@value ScriptInspector#DEFAULT_PORT}, with {@code --inspect}. The install is the one {@code --install} names, else
- * {@link ScriptRunner#findInstall()}.
+ * Commands:
+ * <ul>
+ * <li>{@code init <folder> [--ts]} writes a new script folder, with {@code --ts} a TypeScript project ({@link ScriptProjectUtils});</li>
+ * <li>{@code check <folder>} prints one line per finding of a script folder ({@link ScriptCheckUtils});</li>
+ * <li>{@code pack <map> --script <folder> -o <output> [--protect] [--compatibility <mark>]} writes the map with the package of the script
+ * folder to the output file: the bytes of the map followed by the script trailer ({@link ScriptStorageUtils}), which replaces an old one. A
+ * script keeps the source map file that tsc wrote for it inside ({@link ScriptPackage#readFolder}), shrunk to its lines
+ * ({@link ScriptCompiledMapUtils#shrinkMap}). With {@code --protect} the scripts are packed in protected form without their source maps
+ * ({@link ScriptProtector}) and the source map of the protected scripts and their sources is written next to the output file
+ * ({@link ScriptSourceMap#resolveFile}), not into the map;</li>
+ * <li>{@code unpack <map> -o <folder>} writes the package of the map to the folder, which must be absent or hold only hidden entries, and
+ * refuses a protected map;</li>
+ * <li>{@code trace <source map> --at <script>:<line>} prints the original location of a location of a protected script, and
+ * {@code trace <source map> --log <file>} prints the file, such as a player's log, with the original locations;</li>
+ * <li>{@code run <map> --script <folder> [--melee] [--lan] [--watch] [--inspect[=<port>]] [--install <folder>]} packs the script folder, with
+ * whole source maps, into a copy of the map and runs SC:R Enhanced of an SC4J install on it until the game ends ({@link ScriptRunner}): as a
+ * melee game with {@code --melee}, else as a Use Map Settings game; hosted as a LAN game with {@code --lan}; packing again on every change of
+ * the folder with {@code --watch}; with the DevTools console on the port, by default {@value ScriptGameInspector#DEFAULT_PORT}, with
+ * {@code --inspect}, which {@code --lan} refuses. The install is the one {@code --install} names, else {@link ScriptRunner#findInstall()}.</li>
+ * </ul>
  * <p>
  * The compatibility mark of {@code pack} ({@link ScriptCompatibility}) is the one of {@code --compatibility}, else that of the manifest;
  * with {@code auto} the scan of the scripts picks it ({@link ScriptCompatibilityScan}). The mark decides the extension of the output file: an
@@ -111,7 +118,7 @@ public final class ScriptTool {
     public static final @NotNull String WATCH_OPTION = "--watch";
     /**
      * The option of {@value #RUN_COMMAND} that switches the DevTools console on, at the default port or, as {@code --inspect=<port>}, at a
-     * port.
+     * port; a LAN run refuses it.
      */
     public static final @NotNull String INSPECT_OPTION = "--inspect";
     /**
@@ -145,36 +152,45 @@ public final class ScriptTool {
     private static final long WATCH_INTERVAL_MILLISECONDS = 500;
 
     /**
-     * Runs one command and exits with its exit code.
+     * Runs one command with a script host in a work service of its own and exits with its exit code.
      *
      * @param arguments the command and its arguments
      */
     public static void main(@NotNull String @NotNull [] arguments) {
-        System.exit(run(arguments, System.out, System.err));
+        int exit;
+
+        try (WorkService work = WorkService.create(WorkSettings.createDefault()); ScriptHost host = new ScriptHost(work.getRoot())) {
+            exit = run(host, arguments, System.out, System.err);
+        }
+
+        System.exit(exit);
     }
 
     /**
      * Runs one command; {@value #RUN_COMMAND} starts the runtime process with {@link ProcessBuilder#start()}.
      *
+     * @param host      the script host that creates the script machines of the command
      * @param arguments the command and its arguments
      * @param output    the stream of the result lines
      * @param errors    the stream of the failure messages
      * @return {@code 0} if the command ran ({@value #CHECK_COMMAND}: found no error; {@value #RUN_COMMAND}: the game ended normally), {@code 1} otherwise
      */
-    public static int run(@NotNull String @NotNull [] arguments, @NotNull PrintStream output, @NotNull PrintStream errors) {
-        return run(arguments, output, errors, ProcessBuilder::start);
+    public static int run(@NotNull ScriptHost host, @NotNull String @NotNull [] arguments, @NotNull PrintStream output, @NotNull PrintStream errors) {
+        return run(host, arguments, output, errors, ProcessBuilder::start);
     }
 
     /**
      * Runs one command.
      *
+     * @param host      the script host that creates the script machines of the command
      * @param arguments the command and its arguments
      * @param output    the stream of the result lines
      * @param errors    the stream of the failure messages
      * @param starter   starts the runtime process of {@value #RUN_COMMAND}
      * @return {@code 0} if the command ran ({@value #CHECK_COMMAND}: found no error; {@value #RUN_COMMAND}: the game ended normally), {@code 1} otherwise
      */
-    public static int run(@NotNull String @NotNull [] arguments, @NotNull PrintStream output, @NotNull PrintStream errors,
+    public static int run(@NotNull ScriptHost host, @NotNull String @NotNull [] arguments,
+                          @NotNull PrintStream output, @NotNull PrintStream errors,
                           @NotNull ScriptRunner.ProcessStarter starter) {
         try {
             if (arguments.length <= PATH_ARGUMENT) {
@@ -185,7 +201,7 @@ public final class ScriptTool {
 
             return switch (arguments[COMMAND_ARGUMENT]) {
                 case INIT_COMMAND -> runInit(arguments, path, output);
-                case CHECK_COMMAND -> runCheck(arguments, path, output);
+                case CHECK_COMMAND -> runCheck(host, arguments, path, output);
                 case PACK_COMMAND -> runPack(arguments, requireMap(path), output);
                 case UNPACK_COMMAND -> runUnpack(arguments, requireMap(path), output);
                 case TRACE_COMMAND -> runTrace(arguments, path, output);
@@ -237,10 +253,10 @@ public final class ScriptTool {
         return SUCCESS_EXIT;
     }
 
-    private static int runCheck(@NotNull String @NotNull [] arguments, @NotNull Path folder, @NotNull PrintStream output) throws IOException {
+    private static int runCheck(@NotNull ScriptHost host, @NotNull String @NotNull [] arguments, @NotNull Path folder, @NotNull PrintStream output) throws IOException {
         readOptions(arguments, List.of(), List.of(), List.of());
 
-        List<ScriptFinding> findings = ScriptCheckUtils.check(folder);
+        List<ScriptFinding> findings = ScriptCheckUtils.check(host, folder);
 
         for (ScriptFinding finding : findings) {
             output.println(finding);
@@ -261,7 +277,8 @@ public final class ScriptTool {
      */
     private static int runPack(@NotNull String @NotNull [] arguments, @NotNull Path map, @NotNull PrintStream output) throws IOException {
         List<String> options = List.of(SCRIPT_OPTION, OUTPUT_OPTION);
-        Map<String, String> values = readOptions(arguments, List.of(SCRIPT_OPTION, OUTPUT_OPTION, COMPATIBILITY_OPTION), List.of(PROTECT_OPTION), options);
+        Map<String, String> values = readOptions(arguments, List.of(SCRIPT_OPTION, OUTPUT_OPTION, COMPATIBILITY_OPTION), List.of(PROTECT_OPTION),
+                                                 options);
         ScriptPackage scriptPackage = ScriptCompiledMapUtils.shrinkMaps(ScriptPackage.readFolder(Path.of(values.get(SCRIPT_OPTION))));
         byte[] mapFile = Files.readAllBytes(map);
         ScriptCompatibility mark = values.containsKey(COMPATIBILITY_OPTION) ? readCompatibility(values.get(COMPATIBILITY_OPTION))
@@ -332,7 +349,8 @@ public final class ScriptTool {
             if (mapExtension != null && !mapExtension.equalsIgnoreCase(ScriptCompatibility.ENHANCED_MAP_EXTENSION)) {
                 extension = mapExtension.toLowerCase(Locale.ROOT);
             } else {
-                extension = isExpansionMap(mapFile, map.toString()) ? FileBrowserScreen.EXPANSION_MAP_EXTENSION : FileBrowserScreen.ORIGINAL_MAP_EXTENSION;
+                extension = isExpansionMap(mapFile, map.toString()) ? FileBrowserScreen.EXPANSION_MAP_EXTENSION
+                                                                    : FileBrowserScreen.ORIGINAL_MAP_EXTENSION;
             }
         }
 
@@ -368,7 +386,8 @@ public final class ScriptTool {
     private static void printCompatibility(@NotNull PrintStream output, boolean fromOption, @NotNull ScriptCompatibility mark,
                                            @NotNull ScriptCompatibility compatibility, @Nullable ScriptCompatibilityScan scan) {
         if (mark != ScriptCompatibility.AUTO) {
-            output.println(Exceptions.format("The map is {0}, as {1} says.", compatibility.getName(), fromOption ? COMPATIBILITY_OPTION : "the manifest"));
+            output.println(Exceptions.format("The map is {0}, as {1} says.", compatibility.getName(),
+                                             fromOption ? COMPATIBILITY_OPTION : "the manifest"));
 
             if (scan != null && scan.getCompatibility() == ScriptCompatibility.ENHANCED_ONLY) {
                 ScriptCompatibilityScan.Reason reason = scan.getUses().isEmpty() ? scan.getWarnings().getFirst() : scan.getUses().getFirst();
@@ -527,7 +546,7 @@ public final class ScriptTool {
      * Removes the option {@value #INSPECT_OPTION} from the options after the path and reads its port.
      *
      * @param arguments the command and its arguments, without the option afterwards
-     * @return the port, {@link ScriptInspector#DEFAULT_PORT} without a value, or {@link ScriptRunner#NO_INSPECT_PORT} without the option
+     * @return the port, {@link ScriptGameInspector#DEFAULT_PORT} without a value, or {@link ScriptRunner#NO_INSPECT_PORT} without the option
      * @throws IllegalArgumentException if the option is repeated or its port is not a port number
      */
     private static int readInspectPort(@NotNull List<String> arguments) {
@@ -544,7 +563,8 @@ public final class ScriptTool {
                 throw Exceptions.newIllegalArgumentException("Repeated option: {0}", INSPECT_OPTION);
             }
 
-            port = argument.equals(INSPECT_OPTION) ? ScriptInspector.DEFAULT_PORT : parsePort(argument.substring(INSPECT_OPTION.length() + 1));
+            port = argument.equals(INSPECT_OPTION) ? ScriptGameInspector.DEFAULT_PORT
+                                                   : parsePort(argument.substring(INSPECT_OPTION.length() + 1));
 
             arguments.remove(index);
         }

@@ -1,6 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
-import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.engine.script.ScriptCall;
+import org.fogofwarlabs.sc4j.engine.script.ScriptException;
 import org.fogofwarlabs.sc4j.scr.data.format.dat.WeaponsDat;
 import org.fogofwarlabs.sc4j.scr.data.format.terrain.TerrainTileset;
 import org.fogofwarlabs.sc4j.scr.game.combat.ProjectilePhase;
@@ -9,10 +10,6 @@ import org.fogofwarlabs.sc4j.scr.game.unit.Unit;
 import org.fogofwarlabs.sc4j.scr.game.unit.UnitPool;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.mozilla.javascript.Context;
-import org.mozilla.javascript.EcmaError;
-import org.mozilla.javascript.ScriptRuntime;
-import org.mozilla.javascript.Scriptable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -35,7 +32,7 @@ import java.util.function.ToIntFunction;
  * Writes of the fields, as an EUD write stores them, in shared code only: {@code setTarget(id, unit)} ({@code -1} for none; the follow, bounce
  * and hit-near-target states move toward the new target from the next frame and the hit damages it, the move state keeps its move target),
  * {@code setTargetPosition(id, x, y)} (the center of the hit; the move target does not change), {@code setRemainingTime(id, frames)} (a BYTE
- * that the move and damage-over-time states count down) and {@code setHeld(id, held)} (a held bullet runs neither its image script nor its
+ * that the move and damage-over-time states count down) and {@code setHeld(id, held)} (a held bullet runs neither its iscript nor its
  * state, {@link ProjectilePhase.Bullet#setHeld}). {@code create(weapon, source, x, y)} runs the bullet creation of the game at a map
  * position for a live unit, which aims the bullet at its order target ({@link ProjectilePhase#create}): the new bullet, or {@code -1} when
  * the game creates none (no free entry, no sprite, an attack the unit cannot make). {@code create(weapon, source, x, y, targetUnit, targetX,
@@ -53,11 +50,27 @@ final class ScriptBulletCore {
      * The largest direction of a bullet, a BYTE.
      */
     private static final int MAXIMUM_DIRECTION = 0xFF;
+
     private static final int TARGET_UNIT_ARGUMENT = 4;
     private static final int TARGET_X_ARGUMENT = 5;
     private static final int TARGET_Y_ARGUMENT = 6;
     private static final int FLINGY_ARGUMENT = 7;
     private static final int DIRECTION_ARGUMENT = 8;
+
+
+    /**
+     * Reads a {@code weapons.dat} entry argument.
+     *
+     * @param call  the call
+     * @param index the argument index
+     * @return the weapon
+     * @throws ScriptException     if the argument is not an integer
+     * @throws ScriptCoreException if the argument is not a {@code weapons.dat} entry
+     */
+    static int readWeapon(@NotNull ScriptCall call, int index) throws ScriptException {
+        return ScriptCoreUtils.requireId("weapon type", call.getInt(index), WeaponsDat.WEAPON_COUNT);
+    }
+
 
     private final @NotNull ScriptGame scriptGame;
     private final @NotNull ScriptUnitCore unitCore;
@@ -79,144 +92,139 @@ final class ScriptBulletCore {
     /**
      * Defines the functions of {@code core.bullet}.
      *
-     * @param namespace the namespace object
-     * @param global    the global scope
+     * @param namespace the namespace
      */
-    void define(@NotNull Scriptable namespace, @NotNull Scriptable global) {
-        ScriptCoreUtils.defineFunction(global, namespace, "getCapacity", 0,
-                                       (context, scope, thisObject, arguments) -> (double) this.getBullets().getCapacity());
-        ScriptCoreUtils.defineFunction(global, namespace, "getActiveCount", 0,
-                                       (context, scope, thisObject, arguments) -> (double) this.getBullets().getActiveCount());
-        ScriptCoreUtils.defineFunction(global, namespace, "getIds", 0, (context, scope, thisObject, arguments) -> {
+    void define(@NotNull ScriptCoreNamespace namespace) {
+        namespace.define("getCapacity", 0, call -> (double) this.getBullets().getCapacity());
+        namespace.define("getActiveCount", 0, call -> (double) this.getBullets().getActiveCount());
+        namespace.define("getIds", 0, call -> {
             ProjectilePhase.Context bullets = this.getBullets();
-            List<Object> ids = new ArrayList<>();
+            List<Integer> ids = new ArrayList<>();
 
             for (int id = bullets.getFirstActive(); id >= 0; id = bullets.getNext(id)) {
-                ids.add((double) id);
+                ids.add(id);
             }
 
-            return context.newArray(global, ids.toArray());
+            return ids;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "exists", 1, (context, scope, thisObject, arguments) -> {
-            int id = ScriptCoreUtils.readInteger(arguments, 0);
+        namespace.define("exists", 1, call -> {
+            int id = call.getInt(0);
             ProjectilePhase.Context bullets = this.getBullets();
 
             return id >= 0 && id < bullets.getCapacity() && bullets.getBullet(id).isActive();
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "getGeneration", 1, (context, scope, thisObject, arguments) -> {
+        namespace.define("getGeneration", 1, call -> {
             ProjectilePhase.Context bullets = this.getBullets();
-            int id = ScriptCoreUtils.requireId("bullet entry", ScriptCoreUtils.readInteger(arguments, 0), bullets.getCapacity());
+            int id = ScriptCoreUtils.requireId("bullet entry", call.getInt(0), bullets.getCapacity());
 
             return (double) bullets.getBullet(id).getGeneration();
         });
 
-        this.defineRead(namespace, global, "getWeapon", ProjectilePhase.Bullet::getWeapon);
-        this.defineRead(namespace, global, "getFlingyType", ProjectilePhase.Bullet::getFlingyType);
-        this.defineRead(namespace, global, "getX", ProjectilePhase.Bullet::getPositionX);
-        this.defineRead(namespace, global, "getY", ProjectilePhase.Bullet::getPositionY);
-        this.defineRead(namespace, global, "getPlayer", ProjectilePhase.Bullet::getOwner);
-        this.defineRead(namespace, global, "getSource", bullet -> this.toUnitId(bullet.getSourceUnit()));
-        this.defineRead(namespace, global, "getTarget", bullet -> this.toUnitId(bullet.getTargetUnit()));
-        this.defineRead(namespace, global, "getTargetX", ProjectilePhase.Bullet::getTargetX);
-        this.defineRead(namespace, global, "getTargetY", ProjectilePhase.Bullet::getTargetY);
-        this.defineRead(namespace, global, "getState", ProjectilePhase.Bullet::getState);
-        this.defineRead(namespace, global, "getRemainingTime", ProjectilePhase.Bullet::getRemainingTime);
-        this.defineRead(namespace, global, "getRemainingBounces", ProjectilePhase.Bullet::getRemainingBounces);
-        this.defineRead(namespace, global, "getDirection", ProjectilePhase.Bullet::getHeading);
-        this.defineRead(namespace, global, "getSprite", bullet -> this.spriteCore.toSpriteId(bullet.getSprite()));
-        ScriptCoreUtils.defineFunction(global, namespace, "isHeld", 1,
-                                       (context, scope, thisObject, arguments) -> this.readBullet(arguments, 0).isHeld());
+        this.defineRead(namespace, "getWeapon", ProjectilePhase.Bullet::getWeapon);
+        this.defineRead(namespace, "getFlingyType", ProjectilePhase.Bullet::getFlingyType);
+        this.defineRead(namespace, "getX", ProjectilePhase.Bullet::getPositionX);
+        this.defineRead(namespace, "getY", ProjectilePhase.Bullet::getPositionY);
+        this.defineRead(namespace, "getPlayer", ProjectilePhase.Bullet::getOwner);
+        this.defineRead(namespace, "getSource", bullet -> this.toUnitId(bullet.getSourceUnit()));
+        this.defineRead(namespace, "getTarget", bullet -> this.toUnitId(bullet.getTargetUnit()));
+        this.defineRead(namespace, "getTargetX", ProjectilePhase.Bullet::getTargetX);
+        this.defineRead(namespace, "getTargetY", ProjectilePhase.Bullet::getTargetY);
+        this.defineRead(namespace, "getState", ProjectilePhase.Bullet::getState);
+        this.defineRead(namespace, "getRemainingTime", ProjectilePhase.Bullet::getRemainingTime);
+        this.defineRead(namespace, "getRemainingBounces", ProjectilePhase.Bullet::getRemainingBounces);
+        this.defineRead(namespace, "getDirection", ProjectilePhase.Bullet::getHeading);
+        this.defineRead(namespace, "getSprite", bullet -> this.spriteCore.toSpriteId(bullet.getSprite()));
+        namespace.define("isHeld", 1, call -> this.readBullet(call, 0).isHeld());
 
-        this.defineWrites(namespace, global);
+        this.defineWrites(namespace);
     }
 
-    private void defineWrites(@NotNull Scriptable namespace, @NotNull Scriptable global) {
-        ScriptCoreUtils.defineFunction(global, namespace, "setTarget", 2, (context, scope, thisObject, arguments) -> {
+    private void defineWrites(@NotNull ScriptCoreNamespace namespace) {
+        namespace.define("setTarget", 2, call -> {
             this.scriptGame.checkWritable();
 
-            ProjectilePhase.Bullet bullet = this.readBullet(arguments, 0);
-            Unit target = ScriptCoreUtils.readInteger(arguments, 1) == ScriptCoreUtils.NO_ID ? null : this.unitCore.readUnit(arguments, 1);
+            ProjectilePhase.Bullet bullet = this.readBullet(call, 0);
+            Unit target = call.getInt(1) == ScriptCoreUtils.NO_ID ? null : this.unitCore.readUnit(call, 1);
 
             bullet.setTargetUnit(target);
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setTargetPosition", 3, (context, scope, thisObject, arguments) -> {
+        namespace.define("setTargetPosition", 3, call -> {
             this.scriptGame.checkWritable();
 
-            ProjectilePhase.Bullet bullet = this.readBullet(arguments, 0);
-            int x = this.readMapX(arguments, 1);
-            int y = this.readMapY(arguments, 2);
+            ProjectilePhase.Bullet bullet = this.readBullet(call, 0);
+            int x = this.readMapX(call, 1);
+            int y = this.readMapY(call, 2);
 
             bullet.setTargetPosition(x, y);
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setRemainingTime", 2, (context, scope, thisObject, arguments) -> {
+        namespace.define("setRemainingTime", 2, call -> {
             this.scriptGame.checkWritable();
 
-            ProjectilePhase.Bullet bullet = this.readBullet(arguments, 0);
-            int frames = ScriptCoreUtils.requireId("remaining time", ScriptCoreUtils.readInteger(arguments, 1), MAXIMUM_REMAINING_TIME + 1);
+            ProjectilePhase.Bullet bullet = this.readBullet(call, 0);
+            int frames = ScriptCoreUtils.requireId("remaining time", call.getInt(1), MAXIMUM_REMAINING_TIME + 1);
 
             bullet.setRemainingTime(frames);
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setHeld", 2, (context, scope, thisObject, arguments) -> {
+        namespace.define("setHeld", 2, call -> {
             this.scriptGame.checkWritable();
 
-            ProjectilePhase.Bullet bullet = this.readBullet(arguments, 0);
-            boolean held = ScriptCoreUtils.readBoolean(arguments, 1);
+            ProjectilePhase.Bullet bullet = this.readBullet(call, 0);
+            boolean held = call.getBoolean(1);
 
             bullet.setHeld(held);
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "create", 4, (context, scope, thisObject, arguments) -> {
+        namespace.define("create", 4, call -> {
             this.scriptGame.checkWritable();
 
-            int weapon = readWeapon(arguments, 0);
-            Unit source = this.unitCore.readUnit(arguments, 1);
-            int x = this.readMapX(arguments, 2);
-            int y = this.readMapY(arguments, 3);
+            int weapon = readWeapon(call, 0);
+            Unit source = this.unitCore.readUnit(call, 1);
+            int x = this.readMapX(call, 2);
+            int y = this.readMapY(call, 3);
             Game game = this.scriptGame.getGame();
             ProjectilePhase.Bullet bullet;
 
-            if (arguments.length <= TARGET_UNIT_ARGUMENT) {
+            if (call.getArgumentCount() <= TARGET_UNIT_ARGUMENT) {
                 bullet = game.getProjectilePhase().create(source, weapon, x, y, this.scriptGame.getInstructionLimit());
             } else {
-                bullet = this.createAimed(arguments, source, weapon, x, y);
+                bullet = this.createAimed(call, source, weapon, x, y);
             }
 
             return (double) (bullet == null ? ScriptCoreUtils.NO_ID : bullet.getPoolIndex());
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "detonate", 1, (context, scope, thisObject, arguments) -> {
+        namespace.define("detonate", 1, call -> {
             this.scriptGame.checkWritable();
 
-            ProjectilePhase.Bullet bullet = this.readBullet(arguments, 0);
+            ProjectilePhase.Bullet bullet = this.readBullet(call, 0);
 
             if (bullet.getSprite() != null) {
                 this.scriptGame.getGame().getProjectilePhase().detonate(bullet, this.scriptGame.getInstructionLimit());
             }
 
-            return Context.getUndefinedValue();
+            return null;
         });
     }
 
     /**
      * Creates a bullet with the target, flingy type and direction arguments.
      *
-     * @throws EcmaError if an argument is not an integer or outside its range
+     * @throws ScriptException     if an argument is not an integer
+     * @throws ScriptCoreException if an argument is outside its range
      */
-    private ProjectilePhase.@Nullable Bullet createAimed(@NotNull Object @NotNull [] arguments, @NotNull Unit source, int weapon, int x, int y) {
-        Unit targetUnit = ScriptCoreUtils.readInteger(arguments, TARGET_UNIT_ARGUMENT) == ScriptCoreUtils.NO_ID
-                          ? null
-                          : this.unitCore.readUnit(arguments, TARGET_UNIT_ARGUMENT);
-        boolean position = ScriptCoreUtils.readInteger(arguments, TARGET_X_ARGUMENT) != ScriptCoreUtils.NO_ID;
-        int targetX = position ? this.readMapX(arguments, TARGET_X_ARGUMENT) : (short) source.getOrderTargetX();
-        int targetY = position ? this.readMapY(arguments, TARGET_Y_ARGUMENT) : (short) source.getOrderTargetY();
-        int flingy = ScriptCoreUtils.readInteger(arguments, FLINGY_ARGUMENT);
-        int direction = ScriptCoreUtils.readInteger(arguments, DIRECTION_ARGUMENT);
+    private ProjectilePhase.@Nullable Bullet createAimed(@NotNull ScriptCall call, @NotNull Unit source, int weapon, int x, int y) throws ScriptException {
+        Unit targetUnit = call.getInt(TARGET_UNIT_ARGUMENT) == ScriptCoreUtils.NO_ID ? null : this.unitCore.readUnit(call, TARGET_UNIT_ARGUMENT);
+        boolean position = call.getInt(TARGET_X_ARGUMENT) != ScriptCoreUtils.NO_ID;
+        int targetX = position ? this.readMapX(call, TARGET_X_ARGUMENT) : (short) source.getOrderTargetX();
+        int targetY = position ? this.readMapY(call, TARGET_Y_ARGUMENT) : (short) source.getOrderTargetY();
+        int flingy = call.getInt(FLINGY_ARGUMENT);
+        int direction = call.getInt(DIRECTION_ARGUMENT);
 
         if (targetUnit == null && !position) {
             targetUnit = source.getOrderTargetUnit();
@@ -237,49 +245,36 @@ final class ScriptBulletCore {
     }
 
     /**
-     * Reads a {@code weapons.dat} entry argument.
-     *
-     * @param arguments the call arguments
-     * @param index     the argument index
-     * @return the weapon
-     * @throws EcmaError if the argument is not an integer or not a {@code weapons.dat} entry
-     */
-    static int readWeapon(@NotNull Object @NotNull [] arguments, int index) {
-        return ScriptCoreUtils.requireId("weapon type", ScriptCoreUtils.readInteger(arguments, index), WeaponsDat.WEAPON_COUNT);
-    }
-
-    /**
      * Reads a bullet argument.
      *
-     * @throws EcmaError if the argument is not an integer or names no active bullet
+     * @throws ScriptException     if the argument is not an integer
+     * @throws ScriptCoreException if the argument names no active bullet
      */
-    private @NotNull ProjectilePhase.Bullet readBullet(@NotNull Object @NotNull [] arguments, int index) {
-        int id = ScriptCoreUtils.readInteger(arguments, index);
+    private @NotNull ProjectilePhase.Bullet readBullet(@NotNull ScriptCall call, int index) throws ScriptException {
+        int id = call.getInt(index);
         ProjectilePhase.Context bullets = this.getBullets();
 
         if (id < 0 || id >= bullets.getCapacity() || !bullets.getBullet(id).isActive()) {
-            throw ScriptRuntime.rangeError(Exceptions.format("The bullet {0} does not exist.", id));
+            throw ScriptCoreException.newRangeError("The bullet {0} does not exist.", id);
         }
 
         return bullets.getBullet(id);
     }
 
-    private void defineRead(@NotNull Scriptable namespace, @NotNull Scriptable global, @NotNull String name,
-                            @NotNull ToIntFunction<ProjectilePhase.Bullet> read) {
-        ScriptCoreUtils.defineFunction(global, namespace, name, 1,
-                                       (context, scope, thisObject, arguments) -> (double) read.applyAsInt(this.readBullet(arguments, 0)));
+    private void defineRead(@NotNull ScriptCoreNamespace namespace, @NotNull String name, @NotNull ToIntFunction<ProjectilePhase.Bullet> read) {
+        namespace.define(name, 1, call -> (double) read.applyAsInt(this.readBullet(call, 0)));
     }
 
-    private int readMapX(@NotNull Object @NotNull [] arguments, int index) {
+    private int readMapX(@NotNull ScriptCall call, int index) throws ScriptException {
         int width = this.scriptGame.getGame().getMap().getWidth() * TerrainTileset.TILE_SIZE;
 
-        return ScriptCoreUtils.requireId("x", ScriptCoreUtils.readInteger(arguments, index), width);
+        return ScriptCoreUtils.requireId("x", call.getInt(index), width);
     }
 
-    private int readMapY(@NotNull Object @NotNull [] arguments, int index) {
+    private int readMapY(@NotNull ScriptCall call, int index) throws ScriptException {
         int height = this.scriptGame.getGame().getMap().getHeight() * TerrainTileset.TILE_SIZE;
 
-        return ScriptCoreUtils.requireId("y", ScriptCoreUtils.readInteger(arguments, index), height);
+        return ScriptCoreUtils.requireId("y", call.getInt(index), height);
     }
 
     private int toUnitId(@Nullable Unit unit) {

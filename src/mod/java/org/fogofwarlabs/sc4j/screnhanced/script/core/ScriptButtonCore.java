@@ -1,16 +1,14 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.engine.script.ScriptCall;
+import org.fogofwarlabs.sc4j.engine.script.ScriptException;
 import org.fogofwarlabs.sc4j.scr.data.type.button.ButtonAction;
 import org.fogofwarlabs.sc4j.scr.data.type.button.ButtonCondition;
 import org.fogofwarlabs.sc4j.scr.data.type.button.ButtonSetTable;
 import org.fogofwarlabs.sc4j.scr.game.presentation.HostButtonSets;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.mozilla.javascript.Context;
-import org.mozilla.javascript.EcmaError;
-import org.mozilla.javascript.ScriptRuntime;
-import org.mozilla.javascript.Scriptable;
 
 import java.util.Locale;
 import java.util.function.UnaryOperator;
@@ -21,7 +19,7 @@ import java.util.function.UnaryOperator;
  * with the first button of the shown set whose condition does not hide it.
  * <p>
  * The table is presentation state that the simulation never reads, so every function works anywhere: a change in shared code changes the
- * card of every peer, a change in local code only the local card. The first change copies the installed table into the game's table
+ * card of every machine, a change in local code only the local card. The first change copies the installed table into the game's table
  * ({@link HostButtonSets}); several sets may share one array, as the sets of a unit and its hero do, and a change of a button or of the array
  * changes every set that shares it ({@code getArray(set)} names the array by the first set that holds it). An EUD write of the table rebuilds
  * every set from the classic table, so it replaces the changes made before it.
@@ -38,7 +36,7 @@ import java.util.function.UnaryOperator;
  * {@code getDisabledString} and {@code setDisabledString} (one-based {@code stat_txt} ids, {@code 0} for none), {@code getEnabledText},
  * {@code getDisabledText} and {@code setText(set, index, enabled, disabled)} (texts shown instead of the strings, {@code null} for the
  * string: the enabled text in the {@code stat_txt} button string format, its hotkey character, its button kind character and the text, and the
- * plain disabled text; both may hold line breaks and the text color control characters), {@code insert(set, index, position, icon,
+ * plain disabled text; both may hold line breaks and the text colour control characters), {@code insert(set, index, position, icon,
  * condition, conditionValue, action, actionValue, enabledString, disabledString)} (before the button at the index, or at the end for the
  * button count; the table order is the order the card tries the buttons in) and {@code remove(set, index)}. A button whose function is
  * unknown has the condition or action {@code -1}.
@@ -304,26 +302,26 @@ final class ScriptButtonCore {
                                          button.getEnabledText(), button.getDisabledText());
     }
 
-    private static int readSet(@NotNull Object @NotNull [] arguments, int index) {
-        return ScriptCoreUtils.requireId("button set", ScriptCoreUtils.readInteger(arguments, index), HostButtonSets.SET_COUNT);
+    private static int readSet(@NotNull ScriptCall call, int index) throws ScriptException {
+        return ScriptCoreUtils.requireId("button set", call.getInt(index), HostButtonSets.SET_COUNT);
     }
 
-    private static int readValue(@NotNull Object @NotNull [] arguments, int index, int maximum) {
-        return readRange(arguments, index, "value", 0, maximum);
+    private static int readValue(@NotNull ScriptCall call, int index, int maximum) throws ScriptException {
+        return readRange(call, index, "value", 0, maximum);
     }
 
-    private static int readRange(@NotNull Object @NotNull [] arguments, int index, @NotNull String kind, int minimum, int maximum) {
-        return requireRange(kind, ScriptCoreUtils.readInteger(arguments, index), minimum, maximum);
+    private static int readRange(@NotNull ScriptCall call, int index, @NotNull String kind, int minimum, int maximum) throws ScriptException {
+        return requireRange(kind, call.getInt(index), minimum, maximum);
     }
 
     /**
      * Checks that a value lies in a range.
      *
-     * @throws EcmaError if the value is outside the range
+     * @throws ScriptCoreException if the value is outside the range
      */
     private static int requireRange(@NotNull String kind, int value, int minimum, int maximum) {
         if (value < minimum || value > maximum) {
-            throw ScriptRuntime.rangeError(Exceptions.format("The {0} {1} is not from {2} to {3}.", kind, value, minimum, maximum));
+            throw ScriptCoreException.newRangeError("The {0} {1} is not from {2} to {3}.", kind, value, minimum, maximum);
         }
 
         return value;
@@ -332,14 +330,14 @@ final class ScriptButtonCore {
     /**
      * Reads a text argument: a string, or {@code null} or {@code undefined} for none.
      *
-     * @throws EcmaError if the argument is neither
+     * @throws ScriptException if the argument is no string, {@code null} or {@code undefined}
      */
-    private static @Nullable String readText(@NotNull Object @NotNull [] arguments, int index) {
-        if (index >= arguments.length || arguments[index] == null || arguments[index] == Context.getUndefinedValue()) {
+    private static @Nullable String readText(@NotNull ScriptCall call, int index) throws ScriptException {
+        if (call.isNull(index) || call.isUndefined(index)) {
             return null;
         }
 
-        return ScriptCoreUtils.readString(arguments, index);
+        return call.getString(index);
     }
 
 
@@ -361,24 +359,21 @@ final class ScriptButtonCore {
     /**
      * Defines the functions of {@code core.buttons}.
      *
-     * @param namespace the namespace object
-     * @param global    the global scope
+     * @param namespace the namespace
      */
-    void define(@NotNull Scriptable namespace, @NotNull Scriptable global) {
-        this.defineSetFunctions(namespace, global);
-        this.defineButtonFunctions(namespace, global);
+    void define(@NotNull ScriptCoreNamespace namespace) {
+        this.defineSetFunctions(namespace);
+        this.defineButtonFunctions(namespace);
 
-        ScriptCoreUtils.defineFunction(global, namespace, "getConditionCount", 0,
-                                       (context, scope, thisObject, arguments) -> (double) CONDITIONS.length);
-        ScriptCoreUtils.defineFunction(global, namespace, "getConditionName", 1, (context, scope, thisObject, arguments) -> {
-            int id = ScriptCoreUtils.requireId("condition", ScriptCoreUtils.readInteger(arguments, 0), CONDITIONS.length);
+        namespace.define("getConditionCount", 0, call -> (double) CONDITIONS.length);
+        namespace.define("getConditionName", 1, call -> {
+            int id = ScriptCoreUtils.requireId("condition", call.getInt(0), CONDITIONS.length);
 
             return toPascalCase(CONDITIONS[id].name());
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "getActionCount", 0,
-                                       (context, scope, thisObject, arguments) -> (double) ACTIONS.length);
-        ScriptCoreUtils.defineFunction(global, namespace, "getActionName", 1, (context, scope, thisObject, arguments) -> {
-            int id = ScriptCoreUtils.requireId("action", ScriptCoreUtils.readInteger(arguments, 0), ACTIONS.length);
+        namespace.define("getActionCount", 0, call -> (double) ACTIONS.length);
+        namespace.define("getActionName", 1, call -> {
+            int id = ScriptCoreUtils.requireId("action", call.getInt(0), ACTIONS.length);
 
             return toPascalCase(ACTIONS[id].name());
         });
@@ -387,24 +382,21 @@ final class ScriptButtonCore {
     /**
      * Defines the functions of {@code core.buttons} over whole sets.
      */
-    private void defineSetFunctions(@NotNull Scriptable namespace, @NotNull Scriptable global) {
-        ScriptCoreUtils.defineFunction(global, namespace, "getSetCount", 0,
-                                       (context, scope, thisObject, arguments) -> (double) HostButtonSets.SET_COUNT);
-        ScriptCoreUtils.defineFunction(global, namespace, "getButtonCount", 1,
-                                       (context, scope, thisObject, arguments) -> (double) this.getArray(readSet(arguments, 0)).length);
-        ScriptCoreUtils.defineFunction(global, namespace, "getConnectedSet", 1,
-                                       (context, scope, thisObject, arguments) -> (double) this.getConnectedSet(readSet(arguments, 0)));
-        ScriptCoreUtils.defineFunction(global, namespace, "setConnectedSet", 2, (context, scope, thisObject, arguments) -> {
-            int set = readSet(arguments, 0);
-            int connected = readValue(arguments, 1, WORD_MAXIMUM);
+    private void defineSetFunctions(@NotNull ScriptCoreNamespace namespace) {
+        namespace.define("getSetCount", 0, call -> (double) HostButtonSets.SET_COUNT);
+        namespace.define("getButtonCount", 1, call -> (double) this.getArray(readSet(call, 0)).length);
+        namespace.define("getConnectedSet", 1, call -> (double) this.getConnectedSet(readSet(call, 0)));
+        namespace.define("setConnectedSet", 2, call -> {
+            int set = readSet(call, 0);
+            int connected = readValue(call, 1, WORD_MAXIMUM);
             HostButtonSets host = this.requireChangedTable();
 
             host.replace(set, host.getCount(set), host.getButtons(set), connected);
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "getArray", 1, (context, scope, thisObject, arguments) -> {
-            HostButtonSets.Button[] array = this.getArray(readSet(arguments, 0));
+        namespace.define("getArray", 1, call -> {
+            HostButtonSets.Button[] array = this.getArray(readSet(call, 0));
 
             for (int set = 0; set < HostButtonSets.SET_COUNT; set++) {
                 if (this.getArray(set) == array) {
@@ -414,27 +406,27 @@ final class ScriptButtonCore {
 
             throw Exceptions.newIllegalStateException("No set holds the array of a set.");
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "share", 2, (context, scope, thisObject, arguments) -> {
-            int set = readSet(arguments, 0);
-            int fromSet = readSet(arguments, 1);
+        namespace.define("share", 2, call -> {
+            int set = readSet(call, 0);
+            int fromSet = readSet(call, 1);
             HostButtonSets host = this.requireChangedTable();
             HostButtonSets.Button[] array = this.getArray(fromSet);
 
             host.replace(set, array.length, array, host.getConnectedSet(set));
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "unshare", 1, (context, scope, thisObject, arguments) -> {
-            int set = readSet(arguments, 0);
+        namespace.define("unshare", 1, call -> {
+            int set = readSet(call, 0);
             HostButtonSets host = this.requireChangedTable();
             HostButtonSets.Button[] array = this.getArray(set);
 
             host.replace(set, array.length, array.clone(), host.getConnectedSet(set));
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "restore", 1, (context, scope, thisObject, arguments) -> {
-            int set = readSet(arguments, 0);
+        namespace.define("restore", 1, call -> {
+            int set = readSet(call, 0);
             HostButtonSets host = this.getHost();
 
             if (host.isReplaced()) {
@@ -443,97 +435,93 @@ final class ScriptButtonCore {
                 host.replace(set, array.length, array, ButtonSetTable.getConnectedSet(set));
             }
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "restoreAll", 0, (context, scope, thisObject, arguments) -> {
+        namespace.define("restoreAll", 0, call -> {
             this.getHost().restoreDefaults();
 
-            return Context.getUndefinedValue();
+            return null;
         });
     }
 
     /**
      * Defines the functions of {@code core.buttons} over single buttons.
      */
-    private void defineButtonFunctions(@NotNull Scriptable namespace, @NotNull Scriptable global) {
-        this.defineField(namespace, global, "Position", HostButtonSets.Button::getPosition, (button, value) -> {
+    private void defineButtonFunctions(@NotNull ScriptCoreNamespace namespace) {
+        this.defineField(namespace, "Position", HostButtonSets.Button::getPosition, (button, value) -> {
             requireRange("position", value, FIRST_POSITION, LAST_POSITION);
 
             return copy(button, value, button.getIcon(), button.getCondition(), button.getConditionValue(), button.getAction(),
                         button.getActionValue(), button.getEnabledString(), button.getDisabledString());
         });
-        this.defineField(namespace, global, "Icon", HostButtonSets.Button::getIcon, (button, value) -> {
+        this.defineField(namespace, "Icon", HostButtonSets.Button::getIcon, (button, value) -> {
             requireRange("icon", value, 0, WORD_MAXIMUM);
 
             return copy(button, button.getPosition(), value, button.getCondition(), button.getConditionValue(), button.getAction(),
                         button.getActionValue(), button.getEnabledString(), button.getDisabledString());
         });
-        this.defineField(namespace, global, "Condition", button -> findConditionId(button.getCondition()), (button, value) -> {
+        this.defineField(namespace, "Condition", button -> findConditionId(button.getCondition()), (button, value) -> {
             long condition = CONDITIONS[ScriptCoreUtils.requireId("condition", value, CONDITIONS.length)].getFunction().getNativeAddress();
 
             return copy(button, button.getPosition(), button.getIcon(), condition, button.getConditionValue(), button.getAction(),
                         button.getActionValue(), button.getEnabledString(), button.getDisabledString());
         });
-        this.defineField(namespace, global, "ConditionValue", HostButtonSets.Button::getConditionValue, (button, value) -> {
+        this.defineField(namespace, "ConditionValue", HostButtonSets.Button::getConditionValue, (button, value) -> {
             requireRange("condition value", value, 0, BYTE_MAXIMUM);
 
             return copy(button, button.getPosition(), button.getIcon(), button.getCondition(), value, button.getAction(),
                         button.getActionValue(), button.getEnabledString(), button.getDisabledString());
         });
-        this.defineField(namespace, global, "Action", button -> findActionId(button.getAction()), (button, value) -> {
+        this.defineField(namespace, "Action", button -> findActionId(button.getAction()), (button, value) -> {
             long action = ACTIONS[ScriptCoreUtils.requireId("action", value, ACTIONS.length)].getFunction().getNativeAddress();
 
             return copy(button, button.getPosition(), button.getIcon(), button.getCondition(), button.getConditionValue(), action,
                         button.getActionValue(), button.getEnabledString(), button.getDisabledString());
         });
-        this.defineField(namespace, global, "ActionValue", HostButtonSets.Button::getActionValue, (button, value) -> {
+        this.defineField(namespace, "ActionValue", HostButtonSets.Button::getActionValue, (button, value) -> {
             requireRange("action value", value, 0, WORD_MAXIMUM);
 
             return copy(button, button.getPosition(), button.getIcon(), button.getCondition(), button.getConditionValue(), button.getAction(),
                         value, button.getEnabledString(), button.getDisabledString());
         });
-        this.defineField(namespace, global, "EnabledString", HostButtonSets.Button::getEnabledString, (button, value) -> {
+        this.defineField(namespace, "EnabledString", HostButtonSets.Button::getEnabledString, (button, value) -> {
             requireRange("string", value, 0, WORD_MAXIMUM);
 
             return copy(button, button.getPosition(), button.getIcon(), button.getCondition(), button.getConditionValue(), button.getAction(),
                         button.getActionValue(), value, button.getDisabledString());
         });
-        this.defineField(namespace, global, "DisabledString", HostButtonSets.Button::getDisabledString, (button, value) -> {
+        this.defineField(namespace, "DisabledString", HostButtonSets.Button::getDisabledString, (button, value) -> {
             requireRange("string", value, 0, WORD_MAXIMUM);
 
             return copy(button, button.getPosition(), button.getIcon(), button.getCondition(), button.getConditionValue(), button.getAction(),
                         button.getActionValue(), button.getEnabledString(), value);
         });
 
-        ScriptCoreUtils.defineFunction(global, namespace, "getEnabledText", 2,
-                                       (context, scope, thisObject, arguments) -> this.readButton(arguments).getEnabledText());
-        ScriptCoreUtils.defineFunction(global, namespace, "getDisabledText", 2,
-                                       (context, scope, thisObject, arguments) -> this.readButton(arguments).getDisabledText());
-        ScriptCoreUtils.defineFunction(global, namespace, "setText", 4, (context, scope, thisObject, arguments) -> {
-            String enabled = readText(arguments, 2);
-            String disabled = readText(arguments, 3);
+        namespace.define("getEnabledText", 2, call -> ScriptCoreUtils.toNullable(this.readButton(call).getEnabledText()));
+        namespace.define("getDisabledText", 2, call -> ScriptCoreUtils.toNullable(this.readButton(call).getDisabledText()));
+        namespace.define("setText", 4, call -> {
+            String enabled = readText(call, 2);
+            String disabled = readText(call, 3);
 
-            this.changeButton(arguments, button -> new HostButtonSets.Button(button.getPosition(), button.getIcon(),
-                                                                             button.getCondition(), button.getConditionValue(),
-                                                                             button.getAction(), button.getActionValue(),
-                                                                             button.getEnabledString(), button.getDisabledString(),
-                                                                             enabled, disabled));
+            this.changeButton(call, button -> new HostButtonSets.Button(button.getPosition(), button.getIcon(),
+                                                                        button.getCondition(), button.getConditionValue(),
+                                                                        button.getAction(), button.getActionValue(),
+                                                                        button.getEnabledString(), button.getDisabledString(),
+                                                                        enabled, disabled));
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "insert", 10, (context, scope, thisObject, arguments) -> {
-            int set = readSet(arguments, 0);
+        namespace.define("insert", 10, call -> {
+            int set = readSet(call, 0);
             HostButtonSets.Button[] array = this.getArray(set);
-            int index = ScriptCoreUtils.requireId("button index", ScriptCoreUtils.readInteger(arguments, 1), array.length + 1);
+            int index = ScriptCoreUtils.requireId("button index", call.getInt(1), array.length + 1);
             HostButtonSets.Button button = new HostButtonSets.Button(
-                    readRange(arguments, 2, "position", FIRST_POSITION, LAST_POSITION), readValue(arguments, 3, WORD_MAXIMUM),
-                    CONDITIONS[ScriptCoreUtils.requireId("condition", ScriptCoreUtils.readInteger(arguments, 4), CONDITIONS.length)]
-                            .getFunction().getNativeAddress(),
-                    readValue(arguments, 5, BYTE_MAXIMUM),
-                    ACTIONS[ScriptCoreUtils.requireId("action", ScriptCoreUtils.readInteger(arguments, 6), ACTIONS.length)]
-                            .getFunction().getNativeAddress(),
-                    readValue(arguments, 7, WORD_MAXIMUM),
-                    readValue(arguments, 8, WORD_MAXIMUM), readValue(arguments, 9, WORD_MAXIMUM)
+                    readRange(call, 2, "position", FIRST_POSITION, LAST_POSITION), readValue(call, 3, WORD_MAXIMUM),
+                    CONDITIONS[ScriptCoreUtils.requireId("condition", call.getInt(4), CONDITIONS.length)].getFunction().getNativeAddress(),
+                    readValue(call, 5, BYTE_MAXIMUM),
+                    ACTIONS[ScriptCoreUtils.requireId("action", call.getInt(6), ACTIONS.length)].getFunction().getNativeAddress(),
+                    readValue(call, 7, WORD_MAXIMUM),
+                    readValue(call, 8, WORD_MAXIMUM), readValue(call, 9, WORD_MAXIMUM)
             );
             HostButtonSets.Button[] changed = new HostButtonSets.Button[array.length + 1];
 
@@ -542,53 +530,51 @@ final class ScriptButtonCore {
             System.arraycopy(array, index, changed, index + 1, array.length - index);
             this.replaceArray(array, changed);
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "remove", 2, (context, scope, thisObject, arguments) -> {
-            int set = readSet(arguments, 0);
+        namespace.define("remove", 2, call -> {
+            int set = readSet(call, 0);
             HostButtonSets.Button[] array = this.getArray(set);
-            int index = ScriptCoreUtils.requireId("button index", ScriptCoreUtils.readInteger(arguments, 1), array.length);
+            int index = ScriptCoreUtils.requireId("button index", call.getInt(1), array.length);
             HostButtonSets.Button[] changed = new HostButtonSets.Button[array.length - 1];
 
             System.arraycopy(array, 0, changed, 0, index);
             System.arraycopy(array, index + 1, changed, index, array.length - index - 1);
             this.replaceArray(array, changed);
 
-            return Context.getUndefinedValue();
+            return null;
         });
     }
 
     /**
      * Defines the read {@code get<name>(set, index)} and the write {@code set<name>(set, index, value)} of a button field.
      */
-    private void defineField(@NotNull Scriptable namespace, @NotNull Scriptable global, @NotNull String name,
-                             @NotNull ButtonRead read, @NotNull ButtonWrite write) {
-        ScriptCoreUtils.defineFunction(global, namespace, "get" + name, 2,
-                                       (context, scope, thisObject, arguments) -> (double) read.read(this.readButton(arguments)));
-        ScriptCoreUtils.defineFunction(global, namespace, "set" + name, 3, (context, scope, thisObject, arguments) -> {
-            int value = ScriptCoreUtils.readInteger(arguments, 2);
+    private void defineField(@NotNull ScriptCoreNamespace namespace, @NotNull String name, @NotNull ButtonRead read, @NotNull ButtonWrite write) {
+        namespace.define("get" + name, 2, call -> (double) read.read(this.readButton(call)));
+        namespace.define("set" + name, 3, call -> {
+            int value = call.getInt(2);
 
-            this.changeButton(arguments, button -> write.write(button, value));
+            this.changeButton(call, button -> write.write(button, value));
 
-            return Context.getUndefinedValue();
+            return null;
         });
     }
 
     /**
      * Reads the button of the arguments {@code set} and {@code index}.
      */
-    private HostButtonSets.@NotNull Button readButton(@NotNull Object @NotNull [] arguments) {
-        HostButtonSets.Button[] array = this.getArray(readSet(arguments, 0));
+    private HostButtonSets.@NotNull Button readButton(@NotNull ScriptCall call) throws ScriptException {
+        HostButtonSets.Button[] array = this.getArray(readSet(call, 0));
 
-        return array[ScriptCoreUtils.requireId("button index", ScriptCoreUtils.readInteger(arguments, 1), array.length)];
+        return array[ScriptCoreUtils.requireId("button index", call.getInt(1), array.length)];
     }
 
     /**
      * Replaces the button of the arguments {@code set} and {@code index} in a new array, which every set that shares the array takes.
      */
-    private void changeButton(@NotNull Object @NotNull [] arguments, @NotNull UnaryOperator<HostButtonSets.Button> change) {
-        HostButtonSets.Button[] array = this.getArray(readSet(arguments, 0));
-        int index = ScriptCoreUtils.requireId("button index", ScriptCoreUtils.readInteger(arguments, 1), array.length);
+    private void changeButton(@NotNull ScriptCall call, @NotNull UnaryOperator<HostButtonSets.Button> change) throws ScriptException {
+        HostButtonSets.Button[] array = this.getArray(readSet(call, 0));
+        int index = ScriptCoreUtils.requireId("button index", call.getInt(1), array.length);
         HostButtonSets.Button changedButton = change.apply(array[index]);
         HostButtonSets.Button[] changed = array.clone();
 
@@ -597,7 +583,7 @@ final class ScriptButtonCore {
     }
 
     /**
-     * Makes every set that holds an array hold another; arrays never change in place, so readers that keep converted arrays stay valid.
+     * Makes every set that holds {@code array} hold {@code changed}. Arrays never change in place.
      */
     private void replaceArray(HostButtonSets.@NotNull Button @NotNull [] array, HostButtonSets.@NotNull Button @NotNull [] changed) {
         HostButtonSets host = this.requireChangedTable();

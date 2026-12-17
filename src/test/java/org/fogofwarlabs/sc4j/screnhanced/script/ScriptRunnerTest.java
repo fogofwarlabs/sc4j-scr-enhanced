@@ -17,9 +17,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Tests that {@link ScriptRunner} packs into the mod's storage of the install, builds the runtime command line of the launcher with the
- * packed map as a Use Map Settings or a melee game, hosted as a LAN game for a LAN run, starts it through its starter and packs again after a
- * change of the script folder; no process is started.
+ * Tests that {@link ScriptRunner} packs a map into the mod storage of the install, builds and starts the runtime command line and repacks on change.
  */
 final class ScriptRunnerTest {
     private static final byte @NotNull [] VERSION_PAYLOAD = {(byte) 0xCD, 0x00};
@@ -37,12 +35,14 @@ final class ScriptRunnerTest {
      * Records the command lines it is given and returns processes that have ended with an exit value.
      */
     private static final class RecordingStarter implements ScriptRunner.ProcessStarter {
-        private final @NotNull List<ProcessBuilder> builders;
         private final int exitValue;
 
+        private final @NotNull List<ProcessBuilder> builders;
+
         private RecordingStarter(int exitValue) {
-            this.builders  = new ArrayList<>();
             this.exitValue = exitValue;
+
+            this.builders = new ArrayList<>();
         }
 
         @Override
@@ -119,6 +119,7 @@ final class ScriptRunnerTest {
         return ScriptStorageUtils.readPackage(Files.readAllBytes(packedMap), packedMap.toString());
     }
 
+
     @Test
     void pack_should_write_the_map_copy_into_the_mod_storage_of_the_install(@TempDir @NotNull Path folder) throws IOException {
         Path install = writeInstall(folder);
@@ -191,6 +192,15 @@ final class ScriptRunnerTest {
 
         Assertions.assertEquals(List.of("java", "-Dsc4j.scr-enhanced.inspect=9340"), command.subList(0, 2));
         Assertions.assertEquals(List.of("--ums", runner.getPackedMap().toString()), command.subList(command.size() - 2, command.size()));
+    }
+
+    @Test
+    void a_lan_run_refuses_the_devtools_console(@TempDir @NotNull Path folder) throws IOException {
+        Path install = writeInstall(folder);
+        Path map = writeMap(folder);
+
+        Assertions.assertThrows(IllegalArgumentException.class,
+                                () -> new ScriptRunner(install, map, folder.resolve("script"), false, true, 9340, new RecordingStarter(0)));
     }
 
     @Test
@@ -270,7 +280,8 @@ final class ScriptRunnerTest {
 
         ScriptMapScenario.writeFolder(scriptFolder, SCRIPT_FOLDER);
 
-        int exit = ScriptTool.run(new String[]{ScriptTool.RUN_COMMAND, map.toString(), ScriptTool.SCRIPT_OPTION, scriptFolder.toString(),
+        int exit = ScriptTool.run(TestScriptHostUtils.getHost(),
+                                  new String[]{ScriptTool.RUN_COMMAND, map.toString(), ScriptTool.SCRIPT_OPTION, scriptFolder.toString(),
                                                ScriptTool.WATCH_OPTION, ScriptTool.INSTALL_OPTION, install.toString()},
                                   new PrintStream(output, true, StandardCharsets.UTF_8),
                                   new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8), starter);
@@ -279,7 +290,8 @@ final class ScriptRunnerTest {
         Assertions.assertEquals(1, starter.builders.size());
         Assertions.assertEquals("--ums", starter.builders.getFirst().command().get(starter.builders.getFirst().command().size() - 2));
         Assertions.assertTrue(Files.isRegularFile(install.resolve("userdata/mods/scr-enhanced/script-run").resolve(MAP_NAME)));
-        Assertions.assertEquals(0, ScriptTool.run(new String[]{ScriptTool.RUN_COMMAND, map.toString(), ScriptTool.SCRIPT_OPTION,
+        Assertions.assertEquals(0, ScriptTool.run(TestScriptHostUtils.getHost(),
+                                                  new String[]{ScriptTool.RUN_COMMAND, map.toString(), ScriptTool.SCRIPT_OPTION,
                                                                scriptFolder.toString(), ScriptTool.MELEE_OPTION, ScriptTool.INSTALL_OPTION,
                                                                install.toString()},
                                                   new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8),
@@ -291,7 +303,8 @@ final class ScriptRunnerTest {
         Assertions.assertEquals(2, starter.builders.size());
         Assertions.assertEquals(List.of("--melee", packedMap.toString(), "--computer", "random"),
                                 meleeCommand.subList(meleeCommand.size() - 4, meleeCommand.size()));
-        Assertions.assertEquals(1, ScriptTool.run(new String[]{ScriptTool.RUN_COMMAND, map.toString(), ScriptTool.SCRIPT_OPTION,
+        Assertions.assertEquals(1, ScriptTool.run(TestScriptHostUtils.getHost(),
+                                                  new String[]{ScriptTool.RUN_COMMAND, map.toString(), ScriptTool.SCRIPT_OPTION,
                                                                scriptFolder.toString(), ScriptTool.INSTALL_OPTION, install.toString()},
                                                   new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8),
                                                   new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8),
@@ -308,7 +321,8 @@ final class ScriptRunnerTest {
 
         ScriptMapScenario.writeFolder(scriptFolder, SCRIPT_FOLDER);
 
-        Assertions.assertEquals(0, ScriptTool.run(new String[]{ScriptTool.RUN_COMMAND, map.toString(), ScriptTool.SCRIPT_OPTION,
+        Assertions.assertEquals(0, ScriptTool.run(TestScriptHostUtils.getHost(),
+                                                  new String[]{ScriptTool.RUN_COMMAND, map.toString(), ScriptTool.SCRIPT_OPTION,
                                                                scriptFolder.toString(), ScriptTool.INSTALL_OPTION, install.toString()},
                                                   discarded, discarded, starter));
 

@@ -18,21 +18,30 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Tests how {@link ScriptInputPlugin} hands the local keys, mouse buttons, chat lines and played frames to the local hooks: the event values,
- * the consumption, the script commands the hooks send, the local information and the local screen move of {@code onLocalFrame}, a replay,
- * a game without a submitter or a script, the refusal of the local information in shared code, and the camera lock and the pause switches of
- * local code, which stay after the script stops.
+ * Checks that {@link ScriptInputPlugin} hands the local keys, mouse buttons, chat lines and played frames to the local hooks, keeps the local
+ * information, the zoom, the camera lock and the pause switches to local code, and calls no local hook in a replay or without a submitter or a
+ * script.
  */
 final class ScriptInputPluginTest {
     private static final int KEY_Q = 0x51;
     private static final int KEY_W = 0x57;
+
     private static final int MAP_TILE_SIZE = 4;
     private static final int UNIT_CAPACITY = 16;
+
     private static final long SEED = 1;
     /**
-     * An instruction budget that an endless loop of shared code runs out of at once, which stops the script.
+     * A step limit that an endless loop of shared code reaches at once, which stops the script.
      */
-    private static final int STOP_BUDGET = 100_000;
+    private static final int STOP_STEP_LIMIT = 100_000;
+
+    /**
+     * The zoom and the zoom limits of the client's game view in {@link RecordingCameraZoom}.
+     */
+    private static final float CLIENT_ZOOM = 1.25f;
+    private static final float CLIENT_MINIMUM_ZOOM = 0.5f;
+    private static final float CLIENT_MAXIMUM_ZOOM = 1.75f;
+
     private static final @NotNull String MANIFEST = "{\"name\": \"Test\", \"main\": \"main.js\", \"api\": \"1\"}";
     /**
      * Logs every local event and consumes the presses of Q, the right button and the chat lines that start with {@code !}, which it also
@@ -67,7 +76,6 @@ final class ScriptInputPluginTest {
                                                       }
                                                   }
                                                   """;
-
     /**
      * Logs the local information on every played frame; at frame 2 it moves the local screen and sends the frame on a channel.
      */
@@ -83,7 +91,7 @@ final class ScriptInputPluginTest {
                                                         }
                                                         """;
     /**
-     * Reads the local information in shared code (the top level, onStart, onFrame and core) and in onLocalFrame.
+     * Reads the local information in shared code (the top level, {@code onStart}, {@code onFrame} and {@code core}) and in {@code onLocalFrame}.
      */
     private static final @NotNull String SHARED_SCRIPT = """
                                                          var results = [];
@@ -173,7 +181,52 @@ final class ScriptInputPluginTest {
                                                                    log.info(results.splice(0).join(', '));
                                                                }
                                                                """;
-
+    /**
+     * Reads and sets the zoom in shared code and in local code, at once, beyond the zoom limits and eased, and with a wrong zoom or duration.
+     */
+    private static final @NotNull String ZOOM_SCRIPT = """
+                                                       var results = [];
+                                                       function attempt(name, call) {
+                                                           try {
+                                                               results.push(name + ' ' + call());
+                                                           } catch (error) {
+                                                               results.push(name + ' ' + error.name);
+                                                           }
+                                                       }
+                                                       function onFrame(frame) {
+                                                           attempt('shared', function () {
+                                                               return local.setZoom(2);
+                                                           });
+                                                           log.info(results.splice(0).join(', '));
+                                                       }
+                                                       function onLocalFrame(frame) {
+                                                           attempt('zoom', function () {
+                                                               return local.getZoom() + ' ' + local.getMinimumZoom() + ' ' + local.getMaximumZoom();
+                                                           });
+                                                           attempt('set', function () {
+                                                               return local.setZoom(1.5);
+                                                           });
+                                                           attempt('large', function () {
+                                                               return local.setZoom(1e39);
+                                                           });
+                                                           attempt('small', function () {
+                                                               return local.setZoom(1e-50);
+                                                           });
+                                                           attempt('eased', function () {
+                                                               return local.setZoom(0.5, 1500);
+                                                           });
+                                                           attempt('zero', function () {
+                                                               return local.setZoom(0);
+                                                           });
+                                                           attempt('duration', function () {
+                                                               return local.setZoom(1, -1);
+                                                           });
+                                                           attempt('number', function () {
+                                                               return local.setZoom(NaN);
+                                                           });
+                                                           log.info(results.splice(0).join(', '));
+                                                       }
+                                                       """;
     /**
      * Calls the pause switches in shared code, with a wrong switch, and in local code, where it lets the keys reach the hooks in a pause and keeps
      * the pointer at the resume.
@@ -211,6 +264,46 @@ final class ScriptInputPluginTest {
                                                                    log.info(results.splice(0).join(', '));
                                                                }
                                                                """;
+
+    /**
+     * Records the zooms set on a game view whose zoom is {@link #CLIENT_ZOOM} once it is known.
+     */
+    private static final class RecordingCameraZoom implements ScrCameraZoom {
+        private final @NotNull List<String> zooms;
+
+        private boolean known;
+
+        private RecordingCameraZoom() {
+            this.zooms = new ArrayList<>();
+
+            this.known = false;
+        }
+
+        @Override
+        public boolean isKnown() {
+            return this.known;
+        }
+
+        @Override
+        public float getZoom() {
+            return CLIENT_ZOOM;
+        }
+
+        @Override
+        public float getMinimumZoom() {
+            return CLIENT_MINIMUM_ZOOM;
+        }
+
+        @Override
+        public float getMaximumZoom() {
+            return CLIENT_MAXIMUM_ZOOM;
+        }
+
+        @Override
+        public void setZoom(float zoom, long durationMilliseconds) {
+            this.zooms.add(zoom + " " + durationMilliseconds);
+        }
+    }
 
     /**
      * Records the submitted commands.
@@ -252,203 +345,255 @@ final class ScriptInputPluginTest {
      * Creates a started runtime of a script over a game; its info messages go to a list.
      */
     private static @NotNull ScriptRuntime startRuntime(@NotNull List<String> messages, @NotNull Game game, @NotNull String script) throws IOException {
-        return startRuntime(messages, game, script, ScriptRuntime.INSTRUCTION_BUDGET);
+        return startRuntime(messages, game, script, ScriptRuntime.STEP_LIMIT);
     }
 
     /**
-     * Creates a started runtime of a script over a game with an instruction budget; its info messages go to a list.
+     * Creates a started runtime of a script over a game with a step limit; its info messages go to a list.
      */
-    private static @NotNull ScriptRuntime startRuntime(@NotNull List<String> messages, @NotNull Game game, @NotNull String script, int budget) throws IOException {
+    private static @NotNull ScriptRuntime startRuntime(@NotNull List<String> messages, @NotNull Game game, @NotNull String script,
+                                                       long stepLimit) throws IOException {
         ScriptPackage scriptPackage = ScriptPackage.create(ScriptManifest.parse(MANIFEST.getBytes(StandardCharsets.UTF_8)),
                                                            Map.of("main.js", script.getBytes(StandardCharsets.UTF_8)), Map.of());
         ScriptLogOutput logOutput = (level, moduleName, message) -> messages.add(level == LogLevel.INFO ? message : level + " " + message);
-        ScriptRuntime runtime = ScriptRuntime.create(scriptPackage, game, ScriptResources.EMPTY, SEED, budget, logOutput);
+        ScriptRuntime runtime = ScriptRuntime.create(TestScriptHostUtils.getHost(),
+                                                     scriptPackage, game, ScriptResources.EMPTY, SEED, stepLimit, logOutput);
 
         runtime.start();
 
         return runtime;
     }
 
+
     @Test
     void local_hooks_receive_the_keys_buttons_and_chat_lines_and_consume_when_asked() throws IOException {
         List<String> messages = new ArrayList<>();
-        ScriptRuntime runtime = startRuntime(messages);
-        RecordingSubmitter submitter = new RecordingSubmitter();
-        LocalView view = new LocalView();
-        ScriptInputPlugin plugin = new ScriptInputPlugin(() -> runtime, () -> submitter, view);
 
-        Assertions.assertFalse(plugin.onKeyInput(new ScrKeyInput(KEY_W, true, ScrInputModifiers.SHIFT)), "a key the hook does not consume");
+        try (ScriptRuntime runtime = startRuntime(messages)) {
+            RecordingSubmitter submitter = new RecordingSubmitter();
+            LocalView view = new LocalView();
+            ScriptInputPlugin plugin = new ScriptInputPlugin(() -> runtime, () -> submitter, view);
 
-        view.setView(640, 320, 100, 50);
+            Assertions.assertFalse(plugin.onKeyInput(new ScrKeyInput(KEY_W, true, ScrInputModifiers.SHIFT)), "a key the hook does not consume");
 
-        Assertions.assertTrue(plugin.onKeyInput(new ScrKeyInput(KEY_Q, true, ScrInputModifiers.CONTROL | ScrInputModifiers.ALT)));
-        Assertions.assertTrue(plugin.onKeyInput(new ScrKeyInput(KEY_Q, false, 0)), "a consumed release is reported as consumed");
-        Assertions.assertFalse(plugin.onMouseInput(new ScrMouseInput(ScrMouseInput.Button.LEFT, true, 0, 10, 20)));
-        Assertions.assertTrue(plugin.onMouseInput(new ScrMouseInput(ScrMouseInput.Button.RIGHT, true, ScrInputModifiers.SHIFT, 300, 200)));
-        Assertions.assertFalse(plugin.onMouseInput(new ScrMouseInput(ScrMouseInput.Button.RIGHT, false, 0, 300, 200)), "no up hook");
-        Assertions.assertFalse(plugin.onChatInput("hello"));
-        Assertions.assertTrue(plugin.onChatInput("!ready"));
-        Assertions.assertEquals(List.of("key down W null true false false",
-                                        "key down Q (740, 370) false true true",
-                                        "key up Q (740, 370) false false false",
-                                        "mouse down Left (10, 20) false false false",
-                                        "mouse down Right (300, 200) true false false",
-                                        "chat hello false",
-                                        "chat !ready false"), messages);
-        Assertions.assertEquals(1, submitter.commands.size(), "the hook's send is submitted at once");
-        Assertions.assertFalse(runtime.isReadOnly(), "the game is writable again after a local hook");
+            view.setView(640, 320, 100, 50);
+
+            Assertions.assertTrue(plugin.onKeyInput(new ScrKeyInput(KEY_Q, true, ScrInputModifiers.CONTROL | ScrInputModifiers.ALT)));
+            Assertions.assertTrue(plugin.onKeyInput(new ScrKeyInput(KEY_Q, false, 0)), "a consumed release is reported as consumed");
+            Assertions.assertFalse(plugin.onMouseInput(new ScrMouseInput(ScrMouseInput.Button.LEFT, true, 0, 10, 20)));
+            Assertions.assertTrue(plugin.onMouseInput(new ScrMouseInput(ScrMouseInput.Button.RIGHT, true, ScrInputModifiers.SHIFT, 300, 200)));
+            Assertions.assertFalse(plugin.onMouseInput(new ScrMouseInput(ScrMouseInput.Button.RIGHT, false, 0, 300, 200)), "no up hook");
+            Assertions.assertFalse(plugin.onChatInput("hello"));
+            Assertions.assertTrue(plugin.onChatInput("!ready"));
+            Assertions.assertEquals(List.of("key down W null true false false",
+                                            "key down Q (740, 370) false true true",
+                                            "key up Q (740, 370) false false false",
+                                            "mouse down Left (10, 20) false false false",
+                                            "mouse down Right (300, 200) true false false",
+                                            "chat hello false",
+                                            "chat !ready false"), messages);
+            Assertions.assertEquals(1, submitter.commands.size(), "the hook's send is submitted at once");
+            Assertions.assertFalse(runtime.isReadOnly(), "the game is writable again after a local hook");
+        }
     }
 
     @Test
     void a_game_without_a_submitter_or_a_script_calls_no_local_hook() throws IOException {
         List<String> messages = new ArrayList<>();
-        ScriptRuntime runtime = startRuntime(messages);
-        RecordingSubmitter submitter = new RecordingSubmitter();
-        ScriptInputPlugin replay = new ScriptInputPlugin(() -> runtime, () -> null, new LocalView());
-        ScriptInputPlugin withoutScript = new ScriptInputPlugin(() -> null, () -> submitter, new LocalView());
 
-        Assertions.assertFalse(replay.onKeyInput(new ScrKeyInput(KEY_Q, true, 0)));
-        Assertions.assertFalse(replay.onMouseInput(new ScrMouseInput(ScrMouseInput.Button.RIGHT, true, 0, 1, 1)));
-        Assertions.assertFalse(replay.onChatInput("!ready"));
-        Assertions.assertFalse(withoutScript.onKeyInput(new ScrKeyInput(KEY_Q, true, 0)));
-        Assertions.assertFalse(withoutScript.onChatInput("!ready"));
-        Assertions.assertEquals(List.of(), messages);
-        Assertions.assertEquals(List.of(), submitter.commands);
+        try (ScriptRuntime runtime = startRuntime(messages)) {
+            RecordingSubmitter submitter = new RecordingSubmitter();
+            ScriptInputPlugin replay = new ScriptInputPlugin(() -> runtime, () -> null, new LocalView());
+            ScriptInputPlugin withoutScript = new ScriptInputPlugin(() -> null, () -> submitter, new LocalView());
+
+            Assertions.assertFalse(replay.onKeyInput(new ScrKeyInput(KEY_Q, true, 0)));
+            Assertions.assertFalse(replay.onMouseInput(new ScrMouseInput(ScrMouseInput.Button.RIGHT, true, 0, 1, 1)));
+            Assertions.assertFalse(replay.onChatInput("!ready"));
+            Assertions.assertFalse(withoutScript.onKeyInput(new ScrKeyInput(KEY_Q, true, 0)));
+            Assertions.assertFalse(withoutScript.onChatInput("!ready"));
+            Assertions.assertEquals(List.of(), messages);
+            Assertions.assertEquals(List.of(), submitter.commands);
+        }
     }
 
     @Test
     void on_local_frame_reads_the_local_information_and_moves_only_the_local_screen() throws IOException {
         List<String> messages = new ArrayList<>();
         Game game = createGame();
-        ScriptRuntime runtime = startRuntime(messages, game, FRAME_SCRIPT);
-        RecordingSubmitter submitter = new RecordingSubmitter();
-        LocalView view = game.getInterfaceLink().getLocalView();
-        ScriptInputPlugin plugin = new ScriptInputPlugin(() -> runtime, () -> submitter, view);
 
-        plugin.onFramePlayed(1);
+        try (ScriptRuntime runtime = startRuntime(messages, game, FRAME_SCRIPT)) {
+            RecordingSubmitter submitter = new RecordingSubmitter();
+            LocalView view = game.getInterfaceLink().getLocalView();
+            ScriptInputPlugin plugin = new ScriptInputPlugin(() -> runtime, () -> submitter, view);
 
-        view.setView(640, 320, 100, 50);
-        view.setScreenGeometry(640, 480, LocalView.calculatePlayViewRows(480), 2000, 1000);
-        view.takeWritten();
-        game.getInterfaceLink().getLocalInterface().setChatMode(1);
+            plugin.onFramePlayed(1);
 
-        long stateHash = game.getEngineGame().computeStateHash();
+            view.setView(640, 320, 100, 50);
+            view.setScreenGeometry(640, 480, LocalView.calculatePlayViewRows(480), 2000, 1000);
+            view.takeWritten();
+            game.getInterfaceLink().getLocalInterface().setChatMode(1);
 
-        plugin.onFramePlayed(2);
+            long stateHash = game.getEngineGame().computeStateHash();
 
-        Assertions.assertEquals(List.of("frame 1 null false false null null 0",
-                                        "frame 2 null false true (640, 320) (740, 370) 0",
-                                        "moved true (96, 1000)"), messages);
-        Assertions.assertEquals(96, view.getScreenX(), "the local screen moved, clamped to the map");
-        Assertions.assertEquals(1000, view.getScreenY());
-        Assertions.assertTrue(view.takeWritten(), "the client applies the move");
-        Assertions.assertEquals(stateHash, game.getEngineGame().computeStateHash(), "the game state did not change");
-        Assertions.assertEquals(1, submitter.commands.size(), "the hook's send is submitted at once");
-        Assertions.assertFalse(runtime.isReadOnly(), "the game is writable again after a local hook");
+            plugin.onFramePlayed(2);
+
+            Assertions.assertEquals(List.of("frame 1 null false false null null 0",
+                                            "frame 2 null false true (640, 320) (740, 370) 0",
+                                            "moved true (96, 1000)"), messages);
+            Assertions.assertEquals(96, view.getScreenX(), "the local screen moved, clamped to the map");
+            Assertions.assertEquals(1000, view.getScreenY());
+            Assertions.assertTrue(view.takeWritten(), "the client applies the move");
+            Assertions.assertEquals(stateHash, game.getEngineGame().computeStateHash(), "the game state did not change");
+            Assertions.assertEquals(1, submitter.commands.size(), "the hook's send is submitted at once");
+            Assertions.assertFalse(runtime.isReadOnly(), "the game is writable again after a local hook");
+        }
     }
 
     @Test
     void a_replay_calls_on_local_frame_without_a_local_player_and_drops_its_sends() throws IOException {
         List<String> messages = new ArrayList<>();
         Game game = createGame();
-        ScriptRuntime runtime = startRuntime(messages, game, FRAME_SCRIPT);
-        RecordingSubmitter submitter = new RecordingSubmitter();
-        ScriptInputPlugin replay = new ScriptInputPlugin(() -> runtime, () -> null, game.getInterfaceLink().getLocalView());
 
-        game.setReplayPlayback(true);
-        replay.onFramePlayed(2);
-        runtime.submitCommands(submitter);
+        try (ScriptRuntime runtime = startRuntime(messages, game, FRAME_SCRIPT)) {
+            RecordingSubmitter submitter = new RecordingSubmitter();
+            ScriptInputPlugin replay = new ScriptInputPlugin(() -> runtime, () -> null, game.getInterfaceLink().getLocalView());
 
-        Assertions.assertEquals(List.of("frame 2 null true false null null 0", "moved false null"), messages);
-        Assertions.assertFalse(replay.onKeyInput(new ScrKeyInput(KEY_Q, true, 0)), "a replay calls no input hook");
-        Assertions.assertEquals(List.of(), submitter.commands, "a replay drops the sends of onLocalFrame");
+            game.setReplayPlayback(true);
+            replay.onFramePlayed(2);
+            runtime.submitCommands(submitter);
+
+            Assertions.assertEquals(List.of("frame 2 null true false null null 0", "moved false null"), messages);
+            Assertions.assertFalse(replay.onKeyInput(new ScrKeyInput(KEY_Q, true, 0)), "a replay calls no input hook");
+            Assertions.assertEquals(List.of(), submitter.commands, "a replay drops the sends of onLocalFrame");
+        }
     }
 
     @Test
     void shared_code_cannot_read_the_local_information() throws IOException {
         List<String> messages = new ArrayList<>();
         Game game = createGame();
-        ScriptRuntime runtime = startRuntime(messages, game, SHARED_SCRIPT);
-        ScriptInputPlugin plugin = new ScriptInputPlugin(() -> runtime, () -> null, game.getInterfaceLink().getLocalView());
 
-        runtime.runFrame(1);
-        plugin.onFramePlayed(1);
+        try (ScriptRuntime runtime = startRuntime(messages, game, SHARED_SCRIPT)) {
+            ScriptInputPlugin plugin = new ScriptInputPlugin(() -> runtime, () -> null, game.getInterfaceLink().getLocalView());
 
-        Assertions.assertEquals(List.of("top TypeError, start TypeError, core TypeError, frame TypeError, screen TypeError",
-                                        "top TypeError, start TypeError, core TypeError, frame TypeError, screen TypeError, local frame read"),
-                                messages);
+            runtime.runFrame(1);
+            plugin.onFramePlayed(1);
+
+            Assertions.assertEquals(List.of("top TypeError, start TypeError, core TypeError, frame TypeError, screen TypeError",
+                                            "top TypeError, start TypeError, core TypeError, frame TypeError, screen TypeError, local frame read"),
+                                    messages);
+        }
     }
 
     @Test
     void local_code_locks_the_camera_input_and_the_lock_stays_after_the_script_stops() throws IOException {
         List<String> messages = new ArrayList<>();
         Game game = createGame();
-        ScriptRuntime runtime = startRuntime(messages, game, CAMERA_SCRIPT, STOP_BUDGET);
-        ScriptInputPlugin plugin = new ScriptInputPlugin(() -> runtime, () -> null, game.getInterfaceLink().getLocalView());
 
-        for (ScrCameraInput input : ScrCameraInput.values()) {
-            Assertions.assertFalse(plugin.isCameraInputBlocked(input), input::name);
+        try (ScriptRuntime runtime = startRuntime(messages, game, CAMERA_SCRIPT, STOP_STEP_LIMIT)) {
+            ScriptInputPlugin plugin = new ScriptInputPlugin(() -> runtime, () -> null, game.getInterfaceLink().getLocalView());
+
+            for (ScrCameraInput input : ScrCameraInput.values()) {
+                Assertions.assertFalse(plugin.isCameraInputBlocked(input), input::name);
+            }
+
+            plugin.onFramePlayed(1);
+
+            Assertions.assertTrue(plugin.isCameraInputBlocked(ScrCameraInput.EDGE_SCROLL));
+            Assertions.assertFalse(plugin.isCameraInputBlocked(ScrCameraInput.KEY_SCROLL));
+            Assertions.assertTrue(plugin.isCameraInputBlocked(ScrCameraInput.MINIMAP));
+            Assertions.assertFalse(plugin.isCameraInputBlocked(ScrCameraInput.HOTKEYS));
+            Assertions.assertTrue(plugin.isCameraInputBlocked(ScrCameraInput.ZOOM));
+
+            plugin.onFramePlayed(2);
+
+            Assertions.assertFalse(plugin.isCameraInputBlocked(ScrCameraInput.ZOOM), "released");
+
+            runtime.runFrame(3);
+            plugin.onFramePlayed(3);
+
+            Assertions.assertTrue(runtime.isStopped());
+            Assertions.assertTrue(plugin.isCameraInputBlocked(ScrCameraInput.EDGE_SCROLL), "the lock stays as last set");
+            Assertions.assertTrue(plugin.isCameraInputBlocked(ScrCameraInput.MINIMAP), "the lock stays as last set");
+            Assertions.assertFalse(plugin.isCameraInputBlocked(ScrCameraInput.ZOOM));
+            Assertions.assertEquals(List.of("frame 1 false false", "frame 2 false true"), messages.subList(0, 2));
+            Assertions.assertEquals(3, messages.size(), "the stop is logged, the stopped script runs no local frame");
+            Assertions.assertFalse(new ScriptInputPlugin(() -> null, () -> null, new LocalView()).isCameraInputBlocked(ScrCameraInput.ZOOM),
+                                   "a game without a script blocks nothing");
         }
-
-        plugin.onFramePlayed(1);
-
-        Assertions.assertTrue(plugin.isCameraInputBlocked(ScrCameraInput.EDGE_SCROLL));
-        Assertions.assertFalse(plugin.isCameraInputBlocked(ScrCameraInput.KEY_SCROLL));
-        Assertions.assertTrue(plugin.isCameraInputBlocked(ScrCameraInput.MINIMAP));
-        Assertions.assertFalse(plugin.isCameraInputBlocked(ScrCameraInput.HOTKEYS));
-        Assertions.assertTrue(plugin.isCameraInputBlocked(ScrCameraInput.ZOOM));
-
-        plugin.onFramePlayed(2);
-
-        Assertions.assertFalse(plugin.isCameraInputBlocked(ScrCameraInput.ZOOM), "released");
-
-        runtime.runFrame(3);
-        plugin.onFramePlayed(3);
-
-        Assertions.assertTrue(runtime.isStopped());
-        Assertions.assertTrue(plugin.isCameraInputBlocked(ScrCameraInput.EDGE_SCROLL), "the lock stays as last set");
-        Assertions.assertTrue(plugin.isCameraInputBlocked(ScrCameraInput.MINIMAP), "the lock stays as last set");
-        Assertions.assertFalse(plugin.isCameraInputBlocked(ScrCameraInput.ZOOM));
-        Assertions.assertEquals(List.of("frame 1 false false", "frame 2 false true"), messages.subList(0, 2));
-        Assertions.assertEquals(3, messages.size(), "the stop is logged, the stopped script runs no local frame");
-        Assertions.assertFalse(new ScriptInputPlugin(() -> null, () -> null, new LocalView()).isCameraInputBlocked(ScrCameraInput.ZOOM),
-                               "a game without a script blocks nothing");
     }
 
     @Test
     void the_camera_lock_works_in_local_code_only_and_checks_its_arguments() throws IOException {
         List<String> messages = new ArrayList<>();
         Game game = createGame();
-        ScriptRuntime runtime = startRuntime(messages, game, CAMERA_CHECK_SCRIPT);
-        ScriptInputPlugin plugin = new ScriptInputPlugin(() -> runtime, () -> null, game.getInterfaceLink().getLocalView());
 
-        runtime.runFrame(1);
-        plugin.onFramePlayed(1);
+        try (ScriptRuntime runtime = startRuntime(messages, game, CAMERA_CHECK_SCRIPT)) {
+            ScriptInputPlugin plugin = new ScriptInputPlugin(() -> runtime, () -> null, game.getInterfaceLink().getLocalView());
 
-        Assertions.assertEquals(List.of("set TypeError, read TypeError",
-                                        "id RangeError, kind TypeError, enabled TypeError, lock undefined, read false"), messages);
-        Assertions.assertTrue(plugin.isCameraInputBlocked(ScrCameraInput.HOTKEYS));
-        Assertions.assertFalse(plugin.isCameraInputBlocked(ScrCameraInput.ZOOM), "neither the shared call nor a wrong switch locks");
+            runtime.runFrame(1);
+            plugin.onFramePlayed(1);
+
+            Assertions.assertEquals(List.of("set TypeError, read TypeError",
+                                            "id RangeError, kind TypeError, enabled TypeError, lock undefined, read false"), messages);
+            Assertions.assertTrue(plugin.isCameraInputBlocked(ScrCameraInput.HOTKEYS));
+            Assertions.assertFalse(plugin.isCameraInputBlocked(ScrCameraInput.ZOOM), "neither the shared call nor a wrong switch locks");
+        }
+    }
+
+    @Test
+    void local_code_reads_and_sets_only_the_client_zoom_once_it_is_known() throws IOException {
+        List<String> messages = new ArrayList<>();
+        Game game = createGame();
+
+        try (ScriptRuntime runtime = startRuntime(messages, game, ZOOM_SCRIPT)) {
+            ScriptInputPlugin plugin = new ScriptInputPlugin(() -> runtime, () -> null, game.getInterfaceLink().getLocalView());
+            RecordingCameraZoom zoom = new RecordingCameraZoom();
+
+            runtime.runFrame(1);
+            plugin.onFramePlayed(1);
+            game.getInterfaceLink().setCameraZoom(zoom);
+            plugin.onFramePlayed(1);
+
+            zoom.known = true;
+
+            long stateHash = game.getEngineGame().computeStateHash();
+
+            plugin.onFramePlayed(1);
+
+            Assertions.assertEquals(List.of("shared TypeError",
+                                            "zoom null null null, set false, large false, small false, eased false, " +
+                                            "zero RangeError, duration RangeError, number TypeError",
+                                            "zoom null null null, set false, large false, small false, eased false, " +
+                                            "zero RangeError, duration RangeError, number TypeError",
+                                            "zoom 1.25 0.5 1.75, set true, large true, small true, eased true, " +
+                                            "zero RangeError, duration RangeError, number TypeError"),
+                                    messages);
+            Assertions.assertEquals(List.of("1.5 0", "1.75 0", "0.5 0", "0.5 1500"), zoom.zooms, "only the known zoom is set, within its limits");
+            Assertions.assertEquals(stateHash, game.getEngineGame().computeStateHash(), "the game state did not change");
+        }
     }
 
     @Test
     void the_pause_switches_work_in_local_code_only_and_answer_for_the_plugin() throws IOException {
         List<String> messages = new ArrayList<>();
         Game game = createGame();
-        ScriptRuntime runtime = startRuntime(messages, game, PAUSE_SWITCH_SCRIPT);
-        ScriptInputPlugin plugin = new ScriptInputPlugin(() -> runtime, () -> null, game.getInterfaceLink().getLocalView());
-        ScriptInputPlugin withoutScript = new ScriptInputPlugin(() -> null, () -> null, new LocalView());
 
-        Assertions.assertFalse(plugin.isKeyInputTakenWhileTriggerPaused(), "no keys in a trigger pause at the start");
-        Assertions.assertTrue(plugin.isPointerRecentredAtUnpause(), "the pointer moves at the resume at the start");
+        try (ScriptRuntime runtime = startRuntime(messages, game, PAUSE_SWITCH_SCRIPT)) {
+            ScriptInputPlugin plugin = new ScriptInputPlugin(() -> runtime, () -> null, game.getInterfaceLink().getLocalView());
+            ScriptInputPlugin withoutScript = new ScriptInputPlugin(() -> null, () -> null, new LocalView());
 
-        runtime.runFrame(1);
-        plugin.onFramePlayed(1);
+            Assertions.assertFalse(plugin.isKeyInputTakenWhileTriggerPaused(), "no keys in a trigger pause at the start");
+            Assertions.assertTrue(plugin.isPointerRecentredAtUnpause(), "the pointer moves at the resume at the start");
 
-        Assertions.assertEquals(List.of("keys TypeError, pointer TypeError", "start false true, switch TypeError, set true false"), messages);
-        Assertions.assertTrue(plugin.isKeyInputTakenWhileTriggerPaused());
-        Assertions.assertFalse(plugin.isPointerRecentredAtUnpause());
-        Assertions.assertFalse(withoutScript.isKeyInputTakenWhileTriggerPaused(), "a game without a script takes no keys in a trigger pause");
-        Assertions.assertTrue(withoutScript.isPointerRecentredAtUnpause(), "a game without a script moves the pointer");
+            runtime.runFrame(1);
+            plugin.onFramePlayed(1);
+
+            Assertions.assertEquals(List.of("keys TypeError, pointer TypeError", "start false true, switch TypeError, set true false"), messages);
+            Assertions.assertTrue(plugin.isKeyInputTakenWhileTriggerPaused());
+            Assertions.assertFalse(plugin.isPointerRecentredAtUnpause());
+            Assertions.assertFalse(withoutScript.isKeyInputTakenWhileTriggerPaused(), "a game without a script takes no keys in a trigger pause");
+            Assertions.assertTrue(withoutScript.isPointerRecentredAtUnpause(), "a game without a script moves the pointer");
+        }
     }
 }

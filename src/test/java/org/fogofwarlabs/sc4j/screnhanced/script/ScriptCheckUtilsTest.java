@@ -24,7 +24,7 @@ final class ScriptCheckUtilsTest {
     private static @NotNull List<String> check(@NotNull Path folder, @NotNull Map<String, String> files) throws IOException {
         ScriptMapScenario.writeFolder(folder, files);
 
-        return ScriptCheckUtils.check(folder).stream().map(ScriptFinding::toString).toList();
+        return ScriptCheckUtils.check(TestScriptHostUtils.getHost(), folder).stream().map(ScriptFinding::toString).toList();
     }
 
     /**
@@ -44,10 +44,11 @@ final class ScriptCheckUtilsTest {
     }
 
     private static int runCheckCommand(@NotNull Path folder) {
-        return ScriptTool.run(new String[]{ScriptTool.CHECK_COMMAND, folder.toString()},
+        return ScriptTool.run(TestScriptHostUtils.getHost(), new String[]{ScriptTool.CHECK_COMMAND, folder.toString()},
                               new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8),
                               new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8));
     }
+
 
     @Test
     void check_should_find_nothing_in_a_clean_folder(@TempDir @NotNull Path folder) throws IOException {
@@ -80,38 +81,34 @@ final class ScriptCheckUtilsTest {
 
     @Test
     void check_should_report_a_syntax_error_with_its_line(@TempDir @NotNull Path folder) throws IOException {
-        Assertions.assertEquals(List.of("main.js:3: error: syntax error"),
-                                check(folder, withManifest("main.js", "function onStart() {\n    var total = 1;\n    total = total +;\n}\n")));
+        List<String> findings = check(folder, withManifest("main.js", "function onStart() {\n    var total = 1;\n    total = total +;\n}\n"));
+
+        Assertions.assertEquals(1, findings.size(), findings::toString);
+        Assertions.assertTrue(findings.getFirst().startsWith("main.js:3: error: SyntaxError: "), findings::toString);
         Assertions.assertEquals(1, runCheckCommand(folder));
     }
 
     @Test
-    void check_should_name_the_syntax_that_rhino_lacks(@TempDir @NotNull Path folder) throws IOException {
-        Assertions.assertEquals(List.of("async.js:2: error: missing ; before statement (Rhino 1.8.1 has no async and await; use promises, or " +
-                                        "compile TypeScript with target ES5)",
-                                        "class.js:1: error: identifier is a reserved word: class (Rhino 1.8.1 has no class syntax; use functions " +
-                                        "and prototypes, or compile TypeScript with target ES5)",
-                                        "const-count.js:1: error: syntax error (Rhino 1.8.1 has no for (const ...); use let, or compile TypeScript " +
-                                        "with target ES5)",
-                                        "const-in.js:1: error: syntax error (Rhino 1.8.1 has no for (const ...); use let, or compile TypeScript " +
-                                        "with target ES5)",
-                                        "const.js:1: error: syntax error (Rhino 1.8.1 has no for (const ...); use let, or compile TypeScript with " +
-                                        "target ES5)",
-                                        "export.js:1: error: identifier is a reserved word: export (Rhino 1.8.1 has no import and export; use " +
-                                        "require and module.exports, or compile TypeScript with module commonjs)",
-                                        "spread.js:1: error: syntax error (Rhino 1.8.1 has no spread ... and no rest element in destructuring, " +
-                                        "only rest parameters; compile TypeScript with target ES5)",
-                                        "super.js:2: error: super should be inside a shorthand function (Rhino 1.8.1 has no class syntax and takes " +
-                                        "super only in object literal methods; use functions and prototypes, or compile TypeScript with target ES5)"),
-                                check(folder, withManifest("class.js", "class Marine {}\n",
-                                                           "async.js", "var x = 1;\nasync function load() {}\n",
-                                                           "spread.js", "log.info(...[1, 2]);\n",
-                                                           "super.js", "function Marine() {\n    super(...arguments);\n}\n",
-                                                           "const.js", "for (const unit of game.units.getAll()) {}\n",
-                                                           "const-in.js", "for (const key in game) {}\n",
-                                                           "const-count.js", "for (const index = 0; index < 1; ) {}\n",
+    void check_should_accept_the_syntax_of_the_script_host_and_name_module_syntax(@TempDir @NotNull Path folder) throws IOException {
+        List<String> findings = check(folder, withManifest("class.js", "class Marine {\n    #hp = 40;\n    static count = 0;\n}\n",
+                                                           "async.js", "var x = 1;\nasync function load() {\n    await null;\n}\n",
+                                                           "spread.js", "log.info(...[1, 2]);\nvar {first, ...rest} = {first: 1, second: 2};\n",
+                                                           "super.js", "class Medic extends Object {\n    constructor() {\n        super();\n    }\n}\n",
+                                                           "const.js", "for (const unit of game.units.getAll()) {\n    log.info(unit);\n}\n",
+                                                           "const-in.js", "for (const key in game) {\n    log.info(key);\n}\n",
+                                                           "loop.js", "for (let index = 0; index < 3; index++) {\n    game.every(1, () => log.info(index));\n}\n",
+                                                           "modern.js", "var value = game?.units ?? null;\nvar big = 2n ** 64n;\nvar last = [1, 2].at(-1);\n",
                                                            "export.js", "export var size = 1;\n",
-                                                           "rest.js", "function sum(...values) {\n    return values.length;\n}\n")));
+                                                           "import.js", "var x = 1;\nimport {size} from './export.js';\n"));
+
+        Assertions.assertEquals(2, findings.size(), findings::toString);
+        Assertions.assertTrue(findings.get(0).startsWith("export.js:1: error: SyntaxError: "), findings::toString);
+        Assertions.assertTrue(findings.get(1).startsWith("import.js:2: error: SyntaxError: "), findings::toString);
+
+        for (String finding : findings) {
+            Assertions.assertTrue(finding.endsWith(" (scripts have no import and export; use require and module.exports, or compile TypeScript " +
+                                                   "with module commonjs)"), findings::toString);
+        }
     }
 
     @Test
@@ -201,6 +198,27 @@ final class ScriptCheckUtilsTest {
     }
 
     @Test
+    void check_should_report_names_that_the_runtime_reserves_and_accept_undeclared_assignments(@TempDir @NotNull Path folder) throws IOException {
+        Assertions.assertEquals(List.of("main.js:1: error: The name __sc4jState starts with __sc4j, which the runtime reserves: the module fails to " +
+                                        "load.",
+                                        "other.js:2: error: The name __sc4jCount starts with __sc4j, which the runtime reserves: the module fails " +
+                                        "to load."),
+                                check(folder, withManifest("main.js", """
+                                                                      var __sc4jState = 1;
+                                                                      function onStart() {
+                                                                          total = 1;
+                                                                          [first, ...rest] = [1, 2];
+                                                                          function inner() { var __sc4jLocal = 2; return __sc4jLocal; }
+                                                                          log.info(total, first, rest, inner());
+                                                                      }
+                                                                      """, "other.js", """
+                                                                                       function onStart() {
+                                                                                           __sc4jCount = 1;
+                                                                                       }
+                                                                                       """)));
+    }
+
+    @Test
     void check_should_report_names_that_core_dat_lacks(@TempDir @NotNull Path folder) throws IOException {
         Assertions.assertEquals(List.of("main.js:2: error: core.dat has no table unit.",
                                         "main.js:3: error: core.dat.units has no function getMineralCosts.",
@@ -238,51 +256,6 @@ final class ScriptCheckUtilsTest {
                                                                           return local.getScreenPosition();
                                                                       }
                                                                       """, "own.js", "var local = {getPlayer: function () { return 1; }};\nlog.info(local.getPlayer());\n")));
-    }
-
-    @Test
-    void check_should_warn_of_a_const_in_a_loop(@TempDir @NotNull Path folder) throws IOException {
-        Assertions.assertEquals(List.of("main.js:4: warning: The const value in a loop keeps its first value in Rhino 1.8.1; use let.",
-                                        "main.js:8: warning: The const next in a loop keeps its first value in Rhino 1.8.1; use let."),
-                                check(folder, withManifest("main.js", """
-                                                                      const LIMIT = 3;
-                                                                      function onStart() {
-                                                                          for (var index = 0; index < LIMIT; index++) {
-                                                                              const value = index * 2;
-                                                                              log.info(value);
-                                                                          }
-                                                                          while (game.getFrame() < 0) {
-                                                                              { const next = 1; log.info(next); }
-                                                                          }
-                                                                          game.units.getAll().forEach(function (unit) {
-                                                                              const hp = unit.getHp();
-                                                                              log.info(hp);
-                                                                          });
-                                                                      }
-                                                                      """)));
-    }
-
-    @Test
-    void check_should_warn_of_functions_that_use_a_for_let_variable(@TempDir @NotNull Path folder) throws IOException {
-        Assertions.assertEquals(List.of("main.js:3: warning: The function uses index of the for (let ...) loop at line 2, which all iterations " +
-                                        "share in Rhino 1.8.1; copy it into a let inside the loop body.",
-                                        "main.js:6: warning: The function uses unit of the for (let ...) loop at line 5, which all iterations " +
-                                        "share in Rhino 1.8.1; copy it into a let inside the loop body."),
-                                check(folder, withManifest("main.js", """
-                                                                      function onStart() {
-                                                                          for (let index = 0; index < 3; index++) {
-                                                                              game.every(1, function () { log.info(index); });
-                                                                          }
-                                                                          for (let unit of game.units.getAll()) {
-                                                                              game.every(1, () => unit.kill());
-                                                                          }
-                                                                          for (let other = 0; other < 3; other++) {
-                                                                              let copy = other;
-                                                                              game.every(1, function () { log.info(copy); });
-                                                                              game.every(1, function (other) { log.info(other); });
-                                                                          }
-                                                                      }
-                                                                      """)));
     }
 
     @Test
@@ -327,7 +300,7 @@ final class ScriptCheckUtilsTest {
     void check_should_fail_for_a_path_that_is_no_folder(@TempDir @NotNull Path folder) throws IOException {
         Path file = Files.writeString(folder.resolve("main.js"), "");
 
-        Assertions.assertThrows(IOException.class, () -> ScriptCheckUtils.check(file));
+        Assertions.assertThrows(IOException.class, () -> ScriptCheckUtils.check(TestScriptHostUtils.getHost(), file));
         Assertions.assertEquals(1, runCheckCommand(file));
     }
 }

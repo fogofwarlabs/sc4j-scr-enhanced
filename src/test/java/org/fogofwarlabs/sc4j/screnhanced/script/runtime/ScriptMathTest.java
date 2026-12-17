@@ -3,24 +3,62 @@ package org.fogofwarlabs.sc4j.screnhanced.script.runtime;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
-import org.mozilla.javascript.Context;
-import org.mozilla.javascript.ContextFactory;
-import org.mozilla.javascript.ScriptableObject;
 
 import java.io.IOException;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.function.DoubleBinaryOperator;
 import java.util.function.DoubleUnaryOperator;
 
 /**
- * Tests that the script {@code Math} of {@link ScriptMath} has the members of Rhino's {@code Math} and gives the {@link StrictMath} results
- * with the ECMAScript special cases.
+ * Tests that the script {@code Math} has the standard members and gives the fixed libm results with the ECMAScript special cases.
  */
 final class ScriptMathTest {
     private static final double @NotNull [] SAMPLES = {
             -1e300, -1e10, -100, -3.7, -2.5, -1, -0.75, -0.5, -0.3, -1e-10, -0.0, 0, 1e-300, 1e-10, 0.3, 0.5, 0.75, 1, 1.5, 2, 2.5, 3.7, 10,
             100, 1e10, 1e300, Double.MIN_VALUE, Double.MAX_VALUE, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY
     };
+    private static final double @NotNull [] SECOND_SAMPLES = {-2, -0.5, -0.0, 0, 0.5, 1, 3, Double.NaN, Double.POSITIVE_INFINITY};
+
+    /**
+     * The calls of the samples whose result differs from the {@link StrictMath} one, with the bits of the result.
+     */
+    private static final @NotNull Map<String, Long> LIBM_RESULTS = createLibmResults();
+
+    private static @NotNull Map<String, Long> createLibmResults() {
+        Map<String, Long> results = new LinkedHashMap<>();
+
+        results.put(toCall("cosh", -1), 0x3ff8b07551d9f550L);
+        results.put(toCall("cosh", 1), 0x3ff8b07551d9f550L);
+        results.put(toCall("tanh", -0.3), 0xbfd2a4dda7d914f9L);
+        results.put(toCall("tanh", 0.3), 0x3fd2a4dda7d914f9L);
+        results.put(toCall("exp", 1), 0x4005bf0a8b145769L);
+        results.put(toCall("log10", 0.75), 0xbfbffbfc2bbc7803L);
+        results.put(toCall("atan2", -1e300, -2), 0xbff921fb54442d18L);
+        results.put(toCall("atan2", -1e300, -0.5), 0xbff921fb54442d18L);
+        results.put(toCall("atan2", 1e300, -2), 0x3ff921fb54442d18L);
+        results.put(toCall("atan2", 1e300, -0.5), 0x3ff921fb54442d18L);
+        results.put(toCall("atan2", Double.MAX_VALUE, -2), 0x3ff921fb54442d18L);
+        results.put(toCall("atan2", Double.MAX_VALUE, -0.5), 0x3ff921fb54442d18L);
+        results.put(toCall("pow", -1e10, -2), 0x3bc79ca10c924223L);
+        results.put(toCall("pow", 0.5, -0.5), 0x3ff6a09e667f3bcdL);
+        results.put(toCall("pow", 2, -0.5), 0x3fe6a09e667f3bcdL);
+        results.put(toCall("pow", 1e10, -2), 0x3bc79ca10c924223L);
+        results.put(toCall("pow", 1e10, -0.5), 0x3ee4f8b588e368f1L);
+        results.put(toCall("pow", Double.MAX_VALUE, 0.5), 0x5ff0000000000000L);
+
+        return results;
+    }
+
+    private static @NotNull String toCall(@NotNull String function, double argument) {
+        return "Math." + function + "(" + toScriptLiteral(argument) + ")";
+    }
+
+    private static @NotNull String toCall(@NotNull String function, double first, double second) {
+        return "Math." + function + "(" + toScriptLiteral(first) + ", " + toScriptLiteral(second) + ")";
+    }
 
     private static @NotNull String toScriptLiteral(double value) {
         if (Double.isNaN(value)) {
@@ -35,8 +73,7 @@ final class ScriptMathTest {
     }
 
     /**
-     * Runs a script that logs each result of a {@code Math} function as {@code Object.is}-comparable text: the number in hexadecimal
-     * bits, so that {@code -0} and every NaN stay apart from {@code 0}.
+     * Runs a script that logs the result of each expression as its bits in hexadecimal, or {@code NaN}.
      */
     private static @NotNull List<@NotNull String> runCalls(@NotNull List<@NotNull String> expressions) throws IOException {
         StringBuilder script = new StringBuilder("""
@@ -54,7 +91,9 @@ final class ScriptMathTest {
             script.append("log.info(bits(").append(expression).append("));\n");
         }
 
-        return ScriptRuntimeScenario.start(script.toString()).getInfoMessages();
+        try (ScriptRuntimeScenario scenario = ScriptRuntimeScenario.start(script.toString())) {
+            return scenario.getInfoMessages();
+        }
     }
 
     private static @NotNull String toBits(double value) {
@@ -74,39 +113,36 @@ final class ScriptMathTest {
             expectedBits.add(toBits(value));
         }
 
-        List<String> actual = runCalls(List.copyOf(expected.keySet()));
+        List<String> expressions = List.copyOf(expected.keySet());
+        List<String> actual = runCalls(expressions);
+        List<String> mismatches = new ArrayList<>();
 
         for (int index = 0; index < expectedBits.size(); index++) {
-            Assertions.assertEquals(expectedBits.get(index), actual.get(index), List.copyOf(expected.keySet()).get(index));
-        }
-    }
-
-    @Test
-    void math_has_the_members_of_rhinos_math() throws IOException {
-        TreeSet<String> rhinoMembers = new TreeSet<>();
-
-        try (Context context = new ContextFactory().enterContext()) {
-            ScriptableObject global = context.initSafeStandardObjects();
-            ScriptableObject math = (ScriptableObject) global.get("Math", global);
-
-            for (Object id : math.getAllIds()) {
-                rhinoMembers.add(String.valueOf(id));
+            if (!expectedBits.get(index).equals(actual.get(index))) {
+                mismatches.add(expressions.get(index) + " " + actual.get(index) + " expected " + expectedBits.get(index));
             }
         }
 
-        ScriptRuntimeScenario scenario = ScriptRuntimeScenario.start("""
-                                                                     log.info(Object.getOwnPropertyNames(Math).sort().join(','));
-                                                                     log.info(Object.prototype.toString.call(Math), Math.E === 2.718281828459045, Math.PI === 3.141592653589793, Math.LN2, Math.LN10,
-                                                                              Math.LOG2E, Math.LOG10E, Math.SQRT1_2, Math.SQRT2, Math.max.length, Math.hypot.length, Math.random.length);
-                                                                     """);
-
-        Assertions.assertEquals(String.join(",", rhinoMembers), scenario.getInfoMessages().getFirst());
-        Assertions.assertEquals("[object Math] true true 0.6931471805599453 2.302585092994046 1.4426950408889634 0.4342944819032518 "
-                                + "0.7071067811865476 1.4142135623730951 2 2 0", scenario.getInfoMessages().get(1));
+        Assertions.assertEquals(List.of(), mismatches, () -> String.join("\n", mismatches));
     }
 
     @Test
-    void math_functions_equal_strict_math() throws IOException {
+    void math_has_the_standard_members() throws IOException {
+        try (ScriptRuntimeScenario scenario = ScriptRuntimeScenario.start("""
+                                                                          log.info(Object.getOwnPropertyNames(Math).sort().join(','));
+                                                                          log.info(Object.prototype.toString.call(Math), Math.E === 2.718281828459045, Math.PI === 3.141592653589793, Math.LN2, Math.LN10,
+                                                                                   Math.LOG2E, Math.LOG10E, Math.SQRT1_2, Math.SQRT2, Math.max.length, Math.hypot.length, Math.random.length);
+                                                                          """)) {
+            Assertions.assertEquals("E,LN10,LN2,LOG10E,LOG2E,PI,SQRT1_2,SQRT2,abs,acos,acosh,asin,asinh,atan,atan2,atanh,cbrt,ceil,clz32,cos," +
+                                    "cosh,exp,expm1,f16round,floor,fround,hypot,imul,log,log10,log1p,log2,max,min,pow,random,round,sign,sin," +
+                                    "sinh,sqrt,sumPrecise,tan,tanh,trunc", scenario.getInfoMessages().getFirst());
+            Assertions.assertEquals("[object Math] true true 0.6931471805599453 2.302585092994046 1.4426950408889634 0.4342944819032518 " +
+                                    "0.7071067811865476 1.4142135623730951 2 2 0", scenario.getInfoMessages().get(1));
+        }
+    }
+
+    @Test
+    void math_functions_give_the_results_of_the_libm() throws IOException {
         Map<String, DoubleUnaryOperator> unary = new LinkedHashMap<>();
         Map<String, DoubleBinaryOperator> binary = new LinkedHashMap<>();
         Map<String, Double> expected = new LinkedHashMap<>();
@@ -131,6 +167,7 @@ final class ScriptMathTest {
         unary.put("ceil", StrictMath::ceil);
         unary.put("abs", Math::abs);
         unary.put("sign", Math::signum);
+
         binary.put("atan2", StrictMath::atan2);
         binary.put("pow", StrictMath::pow);
         binary.put("hypot", StrictMath::hypot);
@@ -139,17 +176,20 @@ final class ScriptMathTest {
 
         for (Map.Entry<String, DoubleUnaryOperator> function : unary.entrySet()) {
             for (double sample : SAMPLES) {
-                expected.put("Math." + function.getKey() + "(" + toScriptLiteral(sample) + ")", function.getValue().applyAsDouble(sample));
+                expected.put(toCall(function.getKey(), sample), function.getValue().applyAsDouble(sample));
             }
         }
 
         for (Map.Entry<String, DoubleBinaryOperator> function : binary.entrySet()) {
             for (double first : SAMPLES) {
-                for (double second : new double[]{-2, -0.5, -0.0, 0, 0.5, 1, 3, Double.NaN, Double.POSITIVE_INFINITY}) {
-                    expected.put("Math." + function.getKey() + "(" + toScriptLiteral(first) + ", " + toScriptLiteral(second) + ")",
-                                 function.getValue().applyAsDouble(first, second));
+                for (double second : SECOND_SAMPLES) {
+                    expected.put(toCall(function.getKey(), first, second), function.getValue().applyAsDouble(first, second));
                 }
             }
+        }
+
+        for (Map.Entry<String, Long> result : LIBM_RESULTS.entrySet()) {
+            Assertions.assertNotNull(expected.replace(result.getKey(), Double.longBitsToDouble(result.getValue())), result::getKey);
         }
 
         assertCalls(expected);
@@ -215,14 +255,14 @@ final class ScriptMathTest {
 
     @Test
     void math_converts_every_argument_in_order() throws IOException {
-        ScriptRuntimeScenario scenario = ScriptRuntimeScenario.start("""
-                                                                     const order = [];
-                                                                     const value = name => ({ valueOf() { order.push(name); return NaN; } });
-                                                                     Math.max(value('a'), value('b'), value('c'));
-                                                                     Math.atan2(value('d'), value('e'));
-                                                                     log.info(order.join(''));
-                                                                     """);
-
-        Assertions.assertEquals(List.of("abcde"), scenario.getInfoMessages(), scenario.getLines()::toString);
+        try (ScriptRuntimeScenario scenario = ScriptRuntimeScenario.start("""
+                                                                          const order = [];
+                                                                          const value = name => ({ valueOf() { order.push(name); return NaN; } });
+                                                                          Math.max(value('a'), value('b'), value('c'));
+                                                                          Math.atan2(value('d'), value('e'));
+                                                                          log.info(order.join(''));
+                                                                          """)) {
+            Assertions.assertEquals(List.of("abcde"), scenario.getInfoMessages(), scenario.getLines()::toString);
+        }
     }
 }

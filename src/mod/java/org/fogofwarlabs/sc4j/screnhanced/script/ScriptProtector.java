@@ -1,170 +1,94 @@
 package org.fogofwarlabs.sc4j.screnhanced.script;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.screnhanced.script.runtime.ScriptHook;
+import org.fogofwarlabs.sc4j.screnhanced.script.syntax.*;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.mozilla.javascript.*;
-import org.mozilla.javascript.ast.*;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Protects the scripts of a protected map ({@code pack --protect}): the text of a script becomes short and hard to read and runs as the
  * original does.
  * <p>
- * The protector parses a script with Rhino's parser under the settings of the runtime, removes the comments and every whitespace that does not
- * separate two tokens, and renames the variables, parameters, functions and catch variables that a function or a block inside a function
- * declares, with their uses, to short names. It keeps every name that the runtime or another module looks up by name: the declarations at the
- * top level of a module (hooks, module variables and functions), {@code module.exports}, {@code exports} and {@code require}, the globals and the
- * script API, property names, {@code require} ids, labels and the text of literals. A shorthand property keeps its property name
- * ({@code {count}} becomes {@code {count:a}}).
+ * The protector parses a script ({@link ScriptParser}), writes its tokens without the comments and without every whitespace that does not
+ * separate two tokens, and renames the variables, parameters, functions, classes and catch variables that a function or a scope inside a
+ * function declares, with their uses, to short names. It keeps every name that the runtime or another module looks up by name: the
+ * declarations at the top level of a module (hooks, module variables and functions), {@code module.exports}, {@code exports} and
+ * {@code require}, the globals and the script API, property names, labels and the text of literals. A shorthand property keeps its property
+ * name ({@code {count}} becomes {@code {count:a}}).
  * <p>
- * No name is renamed in a function or block that holds or encloses a {@code with} statement or a direct {@code eval} call, nor inside a
- * {@code with} statement. A catch variable that has the name of a variable visible at the catch clause keeps its name, as does that variable.
- * The protector copies some syntax as it is and keeps every name the copied text holds: XML, legacy let expressions, comprehensions and
- * generator expressions, and the parameter list of a function with a destructured parameter that has a default value.
+ * No name is renamed in a scope that holds or encloses a {@code with} statement or a direct {@code eval} call, nor inside a {@code with}
+ * statement. A catch variable that has the name of a variable visible at the catch clause keeps its name, as does that variable. A function
+ * declared in a block of non-strict code keeps its name, as do the bindings of that name in the scopes from the block to its function, and no
+ * binding of those scopes gets that name. The body of a function with a parameter that is not a plain name and the block of a catch clause
+ * give no binding a name of their parameters.
  * <p>
  * The protected text keeps the line of every token: each protected line holds tokens of one original line only, and a line break between two
- * tokens stays one line break, so that a protected line number, which Rhino errors carry, maps to one original line ({@link #getLines()}).
- * The protector parses the protected text again and refuses a result whose syntax tree differs from the original beyond the given names.
+ * tokens, also one inside a comment, stays one line break; a protected line number maps to one original line ({@link #getLines()}). The
+ * protector parses the protected text again and refuses a result whose tokens differ from the original beyond
+ * the given names or whose names refer to other bindings than the original names.
  */
 public final class ScriptProtector {
-    private static final int FIRST_LINE = 1;
     /**
-     * The first characters of a given name; {@code $} is left out, as Rhino names its own variables with it.
+     * The first characters of a given name.
      */
     private static final @NotNull String NAME_START_CHARACTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_";
     private static final @NotNull String NAME_PART_CHARACTERS = NAME_START_CHARACTERS + "0123456789";
     /**
-     * The names the protector never gives: the reserved words of Rhino, and names with a meaning of their own.
+     * The names besides the reserved words ({@link ScriptParser#isReservedWord}) that the protector never gives: contextual keywords, the
+     * reserved words of older editions, and names with a meaning of their own.
      */
     private static final @NotNull Set<String> AVOIDED_NAMES = Set.of(
-            "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete", "do", "else", "enum", "export", "extends",
-            "false", "finally", "for", "function", "if", "import", "in", "instanceof", "new", "null", "return", "super", "switch", "this", "throw",
-            "true", "try", "typeof", "var", "void", "while", "with", "yield", "let", "static", "implements", "interface", "package", "private",
-            "protected", "public", "await", "async", "of", "get", "set", "abstract", "boolean", "byte", "char", "double", "final", "float",
-            "goto", "int", "long", "native", "short", "synchronized", "throws", "transient", "volatile",
-            "arguments", "eval", "undefined", "NaN", "Infinity"
+            "await", "async", "of", "get", "set", "abstract", "boolean", "byte", "char", "double", "final", "float", "goto", "int", "long",
+            "native", "short", "synchronized", "throws", "transient", "volatile", "arguments", "eval", "undefined", "NaN", "Infinity"
     );
+
     /**
      * The characters next to which no whitespace is needed: they form no longer token with any neighbour.
      */
     private static final @NotNull String SEPARATOR_CHARACTERS = "(){}[];,";
     /**
-     * The tokens of more than one punctuator character: two punctuator characters that are next to each other in one of them keep a space.
+     * The comment delimiters: like the punctuators ({@link ScriptSyntaxUtils#PUNCTUATORS}), two punctuator characters that are next to each
+     * other in one of them keep a space.
      */
-    private static final @NotNull List<String> JOINED_TOKENS = List.of(
-            "==", "===", "!=", "!==", "<=", ">=", "&&", "||", "??", "?.", "++", "--", "<<", ">>", ">>>", "+=", "-=", "*=", "/=", "%=", "&=", "|=",
-            "^=", "<<=", ">>=", ">>>=", "**", "**=", "&&=", "||=", "??=", "=>", "...", "//", "/*", "*/", "<!--", "-->"
-    );
+    private static final @NotNull List<String> COMMENT_DELIMITERS = List.of("//", "/*", "*/", "<!--", "-->");
     private static final @NotNull Set<String> JOINED_PAIRS = createJoinedPairs();
-    private static final @NotNull String EVAL_NAME = "eval";
-    private static final char SHORTHAND_SEPARATOR = ':';
-    private static final char DEFAULT_VALUE_SIGN = '=';
+
+    private static final @NotNull String SHORTHAND_SEPARATOR = ":";
     private static final char SPACE = ' ';
     private static final char LINE_BREAK = '\n';
-    /**
-     * The names in a text that the protector copies as it is; a backslash in such a text, which may escape a name, turns renaming off for the
-     * whole script.
-     */
-    private static final @NotNull Pattern COPIED_NAME = Pattern.compile("[\\p{L}\\p{Nl}_$][\\p{L}\\p{Nl}\\p{Mn}\\p{Mc}\\p{Nd}\\p{Pc}_$]*");
+    private static final char CARRIAGE_RETURN = '\r';
     private static final char ESCAPE = '\\';
-    private static final char UNICODE_ESCAPE = 'u';
-    private static final char ESCAPE_BRACE_START = '{';
-    private static final char ESCAPE_BRACE_END = '}';
-    /**
-     * The characters of a Unicode escape with four hex digits.
-     */
-    private static final int UNICODE_ESCAPE_LENGTH = 6;
 
     /**
-     * How a name node of the tree is used.
+     * A token that the protected text must hold: its kind, its text and the original line of its token.
      */
-    private enum NameUse {
-        /**
-         * A property name, a label or a name that refers to nothing.
-         */
-        OTHER,
-        /**
-         * A variable: a declaration or a use.
-         */
-        VARIABLE,
-        /**
-         * A variable that is also the name of a shorthand property.
-         */
-        SHORTHAND_VARIABLE
-    }
+    private static final class ExpectedToken {
+        private final @NotNull ScriptTokenKind kind;
+        private final @NotNull String text;
+        private final int line;
 
-    /**
-     * A declared name of a scope, or a global: its uses and the name it gets.
-     */
-    private static final class Binding {
-        private final @NotNull String name;
-        /**
-         * The node that declares the name: a scope, a function (its own name), a catch clause, or {@code null} for a global.
-         */
-        private final @Nullable AstNode owner;
-        private final boolean ownFunctionName;
-
-        private final @NotNull List<Name> uses;
-        /**
-         * The nodes that declare names between the uses and the owner.
-         */
-        private final @NotNull Set<AstNode> passedOwners;
-
-        private boolean renamable;
-        private @NotNull String newName;
-
-        private Binding(@NotNull String name, @Nullable AstNode owner, boolean ownFunctionName) {
-            this.name            = name;
-            this.owner           = owner;
-            this.ownFunctionName = ownFunctionName;
-
-            this.uses         = new ArrayList<>();
-            this.passedOwners = Collections.newSetFromMap(new IdentityHashMap<>());
-
-            this.renamable = false;
-            this.newName   = name;
-        }
-
-        private int getFirstPosition() {
-            return this.uses.isEmpty() ? Integer.MAX_VALUE : this.uses.getFirst().getAbsolutePosition();
-        }
-    }
-
-    /**
-     * A part of the text with its own treatment: copied as it is (a literal or a copied text), replaced, or removed (a comment).
-     */
-    private static final class Span {
-        private final int start;
-        private final int end;
-
-        private final @Nullable String replacement;
-        private final boolean comment;
-
-        private Span(int start, int end, @Nullable String replacement, boolean comment) {
-            this.start = start;
-            this.end   = end;
-
-            this.replacement = replacement;
-            this.comment     = comment;
+        private ExpectedToken(@NotNull ScriptTokenKind kind, @NotNull String text, int line) {
+            this.kind = kind;
+            this.text = text;
+            this.line = line;
         }
     }
 
     /**
      * Protects a script.
      *
-     * @param scriptName the script name, used in messages and as the source name of the parser
+     * @param scriptName the script name, used in messages
      * @param source     the script text
      * @return the protector with the protected text, its lines and the given names
      * @throws IOException if the script has a syntax error, or the protected text does not parse to the same program
      */
     public static @NotNull ScriptProtector protect(@NotNull String scriptName, @NotNull String source) throws IOException {
-        ScriptProtector protector = new ScriptProtector(scriptName, source, parse(scriptName, source, true));
+        ScriptProtector protector = new ScriptProtector(scriptName, parse(scriptName, source));
 
         protector.run();
 
@@ -194,8 +118,11 @@ public final class ScriptProtector {
 
     private static @NotNull Set<String> createJoinedPairs() {
         Set<String> pairs = new HashSet<>();
+        List<String> tokens = new ArrayList<>(ScriptSyntaxUtils.PUNCTUATORS);
 
-        for (String token : JOINED_TOKENS) {
+        tokens.addAll(COMMENT_DELIMITERS);
+
+        for (String token : tokens) {
             for (int index = 0; index + 1 < token.length(); index++) {
                 pairs.add(token.substring(index, index + 2));
             }
@@ -205,94 +132,24 @@ public final class ScriptProtector {
     }
 
     /**
-     * Parses a script with the settings of the runtime.
+     * Parses a script.
      *
      * @throws IOException if the script has a syntax error
      */
-    private static @NotNull AstRoot parse(@NotNull String scriptName, @NotNull String source, boolean recordComments) throws IOException {
-        try (Context context = new ContextFactory().enterContext()) {
-            CompilerEnvirons environment = new CompilerEnvirons();
-
-            context.setInterpretedMode(true);
-            context.setLanguageVersion(Context.VERSION_ECMASCRIPT);
-            environment.initFromContext(context);
-            environment.setRecordingComments(recordComments);
-
-            return new Parser(environment).parse(source, scriptName, FIRST_LINE);
-        } catch (EvaluatorException exception) {
-            throw Exceptions.newIOException(exception, "The script {0} cannot be protected: {1} (line {2})", scriptName, exception.details(),
-                                            exception.lineNumber());
+    private static @NotNull ScriptTree parse(@NotNull String scriptName, @NotNull String source) throws IOException {
+        try {
+            return ScriptParser.parse(source);
+        } catch (ScriptSyntaxException exception) {
+            throw Exceptions.newIOException(exception, "The script {0} cannot be protected: {1} (line {2})", scriptName, exception.getMessage(),
+                                            exception.getLine());
         }
     }
 
     /**
-     * Visits a tree in source order together with the default values of the parameters, which Rhino keeps outside the tree, each right
-     * after its function node.
+     * @return {@code true} if the protector never gives the name, {@code false} otherwise
      */
-    private static void visitTree(@NotNull AstNode node, @NotNull NodeVisitor visitor) {
-        node.visit(child -> {
-            if (!visitor.visit(child)) {
-                return false;
-            }
-
-            if (child instanceof FunctionNode function) {
-                for (AstNode value : getDefaultValues(function)) {
-                    visitTree(value, visitor);
-                }
-            }
-
-            return true;
-        });
-    }
-
-    private static @NotNull List<AstNode> getDefaultValues(@NotNull FunctionNode function) {
-        List<AstNode> values = new ArrayList<>();
-
-        if (function.getDefaultParams() != null) {
-            for (Object item : function.getDefaultParams()) {
-                if (item instanceof AstNode value) {
-                    values.add(value);
-                }
-            }
-        }
-
-        return values;
-    }
-
-    /**
-     * Lists the nodes of a tree in visiting order ({@link #visitTree}), without comments.
-     */
-    private static @NotNull List<AstNode> listNodes(@NotNull AstRoot root) {
-        List<AstNode> nodes = new ArrayList<>();
-
-        visitTree(root, node -> {
-            if (node instanceof Comment) {
-                return false;
-            }
-
-            nodes.add(node);
-
-            return true;
-        });
-
-        return nodes;
-    }
-
-    /**
-     * @return {@code true} if the protector copies the node as it is, {@code false} otherwise
-     */
-    private static boolean isCopied(@NotNull AstNode node) {
-        return node instanceof XmlLiteral || node instanceof XmlFragment || node instanceof XmlRef || node instanceof LetNode ||
-               node instanceof ArrayComprehension || node instanceof GeneratorExpression;
-    }
-
-    private static boolean isLineBreak(char character) {
-        return character == '\n' || character == '\r' || character == ' ' || character == ' ';
-    }
-
-    private static boolean isWhitespace(char character) {
-        return character == ' ' || character == '\t' || character == '\u000B' || character == '\f' || character == ' ' ||
-               character == '﻿' || Character.getType(character) == Character.SPACE_SEPARATOR;
+    private static boolean isAvoidedName(@NotNull String name) {
+        return ScriptParser.isReservedWord(name) || AVOIDED_NAMES.contains(name);
     }
 
     /**
@@ -303,9 +160,14 @@ public final class ScriptProtector {
     }
 
     /**
-     * @return {@code true} if two characters that a whitespace separated need a space to stay two tokens, {@code false} otherwise
+     * @return {@code true} if two tokens need a space between them to stay two tokens, {@code false} otherwise
      */
-    private static boolean needsSpace(char left, char right) {
+    private static boolean needsSpace(@NotNull ScriptToken previous, char left, char right) {
+        if (previous.getKind() == ScriptTokenKind.REGEXP && isNamePart(right)) {
+            // A name right after a regular expression would read as its flags.
+            return true;
+        }
+
         if (SEPARATOR_CHARACTERS.indexOf(left) >= 0 || SEPARATOR_CHARACTERS.indexOf(right) >= 0) {
             return false;
         }
@@ -326,38 +188,6 @@ public final class ScriptProtector {
     }
 
     /**
-     * Finds the start of each line of a text; a line ends with a line feed, a carriage return, both, or a line or paragraph separator.
-     */
-    private static int @NotNull [] findLineStarts(@NotNull String text) {
-        List<Integer> starts = new ArrayList<>();
-
-        starts.add(0);
-
-        for (int index = 0; index < text.length(); index++) {
-            char character = text.charAt(index);
-
-            if (character == '\r' && index + 1 < text.length() && text.charAt(index + 1) == '\n') {
-                continue;
-            }
-
-            if (isLineBreak(character)) {
-                starts.add(index + 1);
-            }
-        }
-
-        return starts.stream().mapToInt(Integer::intValue).toArray();
-    }
-
-    /**
-     * @return the line, from {@value #FIRST_LINE}, of an offset
-     */
-    private static int findLine(int @NotNull [] lineStarts, int offset) {
-        int index = Arrays.binarySearch(lineStarts, offset);
-
-        return (index >= 0 ? index : -index - 2) + FIRST_LINE;
-    }
-
-    /**
      * Creates the given name of an index: the names of one character first, then those of two, and so on.
      */
     private static @NotNull String createName(int index) {
@@ -375,38 +205,124 @@ public final class ScriptProtector {
         return name.toString();
     }
 
+    /**
+     * @return {@code true} if the scope is a function, the body or a static block of a class, or inside one, {@code false} otherwise
+     */
+    private static boolean isInFunction(@NotNull ScriptScope scope) {
+        for (ScriptScope current = scope; current != null; current = current.getParent()) {
+            if (current.getKind() == ScriptScope.Kind.FUNCTION || current.getKind() == ScriptScope.Kind.FUNCTION_BODY ||
+                current.getKind() == ScriptScope.Kind.STATIC_BLOCK) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Finds the scope whose names a scope must not declare beside its own: the function scope of a function body scope and the catch scope
+     * of the block of a catch clause, or the other way round.
+     *
+     * @return the scope, or {@code null} if the scope has none
+     */
+    private static @Nullable ScriptScope findLinkedScope(@NotNull ScriptScope scope) {
+        ScriptScope parent = scope.getParent();
+
+        if (parent != null && (scope.getKind() == ScriptScope.Kind.FUNCTION_BODY ||
+                               scope.getKind() == ScriptScope.Kind.BLOCK && parent.getKind() == ScriptScope.Kind.CATCH)) {
+            return parent;
+        }
+
+        for (ScriptScope child : scope.getChildren()) {
+            boolean functionBody = scope.getKind() == ScriptScope.Kind.FUNCTION && child.getKind() == ScriptScope.Kind.FUNCTION_BODY;
+            boolean catchBlock = scope.getKind() == ScriptScope.Kind.CATCH && scope.getOwner() instanceof CatchNode catchNode &&
+                                 child.getOwner() == catchNode.getBody();
+
+            if (functionBody || catchBlock) {
+                return child;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return the names that declare or refer to a binding, in source order
+     */
+    private static @NotNull List<IdentifierNode> listNames(@NotNull ScriptBinding binding) {
+        List<IdentifierNode> names = new ArrayList<>(binding.getDeclarations());
+
+        names.addAll(binding.getReferences());
+        names.sort(Comparator.comparingInt(SyntaxNode::getStart));
+
+        return names;
+    }
+
+    /**
+     * @return the offset of the first name of a binding, or {@link Integer#MAX_VALUE} for a binding without names
+     */
+    private static int getFirstPosition(@NotNull ScriptBinding binding) {
+        List<IdentifierNode> names = listNames(binding);
+
+        return names.isEmpty() ? Integer.MAX_VALUE : names.getFirst().getStart();
+    }
+
+    /**
+     * Lists the names of a tree that declare or refer to a variable, in visiting order.
+     */
+    private static @NotNull List<IdentifierNode> listVariableNames(@NotNull ScriptTree tree) {
+        List<IdentifierNode> names = new ArrayList<>();
+
+        tree.getProgram().visit(node -> {
+            if (node instanceof IdentifierNode identifier &&
+                (identifier.getRole() == IdentifierNode.Role.REFERENCE || identifier.getRole() == IdentifierNode.Role.DECLARATION)) {
+                names.add(identifier);
+            }
+
+            return true;
+        });
+
+        return names;
+    }
+
+    /**
+     * Tells whether a binding is the name of a function expression that nothing refers to. The name of a function expression with a parameter
+     * or declaration of the same name has no binding, and it gains one where that name is renamed.
+     *
+     * @return {@code true} if the binding is the name of a function expression that nothing refers to, {@code false} otherwise
+     */
+    private static boolean isUnusedExpressionName(@NotNull ScriptBinding binding) {
+        return binding.getKind() == ScriptBinding.Kind.FUNCTION_NAME && binding.getReferences().isEmpty();
+    }
+
 
     private final @NotNull String scriptName;
-    private final @NotNull String source;
-    private final @NotNull AstRoot root;
+    private final @NotNull ScriptTree tree;
 
     /**
-     * The declared names of each node that declares names, in visiting order.
+     * The scopes of the tree, each before the scopes inside it.
      */
-    private final @NotNull Map<AstNode, Map<String, Binding>> bindingsByOwner;
-    private final @NotNull List<AstNode> owners;
-    private final @NotNull Map<String, Binding> globals;
+    private final @NotNull List<ScriptScope> scopes;
+    /**
+     * The scopes between each name of a binding and the scope of the binding, which the binding's names pass.
+     */
+    private final @NotNull Map<ScriptBinding, Set<ScriptScope>> passedScopes;
+    /**
+     * The scopes that the references to each global pass.
+     */
+    private final @NotNull Map<String, Set<ScriptScope>> globalPassedScopes;
+    /**
+     * The names that no renamed binding of a scope may get.
+     */
+    private final @NotNull Map<ScriptScope, Set<String>> reservedNames;
 
     /**
-     * The function of each default value of a parameter.
+     * The scopes in which no name is renamed.
      */
-    private final @NotNull Map<AstNode, FunctionNode> defaultValueFunctions;
-
-    /**
-     * The nodes in which no name is renamed.
-     */
-    private final @NotNull Set<AstNode> fixedOwners;
-    private final @NotNull Set<String> keptNames;
-    private boolean renamingOff;
-
-    private final @NotNull List<Name> names;
-    private final @NotNull List<AstNode> withStatements;
-    private final @NotNull List<AstNode> evalCalls;
-
-    private final @NotNull Map<Name, Binding> bindingsByName;
-    private final @NotNull Set<Name> shorthandNames;
-
-    private final @NotNull TreeMap<Integer, Span> spans;
+    private final @NotNull Set<ScriptScope> fixedScopes;
+    private final @NotNull Set<ScriptBinding> keptBindings;
+    private final @NotNull Set<ScriptBinding> renamedBindings;
+    private final @NotNull Map<ScriptBinding, String> newNames;
 
     private @NotNull String text;
     private int @NotNull [] lines;
@@ -416,34 +332,23 @@ public final class ScriptProtector {
      * Creates a {@link ScriptProtector} instance that has not protected the script yet.
      *
      * @param scriptName the script name
-     * @param source     the script text
-     * @param root       the tree of the script, with its comments
+     * @param tree       the parsed script
      */
-    private ScriptProtector(@NotNull String scriptName, @NotNull String source, @NotNull AstRoot root) {
+    private ScriptProtector(@NotNull String scriptName, @NotNull ScriptTree tree) {
         this.scriptName = scriptName;
-        this.source     = source;
-        this.root       = root;
+        this.tree       = tree;
 
-        this.bindingsByOwner = new IdentityHashMap<>();
-        this.owners          = new ArrayList<>();
-        this.globals         = new LinkedHashMap<>();
+        this.scopes             = tree.getRootScope().collectScopes();
+        this.passedScopes       = new HashMap<>();
+        this.globalPassedScopes = new HashMap<>();
+        this.reservedNames      = new HashMap<>();
 
-        this.defaultValueFunctions = new IdentityHashMap<>();
+        this.fixedScopes     = new HashSet<>();
+        this.keptBindings    = new HashSet<>();
+        this.renamedBindings = new HashSet<>();
+        this.newNames        = new HashMap<>();
 
-        this.fixedOwners = Collections.newSetFromMap(new IdentityHashMap<>());
-        this.keptNames   = new HashSet<>();
-        this.renamingOff = false;
-
-        this.names          = new ArrayList<>();
-        this.withStatements = new ArrayList<>();
-        this.evalCalls      = new ArrayList<>();
-
-        this.bindingsByName = new IdentityHashMap<>();
-        this.shorthandNames = Collections.newSetFromMap(new IdentityHashMap<>());
-
-        this.spans = new TreeMap<>();
-
-        this.text    = source;
+        this.text    = tree.getSource();
         this.lines   = new int[0];
         this.renames = List.of();
     }
@@ -471,156 +376,63 @@ public final class ScriptProtector {
 
 
     private void run() throws IOException {
-        this.collect();
+        this.collectPassedScopes();
         this.fixDynamicScopes();
-        this.resolveNames();
         this.selectRenamable();
         this.assignNames();
-        this.addRenameSpans();
-        this.write();
-        this.check();
+
+        Map<ScriptToken, String> replacements = this.createReplacements();
+        List<ExpectedToken> expectedTokens = this.write(replacements);
+
+        this.check(expectedTokens);
     }
 
     /**
-     * Collects the declared names of the scopes, the names, the literals, the comments and the copied texts of the tree.
+     * Collects the scopes that the names of each binding and the references to each global pass; a binding that a name does not reach from
+     * its scope keeps its name.
      */
-    private void collect() {
-        visitTree(this.root, node -> {
-            if (node instanceof Comment) {
-                return false;
-            }
+    private void collectPassedScopes() {
+        for (ScriptScope scope : this.scopes) {
+            for (ScriptBinding binding : scope.getBindings().values()) {
+                Set<ScriptScope> passed = new HashSet<>();
 
-            if (isCopied(node)) {
-                this.addCopiedSpan(node.getAbsolutePosition(), node.getAbsolutePosition() + node.getLength());
-
-                return false;
-            }
-
-            if (node instanceof FunctionNode function) {
-                for (AstNode value : getDefaultValues(function)) {
-                    this.defaultValueFunctions.put(value, function);
-                }
-
-                if (this.hasDestructuredDefault(function)) {
-                    this.addCopiedSpan(function.getAbsolutePosition(), function.getBody().getAbsolutePosition());
-                }
-            }
-
-            if (node instanceof Scope scope && scope.getSymbolTable() != null) {
-                for (String symbolName : scope.getSymbolTable().keySet()) {
-                    this.addBinding(new Binding(symbolName, scope, false));
-                }
-            }
-
-            if (node instanceof FunctionNode function && function.getFunctionType() == FunctionNode.FUNCTION_EXPRESSION &&
-                function.getFunctionName() != null && (function.getSymbolTable() == null ||
-                                                       !function.getSymbolTable().containsKey(function.getFunctionName().getIdentifier()))) {
-                // Rhino binds the name of a function expression inside the function unless the function declares the name itself.
-                this.addBinding(new Binding(function.getFunctionName().getIdentifier(), function, true));
-            }
-
-            if (node instanceof StringLiteral || node instanceof RegExpLiteral || node instanceof TemplateCharacters && node.getLength() > 0) {
-                this.addSpan(new Span(node.getAbsolutePosition(), node.getAbsolutePosition() + node.getLength(), null, false));
-            }
-
-            switch (node) {
-                case CatchClause clause when clause.getVarName() != null -> {
-                    this.addBinding(new Binding(clause.getVarName().getIdentifier(), clause, false));
-                }
-                case WithStatement statement -> this.withStatements.add(statement);
-                case FunctionCall call when call.getTarget() instanceof Name target && target.getIdentifier().equals(EVAL_NAME) -> {
-                    this.evalCalls.add(call);
-                }
-                case Name name -> this.names.add(name);
-                default -> {
-                }
-            }
-
-            return true;
-        });
-
-        if (this.root.getComments() != null) {
-            for (Comment comment : this.root.getComments()) {
-                int start = comment.getAbsolutePosition();
-                int end = start + comment.getLength();
-
-                // A line comment ends at its line break: Rhino's length of a line comment at the end of the text misses its last character.
-                if (comment.getCommentType() == Token.CommentType.LINE) {
-                    end = start;
-
-                    while (end < this.source.length() && !isLineBreak(this.source.charAt(end))) {
-                        end++;
+                for (IdentifierNode name : listNames(binding)) {
+                    if (!this.addPassedScopes(this.tree.findScope(name), scope, passed)) {
+                        this.keptBindings.add(binding);
                     }
                 }
 
-                this.addSpan(new Span(start, end, null, true));
+                this.passedScopes.put(binding, passed);
             }
         }
-    }
 
-    private void addBinding(@NotNull Binding binding) {
-        AstNode owner = binding.owner;
-        Map<String, Binding> bindings = this.bindingsByOwner.get(owner);
+        for (Map.Entry<String, List<IdentifierNode>> global : this.tree.getUndeclaredReferences().entrySet()) {
+            Set<ScriptScope> passed = new HashSet<>();
 
-        if (bindings == null) {
-            bindings = new LinkedHashMap<>();
-            this.bindingsByOwner.put(owner, bindings);
-            this.owners.add(owner);
+            for (IdentifierNode reference : global.getValue()) {
+                this.addPassedScopes(this.tree.findScope(reference), null, passed);
+            }
+
+            this.globalPassedScopes.put(global.getKey(), passed);
         }
-
-        bindings.putIfAbsent(binding.name, binding);
     }
 
     /**
-     * @return {@code true} if a destructured parameter of the function has a default value, which Rhino keeps out of the tree, {@code false} otherwise
+     * Adds the scopes from a scope out to another scope, without it.
+     *
+     * @param until the scope at which the walk ends, or {@code null} for every scope out to the program
+     * @return {@code true} if the walk reached {@code until}, {@code false} otherwise
      */
-    private boolean hasDestructuredDefault(@NotNull FunctionNode function) {
-        for (AstNode parameter : function.getParams()) {
-            if (!(parameter instanceof ObjectLiteral) && !(parameter instanceof ArrayLiteral)) {
-                continue;
+    private boolean addPassedScopes(@NotNull ScriptScope from, @Nullable ScriptScope until, @NotNull Set<ScriptScope> passed) {
+        for (ScriptScope scope = from; scope != until; scope = scope.getParent()) {
+            if (scope == null) {
+                return false;
             }
 
-            int index = parameter.getAbsolutePosition() + parameter.getLength();
-
-            while (index < this.source.length() && (isWhitespace(this.source.charAt(index)) || isLineBreak(this.source.charAt(index)))) {
-                index++;
-            }
-
-            if (index < this.source.length() && this.source.charAt(index) == DEFAULT_VALUE_SIGN) {
-                return true;
-            }
+            passed.add(scope);
         }
 
-        return false;
-    }
-
-    /**
-     * Adds a text the protector copies as it is and keeps the names it holds.
-     */
-    private void addCopiedSpan(int start, int end) {
-        String copied = this.source.substring(start, end);
-        Matcher matcher = COPIED_NAME.matcher(copied);
-
-        while (matcher.find()) {
-            this.keptNames.add(matcher.group());
-        }
-
-        if (copied.indexOf(ESCAPE) >= 0) {
-            this.renamingOff = true;
-        }
-
-        this.addSpan(new Span(start, end, null, false));
-    }
-
-    /**
-     * Adds a span; of two spans that start at the same offset the longer one stays.
-     */
-    private void addSpan(@NotNull Span span) {
-        Span existing = this.spans.get(span.start);
-
-        if (existing == null || existing.end < span.end) {
-            this.spans.put(span.start, span);
-        }
+        return true;
     }
 
     /**
@@ -628,212 +440,119 @@ public final class ScriptProtector {
      * a {@code with} statement every scope inside it.
      */
     private void fixDynamicScopes() {
-        List<AstNode> dynamicNodes = new ArrayList<>(this.withStatements);
-
-        dynamicNodes.addAll(this.evalCalls);
-
-        for (AstNode node : dynamicNodes) {
-            for (AstNode parent = this.getLexicalParent(node); parent != null; parent = this.getLexicalParent(parent)) {
-                this.fixedOwners.add(parent);
+        for (ScriptScope scope : this.scopes) {
+            if (scope.containsDirectEval()) {
+                this.fixedScopes.add(scope);
             }
-        }
 
-        for (AstNode statement : this.withStatements) {
-            visitTree(statement, node -> {
-                this.fixedOwners.add(node);
-
-                return true;
-            });
-        }
-    }
-
-    /**
-     * Finds the binding of every variable name of the tree and the declaring nodes between the name and its binding.
-     */
-    private void resolveNames() {
-        for (Name name : this.names) {
-            NameUse use = this.findUse(name);
-
-            if (use == NameUse.OTHER || this.bindingsByName.containsKey(name)) {
+            if (scope.getKind() != ScriptScope.Kind.WITH) {
                 continue;
             }
 
-            Binding binding = this.resolve(name);
-
-            if (binding == null) {
-                continue;
+            for (ScriptScope outer = scope.getParent(); outer != null; outer = outer.getParent()) {
+                this.fixedScopes.add(outer);
             }
 
-            binding.uses.add(name);
-            this.bindingsByName.put(name, binding);
-
-            if (use == NameUse.SHORTHAND_VARIABLE) {
-                this.shorthandNames.add(name);
-            }
+            this.fixedScopes.addAll(scope.collectScopes());
         }
     }
 
     /**
-     * Finds how a name node is used.
-     */
-    private @NotNull NameUse findUse(@NotNull Name name) {
-        return switch (name.getParent()) {
-            case PropertyGet get when get.getProperty() == name -> NameUse.OTHER;
-            case ObjectProperty property when property.getLeft() == name -> {
-                // {name = value} in a destructuring pattern: the property name is also the variable.
-                if (!property.isShorthand() && property.getRight() instanceof Assignment assignment && assignment.getLeft() == name) {
-                    yield NameUse.SHORTHAND_VARIABLE;
-                }
-
-                yield NameUse.OTHER;
-            }
-            case ObjectProperty property when property.getRight() == name -> property.isShorthand() ? NameUse.SHORTHAND_VARIABLE : NameUse.VARIABLE;
-            case BreakStatement ignored -> NameUse.OTHER;
-            case ContinueStatement ignored -> NameUse.OTHER;
-            case null, default -> NameUse.VARIABLE;
-        };
-    }
-
-    /**
-     * Finds the binding of a variable name and records the declaring nodes it passes.
-     *
-     * @return the binding, or {@code null} if the name is the name of a function expression that the function itself declares again
-     */
-    private @Nullable Binding resolve(@NotNull Name name) {
-        String identifier = name.getIdentifier();
-
-        if (name.getParent() instanceof FunctionNode function && function.getFunctionName() == name) {
-            if (function.getFunctionType() == FunctionNode.FUNCTION_EXPRESSION) {
-                Map<String, Binding> bindings = this.bindingsByOwner.get(function);
-                Binding binding = bindings == null ? null : bindings.get(identifier);
-
-                return binding != null && binding.ownFunctionName ? binding : null;
-            }
-
-            return this.resolveFrom(this.getLexicalParent(function), identifier);
-        }
-
-        if (name.getParent() instanceof CatchClause clause && clause.getVarName() == name) {
-            return this.bindingsByOwner.get(clause).get(identifier);
-        }
-
-        return this.resolveFrom(this.getLexicalParent(name), identifier);
-    }
-
-    private @NotNull Binding resolveFrom(@Nullable AstNode start, @NotNull String identifier) {
-        List<AstNode> passed = new ArrayList<>();
-
-        for (AstNode node = start; node != null; node = this.getLexicalParent(node)) {
-            Map<String, Binding> bindings = this.bindingsByOwner.get(node);
-
-            if (bindings == null) {
-                continue;
-            }
-
-            Binding binding = bindings.get(identifier);
-
-            if (binding != null) {
-                binding.passedOwners.addAll(passed);
-
-                return binding;
-            }
-
-            passed.add(node);
-        }
-
-        Binding global = this.globals.computeIfAbsent(identifier, globalName -> new Binding(globalName, null, false));
-
-        global.passedOwners.addAll(passed);
-
-        return global;
-    }
-
-    /**
-     * @return the parent of a node in the source, which is the function for a default value of a parameter
-     */
-    private @Nullable AstNode getLexicalParent(@NotNull AstNode node) {
-        FunctionNode function = this.defaultValueFunctions.get(node);
-
-        return function != null ? function : node.getParent();
-    }
-
-    /**
-     * Selects the bindings to rename: used names that a function or a block inside a function declares, outside the fixed scopes, that no copied
-     * text holds and that have no meaning of their own; a catch variable and a visible variable of the same name both keep it.
+     * Selects the bindings to rename: named bindings that a function or a scope inside a function declares, outside the fixed scopes, that
+     * have no meaning of their own; then applies the rules of catch variables and of functions in blocks of non-strict code.
      */
     private void selectRenamable() {
-        if (this.renamingOff) {
-            return;
-        }
-
-        for (AstNode owner : this.owners) {
-            boolean local = !this.fixedOwners.contains(owner) && this.isInFunction(owner);
-
-            for (Binding binding : this.bindingsByOwner.get(owner).values()) {
-                binding.renamable = local && !binding.uses.isEmpty() && !this.keptNames.contains(binding.name) &&
-                                    !AVOIDED_NAMES.contains(binding.name);
-            }
-        }
-
-        for (AstNode owner : this.owners) {
-            if (!(owner instanceof CatchClause)) {
-                continue;
-            }
-
-            for (Binding binding : this.bindingsByOwner.get(owner).values()) {
-                for (AstNode node = this.getLexicalParent(owner); node != null; node = this.getLexicalParent(node)) {
-                    Map<String, Binding> bindings = this.bindingsByOwner.get(node);
-                    Binding hidden = bindings == null ? null : bindings.get(binding.name);
-
-                    if (hidden != null) {
-                        hidden.renamable  = false;
-                        binding.renamable = false;
-                    }
+        for (ScriptScope scope : this.scopes) {
+            for (ScriptBinding binding : scope.getBindings().values()) {
+                if (binding.getKind() == ScriptBinding.Kind.CATCH_PARAMETER) {
+                    this.keepCatchName(scope, binding);
+                } else if (binding.getKind() == ScriptBinding.Kind.FUNCTION && !scope.getKind().isVariableScope() && !scope.isStrict()) {
+                    this.keepBlockFunctionName(scope, binding);
                 }
             }
         }
-    }
 
-    private boolean isInFunction(@NotNull AstNode owner) {
-        for (AstNode node = owner; node != null; node = this.getLexicalParent(node)) {
-            if (node instanceof FunctionNode) {
-                return true;
+        for (ScriptScope scope : this.scopes) {
+            boolean local = !this.fixedScopes.contains(scope) && isInFunction(scope);
+
+            for (ScriptBinding binding : scope.getBindings().values()) {
+                if (local && !this.keptBindings.contains(binding) && binding.getKind() != ScriptBinding.Kind.ARGUMENTS &&
+                    binding.getKind() != ScriptBinding.Kind.HOISTED_FUNCTION && !binding.getDeclarations().isEmpty() &&
+                    !isAvoidedName(binding.getName())) {
+                    this.renamedBindings.add(binding);
+                }
             }
         }
-
-        return false;
     }
 
     /**
-     * Gives each renamable binding the first name, outer declarations first, that no other binding reachable from one of its uses has, nor any
-     * binding the uses inside its scope reach through it.
+     * Keeps the name of a catch variable and of every binding of its name visible at the catch clause.
+     */
+    private void keepCatchName(@NotNull ScriptScope scope, @NotNull ScriptBinding binding) {
+        for (ScriptScope outer = scope.getParent(); outer != null; outer = outer.getParent()) {
+            ScriptBinding hidden = outer.findOwnBinding(binding.getName());
+
+            if (hidden != null) {
+                this.keptBindings.add(hidden);
+                this.keptBindings.add(binding);
+            }
+        }
+    }
+
+    /**
+     * Keeps the name of a function declared in a block of non-strict code and of the bindings of its name in the scopes from the block to its
+     * function, and reserves the name in those scopes: the function binds its name in its function too unless one of them stands in the way.
+     */
+    private void keepBlockFunctionName(@NotNull ScriptScope scope, @NotNull ScriptBinding binding) {
+        ScriptScope variableScope = scope.findVariableScope();
+        ScriptScope lastScope = variableScope.getKind() == ScriptScope.Kind.FUNCTION_BODY && variableScope.getParent() != null
+                                ? variableScope.getParent()
+                                : variableScope;
+
+        for (ScriptScope current = scope; current != null; current = current.getParent()) {
+            ScriptBinding same = current.findOwnBinding(binding.getName());
+
+            if (same != null) {
+                this.keptBindings.add(same);
+            }
+
+            this.reservedNames.computeIfAbsent(current, ignored -> new HashSet<>()).add(binding.getName());
+
+            if (current == lastScope) {
+                break;
+            }
+        }
+    }
+
+    /**
+     * Gives each renamed binding the first name, outer scopes first, that no other binding reachable from one of its names has, nor any kept
+     * binding of the scopes its names pass, nor a name reserved there.
      */
     private void assignNames() {
-        Map<AstNode, Set<Binding>> passingBindings = new IdentityHashMap<>();
+        Map<ScriptScope, List<ScriptBinding>> passingBindings = new HashMap<>();
+        Map<ScriptScope, List<String>> passingGlobals = new HashMap<>();
 
-        for (Map<String, Binding> bindings : this.bindingsByOwner.values()) {
-            for (Binding binding : bindings.values()) {
-                for (AstNode owner : binding.passedOwners) {
-                    passingBindings.computeIfAbsent(owner, ignored -> new LinkedHashSet<>()).add(binding);
-                }
+        for (Map.Entry<ScriptBinding, Set<ScriptScope>> passed : this.passedScopes.entrySet()) {
+            for (ScriptScope scope : passed.getValue()) {
+                passingBindings.computeIfAbsent(scope, ignored -> new ArrayList<>()).add(passed.getKey());
             }
         }
 
-        for (Binding global : this.globals.values()) {
-            for (AstNode owner : global.passedOwners) {
-                passingBindings.computeIfAbsent(owner, ignored -> new LinkedHashSet<>()).add(global);
+        for (Map.Entry<String, Set<ScriptScope>> passed : this.globalPassedScopes.entrySet()) {
+            for (ScriptScope scope : passed.getValue()) {
+                passingGlobals.computeIfAbsent(scope, ignored -> new ArrayList<>()).add(passed.getKey());
             }
         }
 
-        for (AstNode owner : this.owners) {
-            Set<String> taken = new HashSet<>();
-            List<Binding> renamed = new ArrayList<>();
+        for (ScriptScope scope : this.scopes) {
+            List<ScriptBinding> renamed = new ArrayList<>();
+            Set<String> taken = new HashSet<>(this.reservedNames.getOrDefault(scope, Set.of()));
 
-            for (Binding binding : this.bindingsByOwner.get(owner).values()) {
-                if (binding.renamable) {
+            for (ScriptBinding binding : scope.getBindings().values()) {
+                if (this.renamedBindings.contains(binding)) {
                     renamed.add(binding);
                 } else {
-                    taken.add(binding.name);
+                    taken.add(binding.getName());
                 }
             }
 
@@ -841,242 +560,262 @@ public final class ScriptProtector {
                 continue;
             }
 
-            for (Binding passing : passingBindings.getOrDefault(owner, Set.of())) {
-                taken.add(passing.newName);
+            for (ScriptBinding passing : passingBindings.getOrDefault(scope, List.of())) {
+                taken.add(this.getNewName(passing));
             }
 
-            renamed.sort(Comparator.comparingInt(Binding::getFirstPosition));
+            taken.addAll(passingGlobals.getOrDefault(scope, List.of()));
 
-            for (Binding binding : renamed) {
+            ScriptScope linkedScope = findLinkedScope(scope);
+
+            if (linkedScope != null) {
+                for (ScriptBinding linked : linkedScope.getBindings().values()) {
+                    if (!this.renamedBindings.contains(linked) || this.newNames.containsKey(linked)) {
+                        taken.add(this.getNewName(linked));
+                    }
+                }
+            }
+
+            renamed.sort(Comparator.comparingInt(ScriptProtector::getFirstPosition));
+
+            for (ScriptBinding binding : renamed) {
                 Set<String> hidden = new HashSet<>();
 
-                for (AstNode passedOwner : binding.passedOwners) {
-                    for (Binding inner : this.bindingsByOwner.get(passedOwner).values()) {
-                        if (!inner.renamable) {
-                            hidden.add(inner.name);
+                for (ScriptScope passedScope : this.passedScopes.get(binding)) {
+                    hidden.addAll(this.reservedNames.getOrDefault(passedScope, Set.of()));
+
+                    for (ScriptBinding inner : passedScope.getBindings().values()) {
+                        if (!this.renamedBindings.contains(inner)) {
+                            hidden.add(inner.getName());
                         }
                     }
                 }
 
-                binding.newName = this.findFreeName(taken, hidden);
-                taken.add(binding.newName);
+                String newName = this.findFreeName(taken, hidden);
+
+                this.newNames.put(binding, newName);
+                taken.add(newName);
             }
         }
+    }
+
+    /**
+     * @return the name a binding has in the protected text
+     */
+    private @NotNull String getNewName(@NotNull ScriptBinding binding) {
+        return this.newNames.getOrDefault(binding, binding.getName());
     }
 
     private @NotNull String findFreeName(@NotNull Set<String> taken, @NotNull Set<String> hidden) {
         for (int index = 0; ; index++) {
             String candidate = createName(index);
 
-            if (!AVOIDED_NAMES.contains(candidate) && !this.keptNames.contains(candidate) && !taken.contains(candidate) &&
-                !hidden.contains(candidate)) {
+            if (!isAvoidedName(candidate) && !ScriptHook.isHookName(candidate) && !taken.contains(candidate) && !hidden.contains(candidate)) {
                 return candidate;
             }
         }
     }
 
     /**
-     * Adds the replacement of every use of a renamed binding and lists the given names.
+     * Creates the replacement of the token of every name of a renamed binding and lists the given names.
      *
-     * @throws IOException if the text of a name node is not its name
+     * @return the replacements by token
+     * @throws IOException if the token of a name is no name token
      */
-    private void addRenameSpans() throws IOException {
+    private @NotNull Map<ScriptToken, String> createReplacements() throws IOException {
+        Set<IdentifierNode> shorthandNames = this.collectShorthandNames();
+        Map<ScriptToken, String> replacements = new HashMap<>();
         List<ScriptSourceMap.Rename> givenNames = new ArrayList<>();
-        int[] lineStarts = findLineStarts(this.source);
 
-        for (AstNode owner : this.owners) {
-            for (Binding binding : this.bindingsByOwner.get(owner).values()) {
-                if (!binding.renamable || binding.newName.equals(binding.name)) {
+        for (ScriptScope scope : this.scopes) {
+            for (ScriptBinding binding : scope.getBindings().values()) {
+                String newName = this.newNames.get(binding);
+
+                if (newName == null || newName.equals(binding.getName())) {
                     continue;
                 }
 
-                for (Name use : binding.uses) {
-                    int start = use.getAbsolutePosition();
-                    int end = this.findNameEnd(start);
-                    String original = this.source.substring(start, end);
+                List<IdentifierNode> names = listNames(binding);
 
-                    if (!original.equals(binding.name) && original.indexOf(ESCAPE) < 0) {
+                for (IdentifierNode name : names) {
+                    ScriptToken token = name.getToken();
+
+                    if (token.getKind() != ScriptTokenKind.NAME) {
                         throw Exceptions.newIOException("The script {0} cannot be protected: the name {1} at line {2} is not at its place.",
-                                                        this.scriptName, binding.name, use.getLineno());
+                                                        this.scriptName, binding.getName(), name.getLine());
                     }
 
-                    String replacement = this.shorthandNames.contains(use) ? original + SHORTHAND_SEPARATOR + binding.newName : binding.newName;
-
-                    this.spans.put(start, new Span(start, end, replacement, false));
+                    replacements.put(token, shorthandNames.contains(name) ? token.getText() + SHORTHAND_SEPARATOR + newName : newName);
                 }
 
-                givenNames.add(new ScriptSourceMap.Rename(binding.newName, binding.name, findLine(lineStarts, binding.getFirstPosition())));
+                givenNames.add(new ScriptSourceMap.Rename(newName, binding.getName(), names.getFirst().getLine()));
             }
         }
 
         givenNames.sort(Comparator.comparingInt(ScriptSourceMap.Rename::getLine).thenComparing(ScriptSourceMap.Rename::getName));
 
         this.renames = List.copyOf(givenNames);
+
+        return replacements;
     }
 
     /**
-     * Finds the end of a name in the text, with its Unicode escapes (a backslash, {@code u} and four hex digits or hex digits in braces): Rhino
-     * gives a name node the length of the name without escapes.
+     * Collects the names of the shorthand properties, which are the property name and the variable at once.
      */
-    private int findNameEnd(int start) {
-        int index = start;
+    private @NotNull Set<IdentifierNode> collectShorthandNames() {
+        Set<IdentifierNode> names = new HashSet<>();
 
-        while (index < this.source.length()) {
-            char character = this.source.charAt(index);
-
-            if (character == ESCAPE && index + 1 < this.source.length() && this.source.charAt(index + 1) == UNICODE_ESCAPE) {
-                int braceEnd = this.source.indexOf(ESCAPE_BRACE_END, index);
-
-                index = index + 2 < this.source.length() && this.source.charAt(index + 2) == ESCAPE_BRACE_START && braceEnd > index
-                        ? braceEnd + 1
-                        : index + UNICODE_ESCAPE_LENGTH;
-            } else if (character != ESCAPE && isNamePart(character)) {
-                index++;
-            } else {
-                break;
+        this.tree.getProgram().visit(node -> {
+            if (node instanceof PropertyNode property && property.isShorthand()) {
+                switch (property.getValue()) {
+                    case IdentifierNode identifier -> names.add(identifier);
+                    case DefaultValueNode value when value.getTarget() instanceof IdentifierNode identifier -> names.add(identifier);
+                    default -> {
+                    }
+                }
             }
-        }
 
-        return Math.min(index, this.source.length());
+            return true;
+        });
+
+        return names;
     }
 
     /**
      * Writes the protected text and the original line of each of its lines.
+     *
+     * @return the tokens that the protected text holds
      */
-    private void write() {
+    private @NotNull List<ExpectedToken> write(@NotNull Map<ScriptToken, String> replacements) {
         StringBuilder output = new StringBuilder();
-        List<Integer> offsets = new ArrayList<>();
-        int index = 0;
-        boolean gap = false;
-        boolean gapLineBreak = false;
+        List<Integer> outputLines = new ArrayList<>();
+        List<ExpectedToken> expectedTokens = new ArrayList<>();
+        ScriptToken previous = null;
 
-        while (index < this.source.length()) {
-            Span span = this.spans.get(index);
-            char character = this.source.charAt(index);
+        for (ScriptToken token : this.tree.getTokens()) {
+            String replacement = replacements.get(token);
+            String part = replacement != null ? replacement : token.getText();
+            int line = token.getLine();
 
-            if (span != null && span.comment) {
-                gap   = true;
-                gapLineBreak |= this.source.substring(span.start, span.end).chars().anyMatch(value -> isLineBreak((char) value));
-                index = span.end;
-                continue;
+            if (previous == null) {
+                outputLines.add(line);
+            } else if (token.hasLineBreakBefore()) {
+                output.append(LINE_BREAK);
+                outputLines.add(line);
+            } else if (needsSpace(previous, output.charAt(output.length() - 1), part.charAt(0))) {
+                output.append(SPACE);
             }
 
-            if (span == null && (isWhitespace(character) || isLineBreak(character))) {
-                gap = true;
-                gapLineBreak |= isLineBreak(character);
-                index++;
-                continue;
-            }
+            for (int index = 0; index < part.length(); index++) {
+                char character = part.charAt(index);
+                boolean joinedLineBreak = character == CARRIAGE_RETURN && index + 1 < part.length() && part.charAt(index + 1) == LINE_BREAK;
 
-            String part = span == null
-                          ? String.valueOf(character)
-                          : span.replacement != null ? span.replacement : this.source.substring(span.start, span.end);
-
-            if (gap && !output.isEmpty()) {
-                if (gapLineBreak) {
-                    output.append(LINE_BREAK);
-                    offsets.add(offsets.getLast());
-                } else if (needsSpace(output.charAt(output.length() - 1), part.charAt(0))) {
-                    output.append(SPACE);
-                    offsets.add(offsets.getLast());
+                if (ScriptSyntaxUtils.isLineTerminator(character) && !joinedLineBreak) {
+                    outputLines.add(++line);
                 }
             }
 
-            gap          = false;
-            gapLineBreak = false;
-
-            for (int partIndex = 0; partIndex < part.length(); partIndex++) {
-                offsets.add(span == null || span.replacement != null ? index : index + partIndex);
-            }
-
             output.append(part);
-            index = span == null ? index + 1 : span.end;
-        }
+            this.addExpectedTokens(token, replacement, expectedTokens);
 
-        int[] sourceLineStarts = findLineStarts(this.source);
-        int[] outputLineStarts = findLineStarts(output.toString());
-        int lineCount = outputLineStarts.length;
-
-        // A last line without characters, after a final line break of a copied text, belongs to the line before it.
-        if (lineCount > 1 && outputLineStarts[lineCount - 1] == output.length()) {
-            lineCount--;
+            previous = token;
         }
 
         this.text  = output.toString();
-        this.lines = new int[output.isEmpty() ? 0 : lineCount];
+        this.lines = outputLines.stream().mapToInt(Integer::intValue).toArray();
 
-        for (int line = 0; line < this.lines.length; line++) {
-            this.lines[line] = findLine(sourceLineStarts, offsets.get(outputLineStarts[line]));
+        return expectedTokens;
+    }
+
+    private void addExpectedTokens(@NotNull ScriptToken token, @Nullable String replacement, @NotNull List<ExpectedToken> expectedTokens) {
+        int line = token.getLine();
+
+        if (replacement == null) {
+            expectedTokens.add(new ExpectedToken(token.getKind(), token.getText(), line));
+        } else if (replacement.startsWith(token.getText() + SHORTHAND_SEPARATOR)) {
+            expectedTokens.add(new ExpectedToken(ScriptTokenKind.NAME, token.getText(), line));
+            expectedTokens.add(new ExpectedToken(ScriptTokenKind.PUNCTUATOR, SHORTHAND_SEPARATOR, line));
+            expectedTokens.add(new ExpectedToken(ScriptTokenKind.NAME, replacement.substring(token.getText().length() + 1), line));
+        } else {
+            expectedTokens.add(new ExpectedToken(ScriptTokenKind.NAME, replacement, line));
         }
     }
 
     /**
-     * Parses the protected text and compares its tree with the original one: the same nodes in the same order, the given names in place of
-     * the renamed ones, the same literals, and the names and literals on the lines that the line map gives.
+     * Parses the protected text and compares it with the original: the expected tokens on the lines that the line map gives, and the names of
+     * variables in the same order, each referring to the binding that corresponds to that of its original name, or to the same global.
      *
-     * @throws IOException if the protected text does not parse or its tree differs
+     * @throws IOException if the protected text does not parse or differs
      */
-    private void check() throws IOException {
-        List<AstNode> originalNodes = listNodes(this.root);
-        List<AstNode> protectedNodes = listNodes(parse(this.scriptName, this.text, false));
-        Map<Name, Integer> visits = new IdentityHashMap<>();
+    private void check(@NotNull List<ExpectedToken> expectedTokens) throws IOException {
+        ScriptTree protectedTree;
 
-        for (int index = 0; index < Math.min(originalNodes.size(), protectedNodes.size()); index++) {
-            AstNode original = originalNodes.get(index);
-            AstNode protectedNode = protectedNodes.get(index);
-            boolean same = original.getClass() == protectedNode.getClass() && original.getType() == protectedNode.getType();
+        try {
+            protectedTree = ScriptParser.parse(this.text);
+        } catch (ScriptSyntaxException exception) {
+            throw Exceptions.newIOException(exception, "The script {0} cannot be protected: the protected text does not parse: {1}", this.scriptName,
+                                            exception.getMessage());
+        }
 
-            if (same && original instanceof Name name) {
-                int visit = visits.merge(name, 1, Integer::sum);
+        List<ScriptToken> tokens = protectedTree.getTokens();
 
-                same = ((Name) protectedNode).getIdentifier().equals(this.findExpectedName(name, visit));
-            } else if (same) {
-                same = this.isSameLiteral(original, protectedNode);
+        for (int index = 0; index < Math.min(tokens.size(), expectedTokens.size()); index++) {
+            ScriptToken token = tokens.get(index);
+            ExpectedToken expected = expectedTokens.get(index);
+            int line = token.getLine();
+            boolean same = token.getKind() == expected.kind && token.getText().equals(expected.text) && line >= 1 && line <= this.lines.length &&
+                           this.lines[line - 1] == expected.line;
+
+            if (!same) {
+                throw Exceptions.newIOException("The script {0} cannot be protected: the protected text differs from line {1} on.", this.scriptName,
+                                                expected.line);
             }
+        }
 
-            if (same && (original instanceof Name || isCopied(original) || original instanceof StringLiteral || original instanceof NumberLiteral)) {
-                int line = protectedNode.getLineno();
+        if (tokens.size() != expectedTokens.size()) {
+            throw Exceptions.newIOException("The script {0} cannot be protected: the protected text has {1} tokens, the original {2}.", this.scriptName,
+                                            tokens.size(), expectedTokens.size());
+        }
 
-                same = line >= FIRST_LINE && line <= this.lines.length && this.lines[line - FIRST_LINE] == original.getLineno();
+        this.checkBindings(protectedTree);
+    }
+
+    /**
+     * Compares the names of variables of the protected tree with those of the original tree, pair by pair.
+     *
+     * @throws IOException if a protected name has another name than expected or refers to a binding that does not correspond to the original one
+     */
+    private void checkBindings(@NotNull ScriptTree protectedTree) throws IOException {
+        List<IdentifierNode> originalNames = listVariableNames(this.tree);
+        List<IdentifierNode> protectedNames = listVariableNames(protectedTree);
+        Map<ScriptBinding, ScriptBinding> protectedBindings = new HashMap<>();
+        Map<ScriptBinding, ScriptBinding> originalBindings = new HashMap<>();
+
+        for (int index = 0; index < Math.min(originalNames.size(), protectedNames.size()); index++) {
+            IdentifierNode original = originalNames.get(index);
+            IdentifierNode protectedName = protectedNames.get(index);
+            ScriptBinding originalBinding = this.tree.findBinding(original);
+            ScriptBinding protectedBinding = protectedTree.findBinding(protectedName);
+            boolean same;
+
+            if (originalBinding == null) {
+                same = protectedName.getName().equals(original.getName()) && (protectedBinding == null || isUnusedExpressionName(protectedBinding));
+            } else {
+                same = protectedBinding != null && protectedName.getName().equals(this.getNewName(originalBinding)) &&
+                       protectedBinding.getKind() == originalBinding.getKind() &&
+                       protectedBindings.computeIfAbsent(originalBinding, ignored -> protectedBinding) == protectedBinding &&
+                       originalBindings.computeIfAbsent(protectedBinding, ignored -> originalBinding) == originalBinding;
             }
 
             if (!same) {
                 throw Exceptions.newIOException("The script {0} cannot be protected: the protected text differs from line {1} on.", this.scriptName,
-                                                original.getLineno());
+                                                original.getLine());
             }
         }
 
-        if (originalNodes.size() != protectedNodes.size()) {
-            throw Exceptions.newIOException("The script {0} cannot be protected: the protected text has {1} syntax nodes, the original {2}.",
-                                            this.scriptName, protectedNodes.size(), originalNodes.size());
+        if (originalNames.size() != protectedNames.size()) {
+            throw Exceptions.newIOException("The script {0} cannot be protected: the protected text has {1} names, the original {2}.", this.scriptName,
+                                            protectedNames.size(), originalNames.size());
         }
-    }
-
-    /**
-     * Finds the name a name node has in the protected text on its given visit: the name of a destructuring default {@code {name = value}} is
-     * visited first as the property name, which stays, then as the variable.
-     */
-    private @NotNull String findExpectedName(@NotNull Name name, int visit) {
-        Binding binding = this.bindingsByName.get(name);
-
-        if (binding == null || !binding.renamable) {
-            return name.getIdentifier();
-        }
-
-        boolean propertyVisit = name.getParent() instanceof ObjectProperty property && property.getLeft() == name && visit == 1;
-
-        return propertyVisit ? name.getIdentifier() : binding.newName;
-    }
-
-    private boolean isSameLiteral(@NotNull AstNode original, @NotNull AstNode protectedNode) {
-        return switch (original) {
-            case StringLiteral literal -> literal.getValue().equals(((StringLiteral) protectedNode).getValue()) &&
-                                          literal.getQuoteCharacter() == ((StringLiteral) protectedNode).getQuoteCharacter();
-            case NumberLiteral literal -> literal.getValue().equals(((NumberLiteral) protectedNode).getValue());
-            case RegExpLiteral literal -> literal.getValue().equals(((RegExpLiteral) protectedNode).getValue()) &&
-                                          String.valueOf(literal.getFlags()).equals(String.valueOf(((RegExpLiteral) protectedNode).getFlags()));
-            case TemplateCharacters characters -> characters.getRawValue().equals(((TemplateCharacters) protectedNode).getRawValue());
-            default -> true;
-        };
     }
 }

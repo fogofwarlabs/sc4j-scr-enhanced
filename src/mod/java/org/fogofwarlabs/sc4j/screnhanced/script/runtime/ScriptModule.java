@@ -1,197 +1,182 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.runtime;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.engine.script.*;
+import org.fogofwarlabs.sc4j.screnhanced.script.syntax.*;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.mozilla.javascript.*;
-import org.mozilla.javascript.ScriptRuntime;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * Represents a loaded script of a script runtime: its name, its own top-level scope, its {@code module} object, the hooks it defined with
- * {@code defineHooks} and the record the prelude collects its hooks from.
+ * Represents the source of a script that loads as a module of a script runtime.
+ * <p>
+ * The source must compile alone as a script. It then runs wrapped in a function on its first line, with its line numbers unchanged, strict
+ * when the source is: the wrapper hands the bootstrap of the prelude ({@link ScriptPrelude}) a function of {@code module}, {@code exports},
+ * {@code require}, {@code log} and {@code defineHooks} that returns the module body. The wrapper declares the hook names ({@link ScriptHook})
+ * and the other module-local names ({@link ScriptModuleNameUtils}) around the body; they belong to the module. The body first hands the
+ * bootstrap the accessors of the module's names, which become properties of the module's scope object: the top-level names of the source and
+ * its module-local names, then the parameters and the hook names that the source does not declare; a {@code const} has a getter only. The
+ * body runs with {@code this} set to the scope object.
  */
 final class ScriptModule {
-    private static final @NotNull String EXPORTS_PROPERTY = "exports";
-    private static final @NotNull String NAME_PROPERTY = "name";
-    private static final @NotNull String SCOPE_PROPERTY = "scope";
-    private static final @NotNull String DEFINED_HOOKS_PROPERTY = "definedHooks";
-    private static final @NotNull String ERROR_NAME = "Error";
+    private static final @NotNull String DEFINE_FUNCTION_NAME = "__sc4jDefineModule";
+    private static final @NotNull String DEFINE_SCOPE_NAME = "__sc4jDefineScope";
+    private static final @NotNull String VALUE_NAME = "__sc4jValue";
+    private static final @NotNull String WRAPPER_SUFFIX = "\n}; });";
+
+    private static final @NotNull String MESSAGE_SEPARATOR = ": ";
+
+    /**
+     * Converts a compile error to the error record of the bootstrap; an unknown line or column ({@link ScriptSyntaxProblem#NO_POSITION}) becomes
+     * {@code 0}.
+     */
+    private static @NotNull List<Object> toErrorRecord(@NotNull String errorName, @NotNull String message, int line, int column) {
+        return List.of(errorName, message, Math.max(line, 0), Math.max(column, 0));
+    }
+
+    /**
+     * Appends the accessors of names to an object literal.
+     */
+    private static void appendAccessors(@NotNull StringBuilder wrapper, @NotNull Set<String> names, @NotNull Set<String> constants) {
+        wrapper.append('{');
+
+        int index = 0;
+
+        for (String name : names) {
+            wrapper.append(index++ > 0 ? ", get " : "get ").append(name).append("() { return ").append(name).append("; }");
+
+            if (!constants.contains(name)) {
+                wrapper.append(", set ").append(name).append('(').append(VALUE_NAME).append(") { ").append(name).append(" = ").append(VALUE_NAME)
+                       .append("; }");
+            }
+        }
+
+        wrapper.append('}');
+    }
+
 
     private final @NotNull String name;
-    private final @NotNull TopLevel scope;
-    private final @NotNull ScriptableObject moduleObject;
-
-    private final @NotNull Map<String, Function> definedHooks;
-    private @Nullable Scriptable record;
-
-    private boolean loaded;
+    private final @NotNull String source;
 
     /**
-     * Creates a {@link ScriptModule} instance that is loading.
+     * Creates a {@link ScriptModule} instance.
      *
-     * @param name         the script name
-     * @param scope        the module's top-level scope
-     * @param moduleObject the module's {@code module} object
+     * @param name   the script name
+     * @param source the source
      */
-    ScriptModule(@NotNull String name, @NotNull TopLevel scope, @NotNull ScriptableObject moduleObject) {
-        this.name         = name;
-        this.scope        = scope;
-        this.moduleObject = moduleObject;
-
-        this.definedHooks = new LinkedHashMap<>();
-        this.record       = null;
-
-        this.loaded = false;
+    ScriptModule(@NotNull String name, @NotNull String source) {
+        this.name   = name;
+        this.source = source;
     }
 
     /**
-     * @return the script name
-     */
-    @NotNull String getName() {
-        return this.name;
-    }
-
-    /**
-     * @return the module's top-level scope
-     */
-    @NotNull TopLevel getScope() {
-        return this.scope;
-    }
-
-    /**
-     * @return the current value of {@code module.exports}
-     */
-    @Nullable Object getExports() {
-        return ScriptableObject.getProperty(this.moduleObject, EXPORTS_PROPERTY);
-    }
-
-    /**
-     * @return {@code true} if the module's script has run to its end, {@code false} while it loads
-     */
-    boolean isLoaded() {
-        return this.loaded;
-    }
-
-    /**
-     * Marks the module loaded: its script has run to its end.
-     */
-    void setLoaded() {
-        this.loaded = true;
-    }
-
-    /**
-     * Defines hooks of the module for {@code defineHooks(hooks)}: each own enumerable property of the object becomes the hook of its name, a
-     * function that runs with {@code this} set to the object. The call adds no hook when one property fails.
+     * Evaluates the wrapped source in a call of the bootstrap's module loading, which receives the module function.
      *
-     * @param context   the current context
-     * @param global    the global scope
-     * @param arguments the arguments of the call
-     * @throws EcmaError if the module has loaded, the argument is no object, a property name is no hook name, a value is no function, or a
-     *                   hook is defined already, in {@code defineHooks} or as a top-level function
+     * @param machine     the script machine
+     * @param globalNames the names of the globals, which an assignment of the module does not make module-local
+     * @return {@code null}, or the record of the error if the source does not compile or declares a name that starts with {@value ScriptModuleNameUtils#RESERVED_PREFIX}: its error name, message, line and column, the line and column {@code 0} when unknown
+     * @throws ScriptException if the call runs out of memory or budget, or traps
      */
-    void defineHooks(@NotNull Context context, @NotNull Scriptable global, @NotNull Object @NotNull [] arguments) {
-        if (this.loaded) {
-            throw ScriptRuntime.constructError(ERROR_NAME, "defineHooks works only while the module loads.");
+    @Nullable List<Object> evaluate(@NotNull ScriptMachine machine, @NotNull Set<String> globalNames) throws ScriptException {
+        ScriptSyntaxProblem error = machine.checkSyntax(this.name, this.source);
+
+        if (error != null) {
+            return toErrorRecord(error.getErrorName(), error.getMessage(), error.getLine(), error.getColumn());
         }
 
-        if (arguments.length == 0 || !(arguments[0] instanceof Scriptable hooks) || hooks instanceof Function) {
-            throw ScriptRuntime.typeError("defineHooks needs an object of hooks.");
+        ScriptTree tree;
+
+        try {
+            tree = ScriptParser.parse(this.source);
+        } catch (ScriptSyntaxException exception) {
+            return toErrorRecord(ScriptErrorType.SYNTAX_ERROR.getName(), exception.getMessage(), exception.getLine(), exception.getColumn());
         }
 
-        Map<String, Function> added = new LinkedHashMap<>();
+        IdentifierNode reservedName = ScriptModuleNameUtils.findReservedName(tree);
 
-        for (Object id : hooks.getIds()) {
-            String hookName = Context.toString(id);
+        if (reservedName != null) {
+            return toErrorRecord(ScriptErrorType.SYNTAX_ERROR.getName(),
+                                 Exceptions.format("The name {0} starts with {1}, which the runtime reserves.",
+                                                   reservedName.getName(), ScriptModuleNameUtils.RESERVED_PREFIX),
+                                 reservedName.getLine(), reservedName.getColumn());
+        }
 
-            if (ScriptHook.findByFunctionName(hookName) == null) {
-                throw ScriptRuntime.typeError(Exceptions.format("{0} is not a known hook.", hookName));
+        try {
+            machine.run(this.name, this.createWrapperPrefix(tree, globalNames) + this.source + WRAPPER_SUFFIX);
+        } catch (ScriptBudgetException | ScriptTrapException | ScriptMemoryException exception) {
+            throw exception;
+        } catch (ScriptException exception) {
+            String errorName = exception.getErrorName() != null ? exception.getErrorName() : ScriptErrorType.SYNTAX_ERROR.getName();
+            String message = exception.getMessage();
+            String prefix = errorName + MESSAGE_SEPARATOR;
+
+            return toErrorRecord(errorName, message.startsWith(prefix) ? message.substring(prefix.length()) : message, 0, 0);
+        }
+
+        return null;
+    }
+
+    /**
+     * Creates the part of the wrapper before the source: the module function with the declarations of the hook names and the module-local
+     * names, and the start of the body, which hands the bootstrap the accessors of the module's names.
+     */
+    private @NotNull String createWrapperPrefix(@NotNull ScriptTree tree, @NotNull Set<String> globalNames) {
+        Map<String, ScriptBinding> rootBindings = tree.getRootScope().getBindings();
+        Set<String> moduleLocalNames = ScriptModuleNameUtils.findModuleLocalNames(tree, globalNames);
+        Set<String> ownNames = new LinkedHashSet<>();
+        Set<String> otherNames = new LinkedHashSet<>();
+        Set<String> constants = new LinkedHashSet<>();
+        StringBuilder wrapper = new StringBuilder();
+
+        for (ScriptBinding binding : rootBindings.values()) {
+            if (binding.getKind() != ScriptBinding.Kind.ARGUMENTS) {
+                ownNames.add(binding.getName());
             }
 
-            if (!(ScriptableObject.getProperty(hooks, hookName) instanceof Function hook)) {
-                throw ScriptRuntime.typeError(Exceptions.format("The hook {0} is not a function.", hookName));
-            }
-
-            if (this.definedHooks.containsKey(hookName)) {
-                throw ScriptRuntime.constructError(ERROR_NAME, Exceptions.format("The hook {0} is defined twice with defineHooks.", hookName));
-            }
-
-            this.checkNoTopLevelHook(hookName);
-
-            added.put(hookName, new BoundFunction(context, global, hook, hooks, ScriptRuntime.emptyArgs));
-        }
-
-        this.definedHooks.putAll(added);
-    }
-
-    /**
-     * Checks that no hook defined with {@code defineHooks} is also a top-level function of the scope, as when the module has run to its end.
-     *
-     * @throws EcmaError if a hook is both
-     */
-    void checkDefinedHooks() {
-        for (String hookName : this.definedHooks.keySet()) {
-            this.checkNoTopLevelHook(hookName);
-        }
-    }
-
-    private void checkNoTopLevelHook(@NotNull String hookName) {
-        if (this.scope.get(hookName, this.scope) instanceof Function) {
-            throw ScriptRuntime.constructError(ERROR_NAME, Exceptions.format("The hook {0} is both a top-level function and defined with " +
-                                                                             "defineHooks.", hookName));
-        }
-    }
-
-    /**
-     * Returns the module's record for the prelude, created once: an object with the module's {@code name}, {@code scope} and
-     * {@code definedHooks} (the hooks of {@code defineHooks} by name), to which the prelude adds the hooks it collected.
-     *
-     * @param context the current context
-     * @param global  the global scope
-     * @return the record
-     */
-    @NotNull Scriptable getRecord(@NotNull Context context, @NotNull Scriptable global) {
-        Scriptable moduleRecord = this.record;
-
-        if (moduleRecord == null) {
-            moduleRecord = context.newObject(global);
-
-            ScriptableObject.putProperty(moduleRecord, NAME_PROPERTY, this.name);
-            ScriptableObject.putProperty(moduleRecord, SCOPE_PROPERTY, this.scope);
-
-            Scriptable hooks = context.newObject(global);
-
-            for (Map.Entry<String, Function> hook : this.definedHooks.entrySet()) {
-                ScriptableObject.putProperty(hooks, hook.getKey(), hook.getValue());
-            }
-
-            ScriptableObject.putProperty(moduleRecord, DEFINED_HOOKS_PROPERTY, hooks);
-
-            this.record = moduleRecord;
-        }
-
-        return moduleRecord;
-    }
-
-    /**
-     * Lists the top-level functions of the scope with the form of a hook name that no hook has.
-     *
-     * @return the names, in definition order
-     */
-    @NotNull List<@NotNull String> findUnknownHookNames() {
-        List<String> unknownNames = new ArrayList<>();
-
-        for (Object id : this.scope.getAllIds()) {
-            if (id instanceof String functionName && ScriptHook.isHookName(functionName) && ScriptHook.findByFunctionName(functionName) == null &&
-                this.scope.get(functionName, this.scope) instanceof Function) {
-                unknownNames.add(functionName);
+            if (binding.getKind() == ScriptBinding.Kind.CONST) {
+                constants.add(binding.getName());
             }
         }
 
-        return unknownNames;
+        ownNames.addAll(moduleLocalNames);
+
+        for (String parameterName : ScriptModuleNameUtils.PARAMETER_NAMES) {
+            if (!ownNames.contains(parameterName)) {
+                otherNames.add(parameterName);
+            }
+        }
+
+        wrapper.append(DEFINE_FUNCTION_NAME).append("(function (module, exports, require, log, defineHooks, ").append(DEFINE_SCOPE_NAME)
+               .append(") { let ");
+
+        ScriptHook[] hooks = ScriptHook.values();
+
+        for (int index = 0; index < hooks.length; index++) {
+            String hookName = hooks[index].getFunctionName();
+
+            wrapper.append(index > 0 ? ", " : "").append(hookName);
+
+            if (!ownNames.contains(hookName)) {
+                otherNames.add(hookName);
+            }
+        }
+
+        for (String moduleLocalName : moduleLocalNames) {
+            if (ScriptHook.findByFunctionName(moduleLocalName) == null) {
+                wrapper.append(", ").append(moduleLocalName);
+            }
+        }
+
+        wrapper.append("; return function () { ").append(tree.getRootScope().isStrict() ? "'use strict'; " : "").append(DEFINE_SCOPE_NAME)
+               .append('(');
+        appendAccessors(wrapper, ownNames, constants);
+        wrapper.append(", ");
+        appendAccessors(wrapper, otherNames, constants);
+
+        return wrapper.append("); ").toString();
     }
 }

@@ -58,6 +58,7 @@ final class ScriptGraphicsTest {
                                                       }
                                                   }
                                                   """;
+
     private static final int SPAWN_FRAMES = 200;
     private static final int REMOVAL_FRAMES = 10;
 
@@ -93,46 +94,47 @@ final class ScriptGraphicsTest {
         return image;
     }
 
+
     @Test
     void a_script_replaces_the_marine_image_of_every_marine_and_of_one_marine(@NotNull InstallationTestResources resources,
                                                                               @TempDir @NotNull Path folder) throws IOException {
-        ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SCRIPT, createResources());
+        try (ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SCRIPT, createResources())) {
+            scenario.stepUntilPrinted("replaced", SPAWN_FRAMES);
 
-        scenario.stepUntilPrinted("replaced", SPAWN_FRAMES);
+            List<String> prints = scenario.getPrints();
 
-        List<String> prints = scenario.getPrints();
+            Assertions.assertEquals(1, prints.size(), prints::toString);
 
-        Assertions.assertEquals(1, prints.size(), prints::toString);
+            String[] values = prints.getFirst().split(" ");
+            int imageType = Integer.parseInt(values[1]);
+            Game game = scenario.getGame();
+            ClassicImageGraphics graphics = findImageGraphics(game);
+            SpriteImage marineImage = findMainImage(game, Integer.parseInt(values[2]));
+            SpriteImage otherImage = findMainImage(game, Integer.parseInt(values[3]));
+            ScrImageSheet marineSheet = graphics.findImageSheet(marineImage);
+            ScrImageAnimation marineAnimation = graphics.findImageAnimation(marineImage);
+            ScrImageAnimation otherAnimation = graphics.findImageAnimation(otherImage);
 
-        String[] values = prints.getFirst().split(" ");
-        int imageType = Integer.parseInt(values[1]);
-        Game game = scenario.getGame();
-        ClassicImageGraphics graphics = findImageGraphics(game);
-        SpriteImage marineImage = findMainImage(game, Integer.parseInt(values[2]));
-        SpriteImage otherImage = findMainImage(game, Integer.parseInt(values[3]));
-        ScrImageSheet marineSheet = graphics.findImageSheet(marineImage);
-        ScrImageAnimation marineAnimation = graphics.findImageAnimation(marineImage);
-        ScrImageAnimation otherAnimation = graphics.findImageAnimation(otherImage);
+            Assertions.assertEquals(imageType, marineImage.getImageTypeId());
+            Assertions.assertInstanceOf(ImageGrp.class, marineSheet);
+            Assertions.assertEquals(ImageFileScenario.GRP_FRAME_COUNT, marineSheet.getFrameCount());
+            Assertions.assertNotNull(marineAnimation);
+            Assertions.assertEquals(1, ImageFileScenario.awaitSheet(marineAnimation, ImageFileScenario.HD_SCALE).getUnitsPerTexel());
+            Assertions.assertNull(graphics.findImageSheet(otherImage), "the Marine's own graphics without a GRP keep the installed GRP");
+            Assertions.assertNotNull(otherAnimation);
+            Assertions.assertEquals(2, ImageFileScenario.awaitSheet(otherAnimation, ImageFileScenario.HD_SCALE).getUnitsPerTexel());
 
-        Assertions.assertEquals(imageType, marineImage.getImageTypeId());
-        Assertions.assertInstanceOf(ImageGrp.class, marineSheet);
-        Assertions.assertEquals(ImageFileScenario.GRP_FRAME_COUNT, marineSheet.getFrameCount());
-        Assertions.assertNotNull(marineAnimation);
-        Assertions.assertEquals(1, ImageFileScenario.awaitSheet(marineAnimation, ImageFileScenario.HD_SCALE).getUnitsPerTexel());
-        Assertions.assertNull(graphics.findImageSheet(otherImage), "the Marine's own graphics without a GRP keep the installed GRP");
-        Assertions.assertNotNull(otherAnimation);
-        Assertions.assertEquals(2, ImageFileScenario.awaitSheet(otherAnimation, ImageFileScenario.HD_SCALE).getUnitsPerTexel());
+            ScriptSimulationPlugin plugin = ScriptMapGameScenario.findPlugin(game);
 
-        ScriptSimulationPlugin plugin = ScriptMapGameScenario.findPlugin(game);
+            Assertions.assertNotNull(plugin);
+            Assertions.assertEquals(1, plugin.getImageReplacements().getUnitReplacementCount());
 
-        Assertions.assertNotNull(plugin);
-        Assertions.assertEquals(1, plugin.getImageReplacements().getUnitReplacementCount());
+            scenario.stepUntilPrinted("removed", REMOVAL_FRAMES);
+            scenario.stepFrames(REMOVAL_FRAMES);
 
-        scenario.stepUntilPrinted("removed", REMOVAL_FRAMES);
-        scenario.stepFrames(REMOVAL_FRAMES);
-
-        Assertions.assertEquals(List.of(prints.getFirst(), "removed"), scenario.getPrints());
-        Assertions.assertEquals(0, plugin.getImageReplacements().getUnitReplacementCount(), "the removed Marine's graphics are gone");
-        Assertions.assertSame(marineSheet, graphics.findImageSheet(marineImage));
+            Assertions.assertEquals(List.of(prints.getFirst(), "removed"), scenario.getPrints());
+            Assertions.assertEquals(0, plugin.getImageReplacements().getUnitReplacementCount(), "the removed Marine's graphics are gone");
+            Assertions.assertSame(marineSheet, graphics.findImageSheet(marineImage));
+        }
     }
 }

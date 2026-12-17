@@ -6,6 +6,7 @@ import org.fogofwarlabs.sc4j.scr.game.extension.ScrSimulationPlugins;
 import org.fogofwarlabs.sc4j.scr.game.frame.GameSpeed;
 import org.fogofwarlabs.sc4j.scr.game.presentation.MessageLines;
 import org.fogofwarlabs.sc4j.scr.game.replay.ReplayRuntime;
+import org.fogofwarlabs.sc4j.scr.game.save.*;
 import org.fogofwarlabs.sc4j.scr.game.session.LiveGame;
 import org.fogofwarlabs.sc4j.scr.game.session.setup.MeleeGameSetup;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
@@ -23,9 +24,9 @@ import java.util.*;
 /**
  * Packs a main script into an installed two-player map, starts a live melee game of a human Terran and a computer Zerg on the packed map and
  * advances it frame by frame; the game's {@link ScriptSimulationPlugin} runs the script. After each frame the scenario collects the texts
- * the script printed that start with {@value #PRINT_PREFIX}, once each.
+ * the script printed that start with {@value #PRINT_PREFIX}, once each. Closing the scenario closes the game's simulation plugins.
  */
-final class ScriptMapGameScenario {
+final class ScriptMapGameScenario implements AutoCloseable {
     /**
      * The prefix of the printed texts the scenario collects.
      */
@@ -36,13 +37,17 @@ final class ScriptMapGameScenario {
      */
     private static final @NotNull String MAP_PATH = "Maps/(2)Bottleneck.scm";
     private static final @NotNull String PACKED_MAP_NAME = "script-bottleneck.scm";
+
     private static final @NotNull String MAIN_NAME = "main.js";
     private static final @NotNull String MANIFEST = "{\"name\": \"Test\", \"main\": \"" + MAIN_NAME + "\", \"api\": \"1\"}";
+
     private static final @NotNull String PLAYER_NAME = "tester";
     private static final @NotNull String HUMAN_RACE = "terran";
     private static final @NotNull String COMPUTER_RACE = "zerg";
     private static final int HUMAN_SLOT = 0;
     private static final int GAME_SEED = 0x2F6A11;
+
+    private static final @NotNull String SAVED_GAME_NAME = "script";
 
     /**
      * Starts a melee game on the installed map with a packed main script, or on the installed map itself.
@@ -51,6 +56,7 @@ final class ScriptMapGameScenario {
      * @param folder     the folder of the packed map
      * @param mainSource the text of the main script, or {@code null} for the installed map without a script
      * @return the started scenario
+     * @throws IOException if a map file cannot be read or written
      */
     static @NotNull ScriptMapGameScenario startMelee(@NotNull GameData gameData, @NotNull Path folder, @Nullable String mainSource) throws IOException {
         return startMelee(gameData, folder, mainSource, Map.of());
@@ -64,6 +70,7 @@ final class ScriptMapGameScenario {
      * @param mainSource the text of the main script, or {@code null} for the installed map without a script
      * @param resources  the resource contents by name
      * @return the started scenario
+     * @throws IOException if a map file cannot be read or written
      */
     static @NotNull ScriptMapGameScenario startMelee(@NotNull GameData gameData, @NotNull Path folder, @Nullable String mainSource,
                                                      @NotNull Map<String, byte[]> resources) throws IOException {
@@ -79,10 +86,12 @@ final class ScriptMapGameScenario {
      * @param resources    the resource contents by name
      * @param protectedMap whether the packed map is protected, with the main script in protected form
      * @return the started scenario
+     * @throws IOException if a map file cannot be read or written
      */
     static @NotNull ScriptMapGameScenario startMelee(@NotNull GameData gameData, @NotNull Path folder, @Nullable String mainSource,
                                                      @NotNull Map<String, byte[]> resources, boolean protectedMap) throws IOException {
-        Path map = mainSource == null ? ExternalInput.INSTALLATION.getPath().resolve(MAP_PATH) : packMap(folder, mainSource, resources, protectedMap);
+        Path map = mainSource == null ? ExternalInput.INSTALLATION.getPath().resolve(MAP_PATH)
+                                      : packMap(folder, mainSource, resources, protectedMap);
 
         return new ScriptMapGameScenario(gameData, map);
     }
@@ -95,9 +104,9 @@ final class ScriptMapGameScenario {
      * @param resources    the resource contents by name
      * @param protectedMap whether the packed map is protected, with the main script in protected form
      * @return the packed map
+     * @throws IOException if a map file cannot be read or written
      */
-    static @NotNull Path packMap(@NotNull Path folder, @NotNull String mainSource, @NotNull Map<String, byte[]> resources,
-                                 boolean protectedMap) throws IOException {
+    static @NotNull Path packMap(@NotNull Path folder, @NotNull String mainSource, @NotNull Map<String, byte[]> resources, boolean protectedMap) throws IOException {
         Path map = ExternalInput.INSTALLATION.getPath().resolve(MAP_PATH);
         ScriptPackage scriptPackage = ScriptPackage.create(ScriptManifest.parse(MANIFEST.getBytes(StandardCharsets.UTF_8)),
                                                            Map.of(MAIN_NAME, mainSource.getBytes(StandardCharsets.UTF_8)), resources);
@@ -152,7 +161,17 @@ final class ScriptMapGameScenario {
         }
     }
 
+    /**
+     * Closes the simulation plugins of a game, which close their script runtimes.
+     *
+     * @param game the game
+     */
+    static void closePlugins(@NotNull Game game) {
+        game.closeSimulationPlugins();
+    }
 
+
+    private final @NotNull Path map;
     private final @NotNull LiveGame live;
     private final @NotNull ReplayRuntime gameRuntime;
     private final @NotNull Set<String> prints;
@@ -161,10 +180,16 @@ final class ScriptMapGameScenario {
      * Creates a {@link ScriptMapGameScenario} instance: starts the game on the map.
      */
     private ScriptMapGameScenario(@NotNull GameData gameData, @NotNull Path map) throws IOException {
-        MeleeGameSetup setup = MeleeGameSetup.load(map, PLAYER_NAME, HUMAN_RACE, COMPUTER_RACE, HUMAN_SLOT, GameSpeed.FASTEST);
+        this(gameData, map, new LiveGame(MeleeGameSetup.load(map, PLAYER_NAME, HUMAN_RACE, COMPUTER_RACE, HUMAN_SLOT, GameSpeed.FASTEST), GAME_SEED));
+    }
 
-        this.live        = new LiveGame(setup, GAME_SEED);
-        this.gameRuntime = LiveMapGameScenario.startLive(gameData, this.live, map);
+    /**
+     * Creates a {@link ScriptMapGameScenario} instance: starts a live game on the map.
+     */
+    private ScriptMapGameScenario(@NotNull GameData gameData, @NotNull Path map, @NotNull LiveGame live) throws IOException {
+        this.map         = map;
+        this.live        = live;
+        this.gameRuntime = LiveMapGameScenario.startLive(gameData, live, map);
         this.prints      = new LinkedHashSet<>();
     }
 
@@ -191,6 +216,51 @@ final class ScriptMapGameScenario {
      */
     byte @NotNull [] writeReplay() {
         return this.live.writeReplay(this.getGame().getCurrentFrame(), 0);
+    }
+
+    /**
+     * Saves the game with the scenario's map as the saved game's map.
+     *
+     * @return the saved game
+     * @throws IllegalStateException if the game cannot be saved now
+     */
+    @NotNull SaveGameFile save() {
+        SaveGameDescription description = new SaveGameDescription(SaveGameDescription.CLIENT_VERSION,
+                                                                  false,
+                                                                  SAVED_GAME_NAME.getBytes(StandardCharsets.UTF_8),
+                                                                  List.of(PLAYER_NAME),
+                                                                  SaveGameDescription.CUSTOM_GAME_TYPE,
+                                                                  "",
+                                                                  this.map.toString(),
+                                                                  0);
+
+        return SaveGameUtils.write(this.createContext(), description);
+    }
+
+    /**
+     * Starts a game from a saved game of this scenario on the scenario's map and reads the saved game into it.
+     *
+     * @param gameData the installed game data
+     * @param file     the saved game
+     * @return the loaded scenario
+     * @throws IOException           if the saved game cannot start a game
+     * @throws IllegalStateException if the saved game cannot be read into the started game
+     */
+    @NotNull ScriptMapGameScenario load(@NotNull GameData gameData, @NotNull SaveGameFile file) throws IOException {
+        ScriptMapGameScenario loaded = new ScriptMapGameScenario(gameData, this.map, SaveGameSession.read(file).createLiveGame());
+
+        SaveGameUtils.read(file, loaded.createContext());
+
+        return loaded;
+    }
+
+    /**
+     * Creates the context of the scenario's started game for its saved games.
+     *
+     * @return the created {@link SaveGameContext} instance
+     */
+    @NotNull SaveGameContext createContext() {
+        return new SaveGameContext(this.gameRuntime, this.live);
     }
 
     /**
@@ -229,5 +299,13 @@ final class ScriptMapGameScenario {
     private void stepFrame() {
         LiveMapGameScenario.stepFrame(this.gameRuntime, this.live);
         collectPrints(this.getGame(), this.prints);
+    }
+
+    /**
+     * Closes the simulation plugins of the game.
+     */
+    @Override
+    public void close() {
+        closePlugins(this.getGame());
     }
 }

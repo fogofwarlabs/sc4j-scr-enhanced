@@ -1,4 +1,4 @@
-// The hooks of the upper layer and the entry points the runtime calls. The hooks are the top-level functions of the modules with a known
+// The hooks of the upper API and the entry points the runtime calls. The hooks are the top-level functions of the modules with a known
 // name and the hooks the modules defined with defineHooks, collected per module once it has loaded; a hook runs in every module that has it,
 // in load order. The event objects wrap the records of core.events.getFrameEvents, the decision objects the records of the decide entry point
 // and the local input objects the records of the localInput entry point; each object's getRecord() returns its record.
@@ -6,11 +6,13 @@
 // The entry points: frame(frame) writes the cheat bits game.setCheatEnabled keeps, calls onStart at the first frame, then the due timers, the
 // channel handlers of the frame's commands, the event hooks of the frame's events and onFrame; decide(kind, record) calls the decision hooks;
 // localFrame(frame), render() and localInput(record) call the local hooks, and localInput returns true when a hook consumed the input. localFrame
-// first sets the states of the script buttons, and localInput hands a command card button input that no hook consumed to the script buttons;
-// setLocal(local) sets whether the console code that runs next is local code. The
-// runtime's host runs each call of a hook, timer or handler (host.call), lists the loaded modules (host.getModules) and learns which decisions have
-// hooks (host.setDecisionHooks).
-(function (core, prelude) {
+// first sets the states of the script buttons, and localInput hands a command card button input that no hook consumed to the script buttons.
+// updateModules() collects the hooks of the modules that loaded since the last collection; frame and decide end with it, and the runtime
+// calls it after loading, so that local code never collects hooks. The runtime's host runs each call of a hook, timer or handler (host.call),
+// with the module of a timer, handler or button function found by host.findModule and the usage name stored with a timer or handler, lists
+// the loaded modules (host.getModules), learns which decisions have hooks (host.setDecisionHooks) and receives the decision and input records
+// after each hook that changed them (host.reportDecision, host.reportInput).
+definePreludeArea(function (core, prelude) {
     'use strict';
 
     var RAW_SCALE = prelude.RAW_SCALE;
@@ -42,6 +44,8 @@
     var applyKeptCheats = prelude.applyKeptCheats;
     var requireUnitId = prelude.requireUnitId;
     var pollDueTimer = prelude.pollDueTimer;
+    var TIMER_CALL = prelude.TIMER_CALL;
+    var CHANNEL_CALL = prelude.CHANNEL_CALL;
     var hasChannels = prelude.hasChannels;
     var readChannelMessage = prelude.readChannelMessage;
     var screen = prelude.screen;
@@ -63,8 +67,6 @@
     var EVENT_HOOK_PREFIX = 'on';
     var INPUT_HOOK_PREFIX = 'onLocal';
     var DECISION_HOOK_PREFIX = 'onBefore';
-    var TIMER_CALL = 'Timer';
-    var CHANNEL_CALL = 'Channel handler';
     var BOOLEAN_FIELDS = {queued: true, inserted: true, missed: true, hotkey: true};
     var UNIT_FIELDS = ['frame', 'unit', 'unitType', 'owner'];
     var BULLET_FIELDS = ['frame', 'bullet', 'weapon', 'player', 'source', 'target', 'targetPosition'];
@@ -531,14 +533,14 @@
     // Collects the hooks of a module: those it defined with defineHooks and its own top-level functions with a hook name.
     function collectHooks(module) {
         var hooks = {};
-        var scope = module.scope;
         var defined = module.definedHooks;
+        var topLevel = module.topLevelHooks;
 
         HOOK_NAMES.forEach(function (name) {
             if (hasOwnProperty.call(defined, name)) {
                 hooks[name] = defined[name];
-            } else if (hasOwnProperty.call(scope, name) && typeof scope[name] === 'function') {
-                hooks[name] = scope[name];
+            } else if (hasOwnProperty.call(topLevel, name)) {
+                hooks[name] = topLevel[name];
             }
         });
 
@@ -597,8 +599,9 @@
             return modules;
         }
 
-        // Calls a hook in every module that has it, in load order; a module that loads during the calls joins from the next call.
-        function callHooks(name, argumentList) {
+        // Calls a hook in every module that has it, in load order, and then the given function after each call; a module that loads during
+        // the calls joins from the next call.
+        function callHooks(name, argumentList, afterCall) {
             var current = getModules();
 
             if (hooked[name] !== true) {
@@ -610,6 +613,10 @@
 
                 if (hook !== undefined) {
                     host.call(name, hook, argumentList, current[index]);
+
+                    if (afterCall !== undefined) {
+                        afterCall();
+                    }
                 }
             }
         }
@@ -626,7 +633,7 @@
             }
 
             for (var timer = pollDueTimer(frameNumber); timer !== null; timer = pollDueTimer(frameNumber)) {
-                host.call(TIMER_CALL, timer, []);
+                host.call(TIMER_CALL, timer.callback, [], host.findModule(timer.callback), timer.usageName);
             }
 
             if (hasChannels()) {
@@ -636,7 +643,8 @@
                     var message = readChannelMessage(commands[commandIndex]);
 
                     if (message !== null) {
-                        host.call(CHANNEL_CALL, message.handler, [message.player, message.value, message.units]);
+                        host.call(CHANNEL_CALL, message.handler, [message.player, message.value, message.units], host.findModule(message.handler),
+                                  message.usageName);
                     }
                 }
             }
@@ -656,6 +664,7 @@
             }
 
             callHooks(FRAME_HOOK, [frameNumber]);
+            getModules();
         }
 
         // Calls the decision hooks in load order, each with a decision object over a copy of the record; the changes of a hook that returns
@@ -683,8 +692,11 @@
                     decisionKind.changes.forEach(function (field) {
                         record[field] = working[field];
                     });
+                    host.reportDecision(record);
                 }
             }
+
+            getModules();
         }
 
         // Runs a guarded call of a function and returns its value, undefined when it threw.
@@ -693,7 +705,7 @@
 
             host.call(name, function () {
                 result = callback.apply(null, argumentList);
-            }, []);
+            }, [], host.findModule(callback));
 
             return result;
         }
@@ -721,7 +733,9 @@
             getModules();
 
             if (inputKind !== undefined && hooked[inputKind.hookName] === true) {
-                callHooks(inputKind.hookName, [event]);
+                callHooks(inputKind.hookName, [event], function () {
+                    host.reportInput(record);
+                });
             }
 
             // A script button sees the press or target after the hooks, unless one consumed it.
@@ -732,12 +746,19 @@
             return record.consumed === true;
         }
 
-        // The console: whether the console code that runs next is local code.
+        // Sets whether local code runs, for the console of DevTools; returns whether it ran before.
         function setLocal(local) {
-            execution.local = local === true;
+            var previous = execution.local;
+
+            execution.local = local;
+
+            return previous;
         }
 
-        return freeze({frame: frame, localFrame: localFrame, render: render, decide: decide, localInput: localInput, setLocal: setLocal});
+        return freeze({
+                          frame: frame, localFrame: localFrame, render: render, decide: decide, localInput: localInput, updateModules: getModules,
+                          setLocal: setLocal
+                      });
     }
 
     return {

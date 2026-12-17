@@ -1,7 +1,6 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
 import org.fogofwarlabs.sc4j.base.binary.LittleEndianUtils;
-import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.scr.core.GameSettings;
 import org.fogofwarlabs.sc4j.scr.data.format.replay.ReplayHeaderBuilder;
 import org.fogofwarlabs.sc4j.scr.game.frame.GameFrame;
@@ -9,10 +8,6 @@ import org.fogofwarlabs.sc4j.scr.game.frame.GameSpeed;
 import org.fogofwarlabs.sc4j.scr.game.state.ContextExpansion;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
 import org.jetbrains.annotations.NotNull;
-import org.mozilla.javascript.Context;
-import org.mozilla.javascript.EcmaError;
-import org.mozilla.javascript.ScriptRuntime;
-import org.mozilla.javascript.Scriptable;
 
 import java.util.function.ToIntFunction;
 
@@ -53,119 +48,109 @@ final class ScriptGameSettingsCore {
     /**
      * Defines the speed, settings and cheat functions of {@code core.game}.
      *
-     * @param namespace the {@code core.game} namespace object
-     * @param global    the global scope
+     * @param namespace the {@code core.game} namespace
      */
-    void define(@NotNull Scriptable namespace, @NotNull Scriptable global) {
-        this.defineSpeedFunctions(namespace, global);
-        this.defineSettingFunctions(namespace, global);
-        this.defineCheatFunctions(namespace, global);
+    void define(@NotNull ScriptCoreNamespace namespace) {
+        this.defineSpeedFunctions(namespace);
+        this.defineSettingFunctions(namespace);
+        this.defineCheatFunctions(namespace);
     }
 
-    private void defineSpeedFunctions(@NotNull Scriptable namespace, @NotNull Scriptable global) {
-        ScriptCoreUtils.defineFunction(global, namespace, "getSpeed", 0,
-                                       (context, scope, thisObject, arguments) -> (double) this.requireSpeed().getSpeedIndex());
-        ScriptCoreUtils.defineFunction(global, namespace, "getSpeedDuration", 1, (context, scope, thisObject, arguments) -> {
+    private void defineSpeedFunctions(@NotNull ScriptCoreNamespace namespace) {
+        namespace.define("getSpeed", 0, call -> (double) this.requireSpeed().getSpeedIndex());
+        namespace.define("getSpeedDuration", 1, call -> {
             GameSpeed speed = this.requireSpeed();
-            int index = ScriptCoreUtils.requireId("speed", ScriptCoreUtils.readInteger(arguments, 0), speed.getTableSize());
+            int index = ScriptCoreUtils.requireId("speed", call.getInt(0), speed.getTableSize());
 
             return (double) Integer.toUnsignedLong(speed.getTableDuration(index));
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setSpeedDuration", 2, (context, scope, thisObject, arguments) -> {
+        namespace.define("setSpeedDuration", 2, call -> {
             this.scriptGame.checkWritable();
 
             GameSpeed speed = this.requireSpeed();
-            int index = ScriptCoreUtils.requireId("speed", ScriptCoreUtils.readInteger(arguments, 0), speed.getTableSize());
-            long duration = ScriptCoreUtils.readLong(arguments, 1);
+            int index = ScriptCoreUtils.requireId("speed", call.getInt(0), speed.getTableSize());
+            long duration = ScriptCoreUtils.readLong(call, 1);
 
             if (duration < 0) {
-                throw ScriptRuntime.rangeError(Exceptions.format("The frame duration {0} is negative.", duration));
+                throw ScriptCoreException.newRangeError("The frame duration {0} is negative.", duration);
             }
 
             speed.setTableDuration(index, (int) duration);
 
-            return Context.getUndefinedValue();
+            return null;
         });
     }
 
-    private void defineSettingFunctions(@NotNull Scriptable namespace, @NotNull Scriptable global) {
-        ScriptCoreUtils.defineFunction(global, namespace, "isMultiplayer", 0,
-                                       (context, scope, thisObject, arguments) -> this.scriptGame.requireTriggerContext().getMultiplayerSession() != 0);
-        ScriptCoreUtils.defineFunction(global, namespace, "getGameType", 0,
-                                       (context, scope, thisObject, arguments) -> (double) this.readHeaderWord(ReplayHeaderBuilder.GAME_TYPE_OFFSET));
-        ScriptCoreUtils.defineFunction(global, namespace, "getGameSubtype", 0,
-                                       (context, scope, thisObject, arguments) -> (double) this.readHeaderWord(ReplayHeaderBuilder.GAME_SUBTYPE_OFFSET));
-        this.defineSettingRead(namespace, global, "getVictoryCondition", GameSettings::getVictoryCondition);
-        this.defineSettingRead(namespace, global, "getResourceType", GameSettings::getResourceType);
-        ScriptCoreUtils.defineFunction(global, namespace, "getStartingMinerals", 0,
-                                       (context, scope, thisObject, arguments) -> (double) this.requireSettings().getStartingMinerals());
-        this.defineSettingRead(namespace, global, "getStartingUnits", GameSettings::getCreateInitialUnits);
-        this.defineSettingRead(namespace, global, "getTournamentMode", GameSettings::getTournamentMode);
-        ScriptCoreUtils.defineFunction(global, namespace, "areCheatsEnabled", 0,
-                                       (context, scope, thisObject, arguments) -> this.scriptGame.getGame().areCheatsEnabled());
+    private void defineSettingFunctions(@NotNull ScriptCoreNamespace namespace) {
+        namespace.define("isMultiplayer", 0, call -> this.scriptGame.requireTriggerContext().getMultiplayerSession() != 0);
+        namespace.define("getGameType", 0, call -> (double) this.readHeaderWord(ReplayHeaderBuilder.GAME_TYPE_OFFSET));
+        namespace.define("getGameSubtype", 0, call -> (double) this.readHeaderWord(ReplayHeaderBuilder.GAME_SUBTYPE_OFFSET));
+        this.defineSettingRead(namespace, "getVictoryCondition", GameSettings::getVictoryCondition);
+        this.defineSettingRead(namespace, "getResourceType", GameSettings::getResourceType);
+        namespace.define("getStartingMinerals", 0, call -> (double) this.requireSettings().getStartingMinerals());
+        this.defineSettingRead(namespace, "getStartingUnits", GameSettings::getCreateInitialUnits);
+        this.defineSettingRead(namespace, "getTournamentMode", GameSettings::getTournamentMode);
+        namespace.define("areCheatsEnabled", 0, call -> this.scriptGame.getGame().areCheatsEnabled());
 
-        ScriptCoreUtils.defineFunction(global, namespace, "getExpansion", 0,
-                                       (context, scope, thisObject, arguments) -> (double) this.getExpansion().getValue());
-        ScriptCoreUtils.defineFunction(global, namespace, "setExpansion", 1, (context, scope, thisObject, arguments) -> {
+        namespace.define("getExpansion", 0, call -> (double) this.getExpansion().getValue());
+        namespace.define("setExpansion", 1, call -> {
             this.scriptGame.checkWritable();
 
-            int value = ScriptCoreUtils.readInteger(arguments, 0);
+            int value = call.getInt(0);
 
             if (value < 0 || value > BYTE_MAXIMUM) {
-                throw ScriptRuntime.rangeError(Exceptions.format("The expansion byte {0} is not from 0 to {1}.", value, BYTE_MAXIMUM));
+                throw ScriptCoreException.newRangeError("The expansion byte {0} is not from 0 to {1}.", value, BYTE_MAXIMUM);
             }
 
             this.getExpansion().setValue(value);
 
-            return Context.getUndefinedValue();
+            return null;
         });
     }
 
     /**
      * Defines a read of an integer game option.
      */
-    private void defineSettingRead(@NotNull Scriptable namespace, @NotNull Scriptable global, @NotNull String name,
-                                   @NotNull ToIntFunction<GameSettings> read) {
-        ScriptCoreUtils.defineFunction(global, namespace, name, 0,
-                                       (context, scope, thisObject, arguments) -> (double) read.applyAsInt(this.requireSettings()));
+    private void defineSettingRead(@NotNull ScriptCoreNamespace namespace, @NotNull String name, @NotNull ToIntFunction<GameSettings> read) {
+        namespace.define(name, 0, call -> (double) read.applyAsInt(this.requireSettings()));
     }
 
-    private void defineCheatFunctions(@NotNull Scriptable namespace, @NotNull Scriptable global) {
-        ScriptCoreUtils.defineFunction(global, namespace, "getCheatFlags", 0, (context, scope, thisObject, arguments) -> {
+    private void defineCheatFunctions(@NotNull ScriptCoreNamespace namespace) {
+        namespace.define("getCheatFlags", 0, call -> {
             int flags = this.requireFrame().getVisibility().getCheatFlags();
 
             return (double) Integer.toUnsignedLong(flags);
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setCheatFlags", 1, (context, scope, thisObject, arguments) -> {
+        namespace.define("setCheatFlags", 1, call -> {
             this.scriptGame.checkWritable();
 
-            int flags = (int) ScriptCoreUtils.readLong(arguments, 0);
+            int flags = (int) ScriptCoreUtils.readLong(call, 0);
 
             this.requireFrame().getVisibility().setCheatFlags(flags);
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "applyCheats", 1, (context, scope, thisObject, arguments) -> {
+        namespace.define("applyCheats", 1, call -> {
             this.scriptGame.checkWritable();
 
-            int flags = (int) ScriptCoreUtils.readLong(arguments, 0);
+            int flags = (int) ScriptCoreUtils.readLong(call, 0);
 
             this.requireFrame();
             this.scriptGame.getGame().getGameCheats().apply(flags, this.scriptGame.getInstructionLimit());
 
-            return Context.getUndefinedValue();
+            return null;
         });
     }
 
     /**
      * @return the frame timing of the game
-     * @throws EcmaError if the game has no frame timing
+     * @throws ScriptCoreException if the game has no frame timing
      */
     private @NotNull GameSpeed requireSpeed() {
         GameSpeed speed = this.scriptGame.requireTriggerContext().getFrameTiming();
 
         if (speed == null) {
-            throw ScriptRuntime.typeError("The game has no frame timing.");
+            throw ScriptCoreException.newTypeError("The game has no frame timing.");
         }
 
         return speed;
@@ -173,13 +158,13 @@ final class ScriptGameSettingsCore {
 
     /**
      * @return the game options the game started with
-     * @throws EcmaError if the game has none
+     * @throws ScriptCoreException if the game has none
      */
     private @NotNull GameSettings requireSettings() {
         GameSettings settings = this.scriptGame.getGame().getGameSettings();
 
         if (settings == null) {
-            throw ScriptRuntime.typeError("The game has no game settings.");
+            throw ScriptCoreException.newTypeError("The game has no game settings.");
         }
 
         return settings;
@@ -187,13 +172,13 @@ final class ScriptGameSettingsCore {
 
     /**
      * @return the frame controls of the game, which hold the cheat flags
-     * @throws EcmaError if the game has no frame
+     * @throws ScriptCoreException if the game has no frame
      */
     private @NotNull GameFrame requireFrame() {
         GameFrame frame = this.scriptGame.getGame().getFrame();
 
         if (frame == null) {
-            throw ScriptRuntime.typeError("The game has no frame controls.");
+            throw ScriptCoreException.newTypeError("The game has no frame controls.");
         }
 
         return frame;
@@ -206,14 +191,14 @@ final class ScriptGameSettingsCore {
     /**
      * Reads an unsigned WORD of the game header.
      *
-     * @throws EcmaError if the game has no game header
+     * @throws ScriptCoreException if the game has no game header
      */
     private int readHeaderWord(int offset) {
         Game game = this.scriptGame.getGame();
         byte[] header = game.getGameContext().getGameHeaderSection();
 
         if (header == null || offset + Short.BYTES > header.length) {
-            throw ScriptRuntime.typeError("The game has no game header.");
+            throw ScriptCoreException.newTypeError("The game has no game header.");
         }
 
         return LittleEndianUtils.readUnsigned16(header, offset);

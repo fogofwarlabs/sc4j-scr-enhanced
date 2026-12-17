@@ -1,36 +1,50 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.engine.script.ScriptCall;
+import org.fogofwarlabs.sc4j.engine.script.ScriptException;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
 import org.fogofwarlabs.sc4j.scr.data.type.constant.ButtonSetIds;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrCameraInput;
+import org.fogofwarlabs.sc4j.scr.game.extension.ScrCameraZoom;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrPauseRequester;
 import org.fogofwarlabs.sc4j.scr.game.presentation.*;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.region.LocalView;
 import org.fogofwarlabs.sc4j.screnhanced.script.input.ScriptButtonPress;
 import org.fogofwarlabs.sc4j.screnhanced.script.input.ScriptInputKind;
 import org.fogofwarlabs.sc4j.screnhanced.script.input.ScriptLocalInput;
+import org.fogofwarlabs.sc4j.screnhanced.script.sync.ScriptValueUtils;
 import org.jetbrains.annotations.NotNull;
-import org.mozilla.javascript.Context;
-import org.mozilla.javascript.ScriptRuntime;
-import org.mozilla.javascript.Scriptable;
-import org.mozilla.javascript.ScriptableObject;
+import org.jetbrains.annotations.Nullable;
 
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * Defines {@code core.local}: what only the local machine knows, which differs from peer to peer, so that every function throws a
- * {@code TypeError} outside local code ({@link ScriptGame#checkLocal()}).
+ * Defines {@code core.local}: what only the local machine knows, which differs from machine to machine. Every function throws a {@code TypeError}
+ * outside local code ({@link ScriptGame#checkLocal()}).
  * <p>
  * {@code getPlayer()} (the slot id of the local player, {@code -1} in a replay and for an observer), {@code isReplay()}, {@code isChatOpen()}
  * (the chat box is open), {@code isViewKnown()} (the client supplied the screen and pointer positions), {@code getScreenX()} and
  * {@code getScreenY()} (the map position of the screen's top left), {@code getMouseX()} and {@code getMouseY()} (the map position under the
- * pointer: the screen position plus the pointer's screen position), {@code isPointerKnown()}, {@code getPointerX()} and {@code getPointerY()} (the
- * pointer in interface units, the units of {@code core.screen}, at any interface size and camera zoom; {@code 0} while unknown,
- * {@link LocalDisplay#setPointer}), and {@code getSelection()} (the ids of the live units of the local
- * interface's selection, up to its first empty slot). {@code setScreenPosition(x, y)} moves the local screen's top left at once, as the camera
- * move of Center View does ({@link LocalView#moveScreen}), and returns {@code false} while the view or its display geometry is unknown; it
- * changes no game state.
+ * pointer: the screen position plus the pointer's screen position), {@code isPointerKnown()}, {@code getPointerX()} and {@code getPointerY()}
+ * (the pointer in interface units, the units of {@code core.screen}, at any interface size and camera zoom; {@code 0} while unknown,
+ * {@link LocalDisplay#setPointer}), and {@code getSelection()} (the ids of the live units of the local interface's selection, up to its first
+ * empty slot). {@code setScreenPosition(x, y)} moves the local screen's top left at once, as the camera move of Center View does
+ * ({@link LocalView#moveScreen}), and returns {@code false} while the view or its display geometry is unknown; it changes no game state. While
+ * the local code's effects are held back ({@link ScriptGame#isEffectsHeldBack()}) it moves nothing and returns whether the view is known.
+ * <p>
+ * The camera zoom of the client that shows the game ({@link ScrCameraZoom}), relative to the native scale: {@code isZoomKnown()} (the client
+ * shows the game in a game view that has a size), {@code getZoom()}, {@code getMinimumZoom()} and {@code getMaximumZoom()} ({@code 0} while
+ * unknown), and {@code setZoom(zoom, duration)}, which zooms about the middle of the game screen within the limits, at once for a duration
+ * of {@code 0} and eased over the duration in milliseconds otherwise, and returns {@code false} while the zoom is unknown; it changes no
+ * game state. A zoom that is not positive or a negative duration throws a {@code RangeError}. The camera lock of the zoom does not block it,
+ * and the player's own zoom stops an eased zoom. While the local code's effects are held back it zooms nothing and returns whether the zoom
+ * is known.
  * <p>
  * The camera lock: {@code setCameraInputEnabled(input, enabled)} lets a kind of the local player's camera input move the camera or blocks it,
  * and {@code isCameraInputEnabled(input)} tells which, by the ids of {@link ScrCameraInput} ({@code 0} the edge scroll, {@code 1} the key
@@ -49,11 +63,12 @@ import java.util.List;
  * The local command card: {@code getButtonState(conditionValue)} and {@code setButtonState(conditionValue, state)} (the state the {@code Script}
  * button condition gives for its condition value, the native condition results {@code 1} enabled, {@code 0} hidden and {@code -1} disabled; every
  * state starts hidden, the native zero value), {@code getDisplayedButtonSet()} (the set the card shows, {@code 0xE4} for none) and
- * {@code changeButtons(set)} (the card shows the set at its next refresh, as the Change Buttons action does, until the selection changes).
+ * {@code changeButtons(set)} (the card shows the set at its next refresh, as the Change Buttons action does, until the selection changes; nothing
+ * while the local code's effects are held back).
  * <p>
  * The pause of the game menu: {@code requestPause()} and {@code requestResume()} send the local player's Pause and Resume commands
- * ({@link ScrPauseRequester}), which run in a later turn on every peer; a network pause takes one of the player's pauses left. They do nothing in
- * a replay; the pause does nothing while the game is paused, the resume nothing while it runs.
+ * ({@link ScrPauseRequester}), which run in a later turn on every machine; a network pause takes one of the player's pauses left. They do nothing in
+ * a replay and while the local code's effects are held back; the pause does nothing while the game is paused, the resume nothing while it runs.
  */
 final class ScriptLocalCore {
     /**
@@ -69,49 +84,47 @@ final class ScriptLocalCore {
      * also {@code x}, {@code y}, {@code target} and {@code targetGeneration} ({@code -1} for the ground); and {@code consumed}, {@code false}
      * until a hook consumes the input.
      *
-     * @param context the current context
-     * @param global  the global scope
-     * @param input   the local input
+     * @param input the local input
      * @return the record
      */
-    static @NotNull ScriptableObject createInputRecord(@NotNull Context context, @NotNull Scriptable global, @NotNull ScriptLocalInput input) {
-        ScriptableObject record = (ScriptableObject) context.newObject(global);
+    static @NotNull Map<String, Object> createInputRecord(@NotNull ScriptLocalInput input) {
+        Map<String, Object> record = new LinkedHashMap<>();
         ScriptInputKind kind = input.getKind();
 
-        ScriptableObject.putProperty(record, "kind", (double) kind.ordinal());
+        record.put("kind", kind.ordinal());
 
         ScriptButtonPress button = input.getButton();
 
         if (kind == ScriptInputKind.CHAT) {
-            ScriptableObject.putProperty(record, "text", input.getText());
+            record.put("text", input.getText());
         } else if (button != null) {
-            ScriptableObject.putProperty(record, "set", (double) button.getSet());
-            ScriptableObject.putProperty(record, "button", (double) button.getButton());
-            ScriptableObject.putProperty(record, "position", (double) button.getPosition());
-            ScriptableObject.putProperty(record, "condition", (double) button.getCondition());
-            ScriptableObject.putProperty(record, "conditionValue", (double) button.getConditionValue());
-            ScriptableObject.putProperty(record, "action", (double) button.getAction());
-            ScriptableObject.putProperty(record, "actionValue", (double) button.getActionValue());
-            ScriptableObject.putProperty(record, "queued", button.isQueued());
-            ScriptableObject.putProperty(record, "hotkey", button.isHotkey());
+            record.put("set", button.getSet());
+            record.put("button", button.getButton());
+            record.put("position", button.getPosition());
+            record.put("condition", button.getCondition());
+            record.put("conditionValue", button.getConditionValue());
+            record.put("action", button.getAction());
+            record.put("actionValue", button.getActionValue());
+            record.put("queued", button.isQueued());
+            record.put("hotkey", button.isHotkey());
 
             if (kind == ScriptInputKind.BUTTON_TARGETED) {
-                ScriptableObject.putProperty(record, "x", (double) button.getX());
-                ScriptableObject.putProperty(record, "y", (double) button.getY());
-                ScriptableObject.putProperty(record, "target", (double) button.getTarget());
-                ScriptableObject.putProperty(record, "targetGeneration", (double) button.getTargetGeneration());
+                record.put("x", button.getX());
+                record.put("y", button.getY());
+                record.put("target", button.getTarget());
+                record.put("targetGeneration", button.getTargetGeneration());
             }
         } else {
             boolean mouse = kind == ScriptInputKind.MOUSE_DOWN || kind == ScriptInputKind.MOUSE_UP;
 
-            ScriptableObject.putProperty(record, mouse ? "button" : "key", (double) input.getCode());
-            ScriptableObject.putProperty(record, "modifiers", (double) input.getModifiers());
-            ScriptableObject.putProperty(record, "positioned", input.isPositioned());
-            ScriptableObject.putProperty(record, "x", (double) input.getX());
-            ScriptableObject.putProperty(record, "y", (double) input.getY());
+            record.put(mouse ? "button" : "key", input.getCode());
+            record.put("modifiers", input.getModifiers());
+            record.put("positioned", input.isPositioned());
+            record.put("x", input.getX());
+            record.put("y", input.getY());
         }
 
-        ScriptableObject.putProperty(record, "consumed", false);
+        record.put("consumed", false);
 
         return record;
     }
@@ -119,8 +132,8 @@ final class ScriptLocalCore {
 
     private final @NotNull ScriptGame scriptGame;
 
-    private @NotNull List<ScriptableObject> waitingInputs;
-    private @NotNull List<ScriptableObject> frameInputs;
+    private @NotNull List<Map<String, Object>> waitingInputs;
+    private @NotNull List<Map<String, Object>> frameInputs;
 
     /**
      * Creates a {@link ScriptLocalCore} instance without inputs.
@@ -138,16 +151,21 @@ final class ScriptLocalCore {
      * Adds the record of a local input that went through the {@code localInput} entry point; it becomes read-only.
      *
      * @param record the record
+     * @return the read-only record, which the inputs hold
      */
-    void addInput(@NotNull ScriptableObject record) {
-        this.waitingInputs.add(ScriptCoreUtils.freeze(record));
+    @NotNull Map<String, Object> addInput(@NotNull Map<String, Object> record) {
+        Map<String, Object> input = ScriptCoreUtils.freeze(record);
+
+        this.waitingInputs.add(input);
+
+        return input;
     }
 
     /**
      * Makes the inputs that went through the {@code localInput} entry point since the previous local frame the current local frame's inputs.
      */
     void startLocalFrame() {
-        List<ScriptableObject> inputs = this.frameInputs;
+        List<Map<String, Object>> inputs = this.frameInputs;
 
         inputs.clear();
 
@@ -164,184 +182,298 @@ final class ScriptLocalCore {
     }
 
     /**
+     * Writes the waiting inputs and the current local frame's inputs into a state snapshot as their encoded records
+     * ({@link ScriptValueUtils#encode}).
+     *
+     * @param writer the writer of the snapshot
+     */
+    void writeSnapshot(@NotNull StateSnapshotWriter writer) {
+        for (List<Map<String, Object>> inputs : List.of(this.waitingInputs, this.frameInputs)) {
+            writer.writeInt(inputs.size());
+
+            for (Map<String, Object> input : inputs) {
+                writer.writeBytes(ScriptValueUtils.encode(input));
+            }
+        }
+    }
+
+    /**
+     * Reads the waiting inputs and the current local frame's inputs back from a state snapshot, replacing the current ones; they are read-only.
+     *
+     * @param reader the reader of the snapshot
+     * @throws IOException if the snapshot ends early or holds a record that does not decode
+     */
+    @SuppressWarnings("unchecked")
+    void readSnapshot(@NotNull StateSnapshotReader reader) throws IOException {
+        for (List<Map<String, Object>> inputs : List.of(this.waitingInputs, this.frameInputs)) {
+            inputs.clear();
+
+            int count = reader.readCount(Integer.BYTES);
+
+            for (int index = 0; index < count; index++) {
+                Object record;
+
+                try {
+                    record = ScriptValueUtils.decode(reader.readByteArray());
+                } catch (IllegalArgumentException exception) {
+                    throw Exceptions.newIOException(exception, "The state snapshot holds a local input record that does not decode.");
+                }
+
+                if (!(record instanceof Map)) {
+                    throw Exceptions.newIOException("The state snapshot holds a local input that is no record.");
+                }
+
+                inputs.add(ScriptCoreUtils.freeze((Map<String, Object>) record));
+            }
+        }
+    }
+
+    /**
      * Defines the functions of {@code core.local}.
      *
-     * @param namespace the namespace object
-     * @param global    the global scope
+     * @param namespace the namespace
      */
-    void define(@NotNull Scriptable namespace, @NotNull Scriptable global) {
-        ScriptCoreUtils.defineFunction(global, namespace, "getPlayer", 0, (context, scope, thisObject, arguments) -> {
+    void define(@NotNull ScriptCoreNamespace namespace) {
+        namespace.define("getPlayer", 0, call -> {
             this.scriptGame.checkLocal();
 
             return (double) this.scriptGame.findLocalPlayer();
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "isReplay", 0, (context, scope, thisObject, arguments) -> {
+        namespace.define("isReplay", 0, call -> {
             this.scriptGame.checkLocal();
 
             return this.scriptGame.getGame().isReplayPlayback();
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "isChatOpen", 0, (context, scope, thisObject, arguments) -> {
+        namespace.define("isChatOpen", 0, call -> {
             this.scriptGame.checkLocal();
 
             return this.getInterfaceLink().getLocalInterface().isChatOpen();
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "isViewKnown", 0, (context, scope, thisObject, arguments) -> {
+        namespace.define("isViewKnown", 0, call -> {
             this.scriptGame.checkLocal();
 
             return this.getInterfaceLink().getLocalView().isKnown();
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "getScreenX", 0, (context, scope, thisObject, arguments) -> {
+        namespace.define("getScreenX", 0, call -> {
             this.scriptGame.checkLocal();
 
             return (double) this.getInterfaceLink().getLocalView().getScreenX();
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "getScreenY", 0, (context, scope, thisObject, arguments) -> {
+        namespace.define("getScreenY", 0, call -> {
             this.scriptGame.checkLocal();
 
             return (double) this.getInterfaceLink().getLocalView().getScreenY();
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "getMouseX", 0, (context, scope, thisObject, arguments) -> {
+        namespace.define("getMouseX", 0, call -> {
             this.scriptGame.checkLocal();
 
             LocalView view = this.getInterfaceLink().getLocalView();
 
             return (double) (view.getScreenX() + view.getMouseX());
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "getMouseY", 0, (context, scope, thisObject, arguments) -> {
+        namespace.define("getMouseY", 0, call -> {
             this.scriptGame.checkLocal();
 
             LocalView view = this.getInterfaceLink().getLocalView();
 
             return (double) (view.getScreenY() + view.getMouseY());
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "isPointerKnown", 0, (context, scope, thisObject, arguments) -> {
+        namespace.define("isPointerKnown", 0, call -> {
             this.scriptGame.checkLocal();
 
             return this.getInterfaceLink().getLocalDisplay().isPointerKnown();
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "getPointerX", 0, (context, scope, thisObject, arguments) -> {
+        namespace.define("getPointerX", 0, call -> {
             this.scriptGame.checkLocal();
 
             return (double) this.getInterfaceLink().getLocalDisplay().getPointerX();
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "getPointerY", 0, (context, scope, thisObject, arguments) -> {
+        namespace.define("getPointerY", 0, call -> {
             this.scriptGame.checkLocal();
 
             return (double) this.getInterfaceLink().getLocalDisplay().getPointerY();
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setScreenPosition", 2, (context, scope, thisObject, arguments) -> {
+        namespace.define("setScreenPosition", 2, call -> {
             this.scriptGame.checkLocal();
 
-            int x = ScriptCoreUtils.readInteger(arguments, 0);
-            int y = ScriptCoreUtils.readInteger(arguments, 1);
+            int x = call.getInt(0);
+            int y = call.getInt(1);
+            LocalView view = this.getInterfaceLink().getLocalView();
 
-            return this.getInterfaceLink().getLocalView().moveScreen(x, y);
+            return this.scriptGame.isEffectsHeldBack() ? view.isKnown() : view.moveScreen(x, y);
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "isCameraInputEnabled", 1, (context, scope, thisObject, arguments) -> {
+
+        this.defineZoomFunctions(namespace);
+
+        namespace.define("isCameraInputEnabled", 1, call -> {
             this.scriptGame.checkLocal();
 
-            return !this.scriptGame.isCameraInputBlocked(readCameraInput(arguments));
+            return !this.scriptGame.isCameraInputBlocked(readCameraInput(call));
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setCameraInputEnabled", 2, (context, scope, thisObject, arguments) -> {
+        namespace.define("setCameraInputEnabled", 2, call -> {
             this.scriptGame.checkLocal();
 
-            ScrCameraInput input = readCameraInput(arguments);
-            boolean enabled = ScriptCoreUtils.readBoolean(arguments, 1);
+            ScrCameraInput input = readCameraInput(call);
+            boolean enabled = call.getBoolean(1);
 
             this.scriptGame.setCameraInputBlocked(input, !enabled);
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "isKeyInputWhilePaused", 0, (context, scope, thisObject, arguments) -> {
+        namespace.define("isKeyInputWhilePaused", 0, call -> {
             this.scriptGame.checkLocal();
 
             return this.scriptGame.isKeyInputWhilePaused();
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setKeyInputWhilePaused", 1, (context, scope, thisObject, arguments) -> {
+        namespace.define("setKeyInputWhilePaused", 1, call -> {
             this.scriptGame.checkLocal();
 
-            this.scriptGame.setKeyInputWhilePaused(ScriptCoreUtils.readBoolean(arguments, 0));
+            this.scriptGame.setKeyInputWhilePaused(call.getBoolean(0));
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "isPointerRecentredAtResume", 0, (context, scope, thisObject, arguments) -> {
+        namespace.define("isPointerRecentredAtResume", 0, call -> {
             this.scriptGame.checkLocal();
 
             return this.scriptGame.isPointerRecentredAtResume();
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setPointerRecentredAtResume", 1, (context, scope, thisObject, arguments) -> {
+        namespace.define("setPointerRecentredAtResume", 1, call -> {
             this.scriptGame.checkLocal();
 
-            this.scriptGame.setPointerRecentredAtResume(ScriptCoreUtils.readBoolean(arguments, 0));
+            this.scriptGame.setPointerRecentredAtResume(call.getBoolean(0));
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "getSelection", 0, (context, scope, thisObject, arguments) -> {
+        namespace.define("getSelection", 0, call -> {
             this.scriptGame.checkLocal();
 
             LocalSelection selection = this.getInterfaceLink().getLocalSelection();
 
-            return ScriptUnitCore.createSelectionIds(context, global, this.scriptGame.getGame().getUnitSystem().requireUnitPool(),
-                                                     selection::getSelectedPoolIndex);
+            return ScriptUnitCore.createSelectionIds(this.scriptGame.getGame().getUnitSystem().requireUnitPool(), selection::getSelectedPoolIndex);
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "getInputEvents", 0, (context, scope, thisObject, arguments) -> {
+        namespace.define("getInputEvents", 0, call -> {
             this.scriptGame.checkLocal();
 
-            return context.newArray(global, this.frameInputs.toArray());
+            return new ArrayList<>(this.frameInputs);
         });
 
-        this.defineCommandCardFunctions(namespace, global);
+        this.defineCommandCardFunctions(namespace);
 
-        ScriptCoreUtils.defineFunction(global, namespace, "requestPause", 0, (context, scope, thisObject, arguments) -> {
+        namespace.define("requestPause", 0, call -> {
             this.scriptGame.checkLocal();
 
             ScrPauseRequester requester = this.getInterfaceLink().getPauseRequester();
 
-            if (requester != null) {
+            if (requester != null && !this.scriptGame.isEffectsHeldBack()) {
                 requester.requestPause();
             }
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "requestResume", 0, (context, scope, thisObject, arguments) -> {
+        namespace.define("requestResume", 0, call -> {
             this.scriptGame.checkLocal();
 
             ScrPauseRequester requester = this.getInterfaceLink().getPauseRequester();
 
-            if (requester != null) {
+            if (requester != null && !this.scriptGame.isEffectsHeldBack()) {
                 requester.requestResume();
             }
 
-            return Context.getUndefinedValue();
+            return null;
         });
+    }
+
+    /**
+     * Defines the functions of {@code core.local} over the camera zoom.
+     */
+    private void defineZoomFunctions(@NotNull ScriptCoreNamespace namespace) {
+        namespace.define("isZoomKnown", 0, call -> {
+            this.scriptGame.checkLocal();
+
+            return this.findKnownZoom() != null;
+        });
+        namespace.define("getZoom", 0, call -> {
+            this.scriptGame.checkLocal();
+
+            ScrCameraZoom zoom = this.findKnownZoom();
+
+            return zoom == null ? 0.0 : (double) zoom.getZoom();
+        });
+        namespace.define("getMinimumZoom", 0, call -> {
+            this.scriptGame.checkLocal();
+
+            ScrCameraZoom zoom = this.findKnownZoom();
+
+            return zoom == null ? 0.0 : (double) zoom.getMinimumZoom();
+        });
+        namespace.define("getMaximumZoom", 0, call -> {
+            this.scriptGame.checkLocal();
+
+            ScrCameraZoom zoom = this.findKnownZoom();
+
+            return zoom == null ? 0.0 : (double) zoom.getMaximumZoom();
+        });
+        namespace.define("setZoom", 2, call -> {
+            this.scriptGame.checkLocal();
+
+            double value = ScriptCoreUtils.readDouble(call, 0);
+            double duration = ScriptCoreUtils.readDouble(call, 1);
+
+            if (value <= 0) {
+                throw ScriptCoreException.newRangeError("The zoom {0} is not positive.", value);
+            }
+
+            if (duration < 0) {
+                throw ScriptCoreException.newRangeError("The zoom duration {0} is negative.", duration);
+            }
+
+            ScrCameraZoom zoom = this.findKnownZoom();
+
+            if (zoom != null && !this.scriptGame.isEffectsHeldBack()) {
+                zoom.setZoom((float) Math.clamp(value, zoom.getMinimumZoom(), zoom.getMaximumZoom()), Math.round(duration));
+            }
+
+            return zoom != null;
+        });
+    }
+
+    /**
+     * Finds the camera zoom of the client while it is known.
+     *
+     * @return the camera zoom, or {@code null} while the client has none or it is unknown
+     */
+    private @Nullable ScrCameraZoom findKnownZoom() {
+        ScrCameraZoom zoom = this.getInterfaceLink().getCameraZoom();
+
+        return zoom != null && zoom.isKnown() ? zoom : null;
     }
 
     /**
      * Defines the functions of {@code core.local} over the local command card.
      */
-    private void defineCommandCardFunctions(@NotNull Scriptable namespace, @NotNull Scriptable global) {
-        ScriptCoreUtils.defineFunction(global, namespace, "getButtonState", 1, (context, scope, thisObject, arguments) -> {
+    private void defineCommandCardFunctions(@NotNull ScriptCoreNamespace namespace) {
+        namespace.define("getButtonState", 1, call -> {
             this.scriptGame.checkLocal();
 
-            int value = ScriptCoreUtils.requireId("condition value", ScriptCoreUtils.readInteger(arguments, 0), ScrButtonStates.COUNT);
+            int value = ScriptCoreUtils.requireId("condition value", call.getInt(0), ScrButtonStates.COUNT);
 
             return (double) this.getInterfaceLink().getButtonStates().getState(value);
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setButtonState", 2, (context, scope, thisObject, arguments) -> {
+        namespace.define("setButtonState", 2, call -> {
             this.scriptGame.checkLocal();
 
-            int value = ScriptCoreUtils.requireId("condition value", ScriptCoreUtils.readInteger(arguments, 0), ScrButtonStates.COUNT);
-            int state = ScriptCoreUtils.readInteger(arguments, 1);
+            int value = ScriptCoreUtils.requireId("condition value", call.getInt(0), ScrButtonStates.COUNT);
+            int state = call.getInt(1);
 
             if (state != ScrButtonStates.ENABLED && state != ScrButtonStates.HIDDEN && state != ScrButtonStates.DISABLED) {
-                throw ScriptRuntime.rangeError(Exceptions.format("The button state {0} is not 1, 0 or -1.", state));
+                throw ScriptCoreException.newRangeError("The button state {0} is not 1, 0 or -1.", state);
             }
 
             this.getInterfaceLink().getButtonStates().setState(value, state);
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "getDisplayedButtonSet", 0, (context, scope, thisObject, arguments) -> {
+        namespace.define("getDisplayedButtonSet", 0, call -> {
             this.scriptGame.checkLocal();
 
             try {
@@ -350,22 +482,24 @@ final class ScriptLocalCore {
                 return (double) ButtonSetIds.EMPTY;
             }
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "changeButtons", 1, (context, scope, thisObject, arguments) -> {
+        namespace.define("changeButtons", 1, call -> {
             this.scriptGame.checkLocal();
 
-            int set = ScriptCoreUtils.requireId("button set", ScriptCoreUtils.readInteger(arguments, 0), HostButtonSets.SET_COUNT);
+            int set = ScriptCoreUtils.requireId("button set", call.getInt(0), HostButtonSets.SET_COUNT);
 
-            this.getInterfaceLink().getButtonStates().requestButtonSet(set);
+            if (!this.scriptGame.isEffectsHeldBack()) {
+                this.getInterfaceLink().getButtonStates().requestButtonSet(set);
+            }
 
-            return Context.getUndefinedValue();
+            return null;
         });
     }
 
     /**
      * Reads the kind of camera input whose id the first argument holds.
      */
-    private static @NotNull ScrCameraInput readCameraInput(@NotNull Object @NotNull [] arguments) {
-        return CAMERA_INPUTS[ScriptCoreUtils.requireId("camera input", ScriptCoreUtils.readInteger(arguments, 0), CAMERA_INPUTS.length)];
+    private static @NotNull ScrCameraInput readCameraInput(@NotNull ScriptCall call) throws ScriptException {
+        return CAMERA_INPUTS[ScriptCoreUtils.requireId("camera input", call.getInt(0), CAMERA_INPUTS.length)];
     }
 
     private @NotNull InterfaceLink getInterfaceLink() {

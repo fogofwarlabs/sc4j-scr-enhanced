@@ -18,7 +18,7 @@ import java.util.Map;
 
 /**
  * Tests the compatibility mark of {@link ScriptTool}'s {@code pack}: the mark of the option, the manifest or the scan, and the extension of the
- * written map, {@value ScriptCompatibility#ENHANCED_MAP_EXTENSION} for a map that needs SC:R Enhanced; and that the commands take such a map.
+ * written map, {@value ScriptCompatibility#ENHANCED_MAP_EXTENSION} for a map that needs SC:R Enhanced; and that {@code unpack} takes such a map.
  */
 final class ScriptCompatibilityTest {
     private static final byte @NotNull [] EXPANSION_VERSION_PAYLOAD = {(byte) 0xCD, 0x00};
@@ -50,8 +50,7 @@ final class ScriptCompatibilityTest {
     /**
      * Packs a map and returns the printed lines; the command must succeed.
      */
-    private static @NotNull String pack(@NotNull Path map, @NotNull Path scriptFolder, @NotNull Path output,
-                                        @NotNull String @NotNull ... options) {
+    private static @NotNull String pack(@NotNull Path map, @NotNull Path scriptFolder, @NotNull Path output, @NotNull String @NotNull ... options) {
         ByteArrayOutputStream lines = new ByteArrayOutputStream();
         ByteArrayOutputStream errors = new ByteArrayOutputStream();
         List<String> arguments = new ArrayList<>(List.of(ScriptTool.PACK_COMMAND, map.toString(), ScriptTool.SCRIPT_OPTION, scriptFolder.toString(),
@@ -59,13 +58,14 @@ final class ScriptCompatibilityTest {
 
         arguments.addAll(List.of(options));
 
-        int exit = ScriptTool.run(arguments.toArray(String[]::new), new PrintStream(lines, true, StandardCharsets.UTF_8),
-                                  new PrintStream(errors, true, StandardCharsets.UTF_8));
+        int exit = ScriptTool.run(TestScriptHostUtils.getHost(), arguments.toArray(String[]::new),
+                                  new PrintStream(lines, true, StandardCharsets.UTF_8), new PrintStream(errors, true, StandardCharsets.UTF_8));
 
         Assertions.assertEquals(0, exit, errors.toString(StandardCharsets.UTF_8));
 
         return lines.toString(StandardCharsets.UTF_8);
     }
+
 
     @Test
     void pack_writes_a_map_whose_scripts_change_the_game_as_an_enhanced_only_map(@TempDir @NotNull Path folder) throws IOException {
@@ -132,10 +132,12 @@ final class ScriptCompatibilityTest {
         Path scriptFolder = writeFolder(folder, "", DISPLAY_SCRIPT);
         PrintStream discarded = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
 
-        Assertions.assertEquals(1, ScriptTool.run(new String[]{ScriptTool.PACK_COMMAND, map.toString(), ScriptTool.SCRIPT_OPTION,
+        Assertions.assertEquals(1, ScriptTool.run(TestScriptHostUtils.getHost(),
+                                                  new String[]{ScriptTool.PACK_COMMAND, map.toString(), ScriptTool.SCRIPT_OPTION,
                                                                badManifestFolder.toString(), ScriptTool.OUTPUT_OPTION,
                                                                folder.resolve("Out.scx").toString()}, discarded, discarded));
-        Assertions.assertEquals(1, ScriptTool.run(new String[]{ScriptTool.PACK_COMMAND, map.toString(), ScriptTool.SCRIPT_OPTION,
+        Assertions.assertEquals(1, ScriptTool.run(TestScriptHostUtils.getHost(),
+                                                  new String[]{ScriptTool.PACK_COMMAND, map.toString(), ScriptTool.SCRIPT_OPTION,
                                                                scriptFolder.toString(), ScriptTool.OUTPUT_OPTION, folder.resolve("Out.scx").toString(),
                                                                ScriptTool.COMPATIBILITY_OPTION, "maybe"}, discarded, discarded));
         Assertions.assertFalse(Files.exists(folder.resolve("Out.scx")));
@@ -150,7 +152,8 @@ final class ScriptCompatibilityTest {
 
         pack(map, scriptFolder, folder.resolve("Packed.sce"));
 
-        Assertions.assertEquals(0, ScriptTool.run(new String[]{ScriptTool.UNPACK_COMMAND, folder.resolve("Packed.sce").toString(),
+        Assertions.assertEquals(0, ScriptTool.run(TestScriptHostUtils.getHost(),
+                                                  new String[]{ScriptTool.UNPACK_COMMAND, folder.resolve("Packed.sce").toString(),
                                                                ScriptTool.OUTPUT_OPTION, unpackedFolder.toString()}, discarded, discarded));
         Assertions.assertEquals(ScriptMapScenario.readFolder(scriptFolder), ScriptMapScenario.readFolder(unpackedFolder));
     }

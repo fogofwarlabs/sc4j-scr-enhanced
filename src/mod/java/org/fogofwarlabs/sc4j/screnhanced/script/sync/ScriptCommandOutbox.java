@@ -8,7 +8,7 @@ import java.util.ArrayDeque;
 import java.util.List;
 
 /**
- * Keeps the script commands the local scripts submitted until the local player's mod command submitter takes them, in submitting order.
+ * Keeps the script commands that local code submitted until the local player's mod command submitter takes them, in submitting order.
  */
 public final class ScriptCommandOutbox {
     private final @NotNull ArrayDeque<byte[]> commands;

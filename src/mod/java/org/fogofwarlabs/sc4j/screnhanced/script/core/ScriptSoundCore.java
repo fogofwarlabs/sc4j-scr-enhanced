@@ -1,12 +1,17 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
+import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
 import org.fogofwarlabs.sc4j.scr.data.format.dat.SfxdataDat;
 import org.fogofwarlabs.sc4j.scr.game.presentation.UnitSounds;
+import org.fogofwarlabs.sc4j.screnhanced.graphics.SavedReferences;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.mozilla.javascript.Context;
-import org.mozilla.javascript.Scriptable;
 
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -14,17 +19,24 @@ import java.util.Map;
 
 /**
  * Defines {@code core.sound}: the game sounds a map script plays. The functions run in shared and local code; shared code plays a sound on every
- * peer, local code only on the local machine. They change no game state.
+ * machine, local code only on the local machine. They change no game state.
  * <p>
  * {@code playAt(soundId, x, y)} plays a sound of {@code sfxdata.dat}, from {@code 0} to {@value SfxdataDat#SOUND_COUNT} minus one, at a map
  * position without a source ({@link UnitSounds#playAtPosition}): the interface plays it by its distance from the screen, louder the nearer it is,
  * whether the players see the position or not. {@code playResourceAt(sound, x, y)} plays a sound file of the map's resources, a handle of
  * {@code core.resources.getSound} ({@link ScriptGraphicsCore}), at a map position the same way, on the channels of the map sound files that
  * Play WAV plays on: each sound file takes a sound id past the sound table on its first play, which the game's plugin answers with the file
- * ({@link #findSoundFile}). The game plays the sounds of a game loop iteration after it, so a sound of local code, which runs between the
- * iterations, waits for the next frame start ({@link #playLocalSounds()}).
+ * ({@link #findSoundFile}). The game plays the sounds of a game loop iteration after it; a sound of local code, which runs between the
+ * iterations, waits for the next frame start ({@link #playLocalSounds()}). A sound of local code that runs again after a restore of the game,
+ * with its effects held back ({@link ScriptGame#isEffectsHeldBack()}), waits again: the run again of that frame start raises it again, and the
+ * game's tick effects play it once, as a sound the first run raised.
  */
 final class ScriptSoundCore {
+    /**
+     * The bytes of a waiting sound in a state snapshot: its sound id and its position.
+     */
+    private static final int WAITING_SOUND_BYTES = 3 * Integer.BYTES;
+
     /**
      * A sound that waits: its sound id and map position.
      */
@@ -66,24 +78,23 @@ final class ScriptSoundCore {
     /**
      * Defines the functions of {@code core.sound}.
      *
-     * @param namespace    the namespace object
-     * @param global       the global scope
+     * @param namespace    the namespace
      * @param graphicsCore the resource functions, which read sound handle arguments
      */
-    void define(@NotNull Scriptable namespace, @NotNull Scriptable global, @NotNull ScriptGraphicsCore graphicsCore) {
-        ScriptCoreUtils.defineFunction(global, namespace, "playAt", 3, (context, scope, thisObject, arguments) -> {
-            int soundId = ScriptCoreUtils.requireId("sound", ScriptCoreUtils.readInteger(arguments, 0), SfxdataDat.SOUND_COUNT);
+    void define(@NotNull ScriptCoreNamespace namespace, @NotNull ScriptGraphicsCore graphicsCore) {
+        namespace.define("playAt", 3, call -> {
+            int soundId = ScriptCoreUtils.requireId("sound", call.getInt(0), SfxdataDat.SOUND_COUNT);
 
-            this.play(soundId, ScriptCoreUtils.readInteger(arguments, 1), ScriptCoreUtils.readInteger(arguments, 2));
+            this.play(soundId, call.getInt(1), call.getInt(2));
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "playResourceAt", 3, (context, scope, thisObject, arguments) -> {
-            int soundId = this.findSoundId(graphicsCore.readSoundFile(arguments, 0));
+        namespace.define("playResourceAt", 3, call -> {
+            int soundId = this.findSoundId(graphicsCore.readSoundFile(call, 0));
 
-            this.play(soundId, ScriptCoreUtils.readInteger(arguments, 1), ScriptCoreUtils.readInteger(arguments, 2));
+            this.play(soundId, call.getInt(1), call.getInt(2));
 
-            return Context.getUndefinedValue();
+            return null;
         });
     }
 
@@ -96,6 +107,89 @@ final class ScriptSoundCore {
         }
 
         this.localSounds.clear();
+    }
+
+    /**
+     * Writes the sounds of local code that wait for the next frame start into a state snapshot: their count, then the sound id and the position
+     * of each. The played sound files are not written: a sound file keeps its sound id for the whole game.
+     *
+     * @param writer the writer of the snapshot
+     */
+    void writeSnapshot(@NotNull StateSnapshotWriter writer) {
+        writer.writeInt(this.localSounds.size());
+
+        for (WaitingSound sound : this.localSounds) {
+            writer.writeInt(sound.soundId);
+            writer.writeInt(sound.positionX);
+            writer.writeInt(sound.positionY);
+        }
+    }
+
+    /**
+     * Reads the sounds of local code that wait back from a state snapshot, replacing the current ones.
+     *
+     * @param reader the reader of the snapshot
+     * @throws IOException if the snapshot ends early
+     */
+    void readSnapshot(@NotNull StateSnapshotReader reader) throws IOException {
+        this.localSounds.clear();
+
+        int count = reader.readCount(WAITING_SOUND_BYTES);
+
+        for (int index = 0; index < count; index++) {
+            this.localSounds.add(new WaitingSound(reader.readInt(), reader.readInt(), reader.readInt()));
+        }
+    }
+
+    /**
+     * Writes the played sound files for a saved game: the log index of each file in sound id order ({@link SavedReferences.Log}).
+     *
+     * @param output the output
+     * @param log    the graphics log, which holds the sound files as resource handles
+     * @throws IOException           if the output fails
+     * @throws IllegalStateException if the log does not hold a played file
+     */
+    void writeFiles(@NotNull DataOutputStream output, @NotNull SavedReferences.Log log) throws IOException {
+        output.writeInt(this.files.size());
+
+        for (byte[] file : this.files) {
+            int logIndex = log.findLogIndex(file);
+
+            if (logIndex < 0) {
+                throw Exceptions.newIllegalStateException("The graphics log holds no sound file the script played.");
+            }
+
+            output.writeInt(logIndex);
+        }
+    }
+
+    /**
+     * Replays the played sound files of a saved game ({@link #writeFiles}), which take the same sound ids again.
+     *
+     * @param input the input
+     * @param log   the replayed graphics log
+     * @throws IOException           if the input ends early, the count is larger than the rest of the input holds or a log index names no sound file
+     * @throws IllegalStateException if a sound file was played already
+     */
+    void replayFiles(@NotNull DataInputStream input, @NotNull SavedReferences.Log log) throws IOException {
+        if (!this.files.isEmpty()) {
+            throw Exceptions.newIllegalStateException("The script played sound files already.");
+        }
+
+        int count = input.readInt();
+
+        if (count < 0 || count > input.available() / Integer.BYTES) {
+            throw Exceptions.newIOException("The saved game holds {0} played sound files.", count);
+        }
+
+        for (int index = 0; index < count; index++) {
+            if (!(log.findLogged(input.readInt()) instanceof byte[] file) || this.fileIndices.containsKey(file)) {
+                throw Exceptions.newIOException("The saved played sound file {0} is no sound file of the graphics log.", index);
+            }
+
+            this.files.add(file);
+            this.fileIndices.put(file, index);
+        }
     }
 
     /**

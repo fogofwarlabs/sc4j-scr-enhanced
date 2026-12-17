@@ -2,7 +2,14 @@ package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
 import org.fogofwarlabs.sc4j.base.binary.LittleEndianUtils;
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.base.work.WorkLane;
+import org.fogofwarlabs.sc4j.base.work.WorkScope;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteSheet;
+import org.fogofwarlabs.sc4j.engine.state.StateHashContributor;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.SnapshotContributor;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotBuffer;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
 import org.fogofwarlabs.sc4j.scr.data.resource.ScrImageAnimation;
 import org.fogofwarlabs.sc4j.scr.data.resource.ScrImageSheet;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrGamePlugin;
@@ -29,7 +36,7 @@ import java.util.function.Supplier;
  * selects the frame index, unless the image's GRP in memory cannot be read; a written render function selects the draw function it renders
  * ({@link #RENDER_FUNCTIONS}), an unknown render function keeps the image's own.
  * <p>
- * A pointer names the graphics of {@link EmbeddedGraphics}: a GRP for the classic graphics, which may link an HD and an HD2 anim, or an anim for the
+ * A pointer names the graphics of {@link EmbeddedGraphics}: a GRP for the SD graphics, which may link an HD and an HD2 anim, or an anim for the
  * HD graphics. A pointer the GRP table held when the game's memory was created names the installed graphics of that entry's image, so a copied
  * table entry draws another image's graphics in every graphics.
  * <p>
@@ -42,10 +49,13 @@ import java.util.function.Supplier;
  * A GRP in memory is read at its pointer when it is first drawn and its frames are decoded when they are drawn ({@link EmbeddedGrp}); an anim is
  * read when it is first drawn and parsed off the drawing thread ({@link EmbeddedAnim}), the parsed anims of a game kept within
  * {@code 256} MiB. Graphics that cannot be read draw the installed graphics.
+ * <p>
+ * The observed writes are the plugin's part of the game snapshot ({@link #writeSnapshot}); the graphics in memory are read again after a
+ * restore.
  */
-public final class ClassicImageGraphics implements ScrGamePlugin {
+public final class ClassicImageGraphics implements ScrGamePlugin, SnapshotContributor {
     /**
-     * The image GRP table: one GRP pointer per {@code images.dat} entry.
+     * The classic address of the image GRP table: one GRP pointer per {@code images.dat} entry.
      */
     public static final int GRP_TABLE = 0x51CED0;
     /**
@@ -53,7 +63,7 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
      */
     public static final int GRP_TABLE_ENTRIES = 999;
     /**
-     * The image array: one entry per image slot.
+     * The classic address of the image array: one entry per image slot.
      */
     public static final int IMAGE_ARRAY = 0x52F568;
     /**
@@ -90,6 +100,11 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
      */
     private static final int RENDER_ROW_SIZE = 2;
     /**
+     * The shift of the drawn frame index in the frame DWORD.
+     */
+    private static final int FRAME_INDEX_SHIFT = 16;
+
+    /**
      * The shift that converts mebibytes to bytes.
      */
     private static final int MEBIBYTE_SHIFT = 20;
@@ -97,10 +112,6 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
      * The bytes of parsed anims a game keeps.
      */
     static final long ANIMATION_BUDGET = 256L << MEBIBYTE_SHIFT;
-    /**
-     * The shift of the drawn frame index in the frame DWORD.
-     */
-    private static final int FRAME_INDEX_SHIFT = 16;
 
     /**
      * The table writes kept per image type before the history grows.
@@ -112,7 +123,12 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
     private static final int HISTORY_GROWTH = 2;
 
     /**
-     * The frames of a replacement that draws nothing: none, so no frame of the image is drawn.
+     * The number of values a slot record of the snapshot holds besides its values: the slot and its generation.
+     */
+    private static final int SLOT_RECORD_HEAD = 2;
+
+    /**
+     * The frames of a replacement that draws nothing: a sheet without frames.
      */
     private static final @NotNull ScrImageSheet NO_FRAMES = new NoFrames();
 
@@ -129,8 +145,7 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
         }
 
         /**
-         * Returns one frame as a one-frame indexed sheet. The same instance is returned while the frame's pixels are unchanged, so what a renderer
-         * makes of a frame can be kept under that instance.
+         * Returns one frame as a one-frame indexed sheet. The same instance is returned while the frame's pixels are unchanged.
          *
          * @param frameIndex the frame index, {@code 0} up to {@link #getFrameCount()} minus one
          * @return the one-frame sheet
@@ -141,6 +156,80 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
             throw Exceptions.newIOException("The sheet has no frame {0}.", frameIndex);
         }
     }
+
+    /**
+     * Writes the image slots with a written value: their number, then per slot the slot, its generation at the write and the written values.
+     *
+     * @param writer      the writer of the snapshot
+     * @param generations the generations per slot, {@code -1} for a slot without a write
+     * @param values      the written values per slot
+     */
+    private static void writeSlots(@NotNull StateSnapshotWriter writer, int @NotNull [] generations, int @NotNull [] @NotNull ... values) {
+        int count = 0;
+
+        for (int generation : generations) {
+            if (generation != -1) {
+                count++;
+            }
+        }
+
+        writer.writeInt(count);
+
+        for (int slot = 0; slot < generations.length; slot++) {
+            if (generations[slot] != -1) {
+                writer.writeInt(slot);
+                writer.writeInt(generations[slot]);
+
+                for (int[] slotValues : values) {
+                    writer.writeInt(slotValues[slot]);
+                }
+            }
+        }
+    }
+
+    /**
+     * Reads the image slots written by {@link #writeSlots}; the other slots get no write.
+     *
+     * @param reader      the reader of the snapshot
+     * @param generations receives the generations per slot
+     * @param values      receive the written values per slot
+     * @throws IOException if the snapshot ends early or holds a slot out of range
+     */
+    private static void readSlots(@NotNull StateSnapshotReader reader, int @NotNull [] generations, int @NotNull [] @NotNull ... values) throws IOException {
+        Arrays.fill(generations, -1);
+
+        for (int[] slotValues : values) {
+            Arrays.fill(slotValues, 0);
+        }
+
+        int count = reader.readCount(Integer.BYTES * (SLOT_RECORD_HEAD + values.length));
+
+        for (int index = 0; index < count; index++) {
+            int slot = reader.readInt();
+
+            if (slot < 0 || slot >= generations.length) {
+                throw Exceptions.newIOException("The state snapshot holds the writes of image slot {0}, out of 0..{1}.",
+                                                slot, generations.length - 1);
+            }
+
+            generations[slot] = reader.readInt();
+
+            for (int[] slotValues : values) {
+                slotValues[slot] = reader.readInt();
+            }
+        }
+    }
+
+    private static int findDrawFunction(int renderFunction) {
+        for (int index = 0; index < RENDER_FUNCTIONS.length; index += RENDER_ROW_SIZE) {
+            if (RENDER_FUNCTIONS[index] == renderFunction) {
+                return RENDER_FUNCTIONS[index + 1];
+            }
+        }
+
+        return -1;
+    }
+
 
     private final @NotNull Supplier<@Nullable SpriteImagePool> images;
     private final @NotNull Supplier<@Nullable ImageReplacements> replacements;
@@ -219,6 +308,10 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
      */
     private final @NotNull Map<Integer, EmbeddedGraphics> graphics;
     /**
+     * The serial lane that parses the anims of the game's sheet caches.
+     */
+    private final @NotNull WorkLane parser;
+    /**
      * The parsed anim sheets of the game.
      */
     private EmbeddedAnim.@NotNull Cache animations;
@@ -226,10 +319,12 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
     /**
      * Creates a {@link ClassicImageGraphics} instance over a game's images.
      *
+     * @param work         the work scope that the anims are parsed in
      * @param images       the game's image pool, {@code null} before the game has one
      * @param replacements the image graphics a script of the game replaces, {@code null} for a game without
      */
-    public ClassicImageGraphics(@NotNull Supplier<@Nullable SpriteImagePool> images, @NotNull Supplier<@Nullable ImageReplacements> replacements) {
+    public ClassicImageGraphics(@NotNull WorkScope work,
+                                @NotNull Supplier<@Nullable SpriteImagePool> images, @NotNull Supplier<@Nullable ImageReplacements> replacements) {
         this.images       = images;
         this.replacements = replacements;
 
@@ -256,7 +351,8 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
 
         this.installedPointers = new HashMap<>();
         this.graphics          = new HashMap<>();
-        this.animations        = new EmbeddedAnim.Cache(ANIMATION_BUDGET);
+        this.parser            = EmbeddedAnim.createParser(work);
+        this.animations        = new EmbeddedAnim.Cache(this.parser, ANIMATION_BUDGET);
 
         Arrays.fill(this.slotGenerations, -1);
         Arrays.fill(this.frameGenerations, -1);
@@ -264,8 +360,12 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
     }
 
     /**
-     * Hears that the game's EUD address space was created: reads the installed graphics pointers of the image GRP table, observes the table and the
-     * image array through it, and reads the graphics in memory through it from then on.
+     * Called when the game's EUD address space is created, on the first EUD access of the game's triggers, and again when a restore of the game
+     * drops the address space and a later access or restore creates a new one; the plugin may observe writes and read memory through the view
+     * from then on.
+     * <p>
+     * Reads the installed graphics pointers of the image GRP table, observes the table and the image array through the view, and reads the
+     * graphics in memory through it from then on.
      *
      * @param memory the read-only view of the address space
      */
@@ -275,7 +375,8 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
 
         this.installedPointers.clear();
         this.graphics.clear();
-        this.animations = new EmbeddedAnim.Cache(ANIMATION_BUDGET);
+
+        this.animations = new EmbeddedAnim.Cache(this.parser, ANIMATION_BUDGET);
 
         byte[] table = new byte[GRP_TABLE_ENTRIES * Integer.BYTES];
         int count = memory.read(GRP_TABLE, table, 0, table.length) / Integer.BYTES;
@@ -293,8 +394,151 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
     }
 
     /**
-     * Finds the graphics a sprite image draws instead of its installed GRP: the GRP of its script replacement, no frame for a replacement that
-     * draws nothing ({@link ImageGraphics#HIDDEN}), else the sheet of the GRP its pointer names.
+     * Tests whether this part can write its state concurrently with the other parts of its game that answer {@code true}
+     * ({@link StateSnapshotBuffer#capture}). Such a part's {@link #writeSnapshot} only reads, or changes
+     * only state that no other part's {@link #writeSnapshot}, {@link StateHashContributor#contributeStateHash} or
+     * getter reads, and writes the same values on any thread. It never runs while the game runs a tick or while the same part writes its state for
+     * another capture. A part made of other contributors answers for them too ({@link SnapshotContributor#isConcurrentCaptureReady}). A part that
+     * answers {@code false} is written alone, after every part before it and before every part after it, as a single writer writes it.
+     * <p>
+     * Writing reads only this part's own state.
+     *
+     * @return {@code true}
+     */
+    @Override
+    public boolean canCaptureConcurrently() {
+        return true;
+    }
+
+    /**
+     * Writes this part of the simulation state.
+     * <p>
+     * Writes whether the game's address space exists, the number of kept table writes, the image types with kept table writes and their writes,
+     * the allocations the table writes found if any were kept, then the image slots with a written GRP pointer, frame and render function and the
+     * written values. The graphics in memory are not written.
+     *
+     * @param writer the writer of the snapshot
+     */
+    @Override
+    public void writeSnapshot(@NotNull StateSnapshotWriter writer) {
+        writer.writeBoolean(this.memory != null);
+        writer.writeInt(this.tableWriteCount);
+
+        int types = 0;
+
+        for (int count : this.tableCounts) {
+            if (count != 0) {
+                types++;
+            }
+        }
+
+        writer.writeInt(types);
+
+        for (int type = 0; type < GRP_TABLE_ENTRIES; type++) {
+            int count = this.tableCounts[type];
+            int[] writes = this.tableWrites[type];
+            int[] pointers = this.tablePointers[type];
+
+            if (count != 0 && writes != null && pointers != null) {
+                writer.writeInt(type);
+                writer.writeInts(Arrays.copyOf(writes, count));
+                writer.writeInts(Arrays.copyOf(pointers, count));
+            }
+        }
+
+        if (this.tableWriteCount != 0) {
+            writer.writeInts(this.allocationGenerations);
+            writer.writeInts(this.allocationWrites);
+        }
+
+        writeSlots(writer, this.slotGenerations, this.slotPointers);
+        writeSlots(writer, this.frameGenerations, this.frames, this.ownFrames);
+        writeSlots(writer, this.drawGenerations, this.drawFunctions, this.ownDrawFunctions);
+    }
+
+    /**
+     * Reads this part of the simulation state back, replacing the current values.
+     * <p>
+     * The graphics in memory are read again at their next use; a snapshot of a game without an address space drops them and the memory view, and
+     * the next address space of the game brings a new one ({@link #onAddressSpaceCreated}).
+     *
+     * @param reader the reader of the snapshot
+     * @throws IOException if the snapshot ends early, holds the writes of an address space the game does not have, an image type or slot out of range, or table writes without pointers
+     */
+    @Override
+    public void readSnapshot(@NotNull StateSnapshotReader reader) throws IOException {
+        boolean attached = reader.readBoolean();
+
+        if (attached && this.memory == null) {
+            throw Exceptions.newIOException("The state snapshot holds the image writes of an EUD address space the game does not have.");
+        }
+
+        this.tableWriteCount = reader.readInt();
+
+        Arrays.fill(this.tableWrites, null);
+        Arrays.fill(this.tablePointers, null);
+        Arrays.fill(this.tableCounts, 0);
+
+        int types = reader.readCount(Integer.BYTES);
+
+        for (int index = 0; index < types; index++) {
+            int type = reader.readInt();
+
+            if (type < 0 || type >= GRP_TABLE_ENTRIES || this.tableCounts[type] != 0) {
+                throw Exceptions.newIOException("The state snapshot holds the table writes of image {0} twice or out of 0..{1}.",
+                                                type, GRP_TABLE_ENTRIES - 1);
+            }
+
+            int[] writes = reader.readIntArray();
+            int[] pointers = reader.readIntArray();
+
+            if (writes.length == 0 || writes.length != pointers.length) {
+                throw Exceptions.newIOException("The state snapshot holds {0} table writes of image {1} with {2} pointers.",
+                                                writes.length, type, pointers.length);
+            }
+
+            this.tableWrites[type]   = writes;
+            this.tablePointers[type] = pointers;
+            this.tableCounts[type]   = writes.length;
+        }
+
+        if (this.tableWriteCount != 0) {
+            this.allocationGenerations = reader.readIntArray();
+            this.allocationWrites      = reader.readIntArray();
+
+            if (this.allocationGenerations.length != this.allocationWrites.length) {
+                throw Exceptions.newIOException("The state snapshot holds {0} image allocations with {1} write counts.",
+                                                this.allocationGenerations.length, this.allocationWrites.length);
+            }
+        } else {
+            this.allocationGenerations = new int[IMAGE_ENTRIES];
+            this.allocationWrites      = new int[IMAGE_ENTRIES];
+        }
+
+        readSlots(reader, this.slotGenerations, this.slotPointers);
+        readSlots(reader, this.frameGenerations, this.frames, this.ownFrames);
+        readSlots(reader, this.drawGenerations, this.drawFunctions, this.ownDrawFunctions);
+
+        if (attached) {
+            for (EmbeddedGraphics found : this.graphics.values()) {
+                found.invalidate();
+            }
+        } else {
+            this.memory = null;
+
+            this.installedPointers.clear();
+            this.graphics.clear();
+
+            this.animations = new EmbeddedAnim.Cache(this.parser, ANIMATION_BUDGET);
+        }
+    }
+
+    /**
+     * Finds the graphics a sprite image draws instead of its installed GRP: indexed frames that the image's frame index selects, decoded when drawn.
+     * Selection circles, health bars and the selection tests keep the installed graphics.
+     * <p>
+     * The graphics are the GRP of the image's script replacement, no frame for a replacement that draws nothing ({@link ImageGraphics#HIDDEN}),
+     * else the sheet of the GRP its pointer names.
      *
      * @param image an image of a drawn sprite
      * @return the frames of the GRP the image draws, or {@code null} for its installed graphics
@@ -313,8 +557,10 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
     }
 
     /**
-     * Finds the HD graphics a sprite image draws instead of its installed anim: the anims of its script replacement, else the anims its pointer
-     * names or links.
+     * Finds the HD graphics a sprite image draws instead of its installed anim, in the HD and HD2 graphics; the SD graphics keep
+     * {@link #findImageSheet}. Selection circles, health bars and the selection tests keep the installed graphics.
+     * <p>
+     * The graphics are the anims of the image's script replacement, else the anims its pointer names or links.
      *
      * @param image an image of a drawn sprite
      * @return the anims the image draws, or {@code null} for its installed anim
@@ -333,8 +579,11 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
     }
 
     /**
-     * Finds the image type whose installed graphics a sprite image draws instead of its own: the image whose GRP table entry held the image's
-     * pointer when the game's memory was created; an image with a script replacement keeps its own.
+     * Finds the image type whose installed graphics a sprite image draws instead of its own, in every graphics: its GRP, its anims, their frame
+     * placement and lights. A sheet or anim of the image itself ({@link #findImageSheet}, {@link #findImageAnimation}) is drawn instead.
+     * <p>
+     * The image type is the one whose GRP table entry held the image's pointer when the game's memory was created; an image with a script
+     * replacement keeps its own.
      *
      * @param image an image of a drawn sprite
      * @return the image type, or {@code -1} for the image's own
@@ -351,10 +600,11 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
     }
 
     /**
-     * Finds the frame a sprite image draws instead of its own: the frame index written to its image array entry while it held the entry, until its
-     * own frame changes, in the graphics the image draws; an image whose graphics in memory cannot be read draws its own frame, and an image with a
-     * script replacement draws the written frame in the replacement. A frame a script set for the image ({@link ImageReplacements#findImageFrame})
-     * wins over the written one.
+     * Finds the frame a sprite image draws instead of its own drawn frame, in its installed graphics or in its sheet ({@link #findImageSheet}).
+     * <p>
+     * The frame is the frame index written to the image's image array entry while it held the entry, until its own frame changes, in the graphics
+     * the image draws; an image whose graphics in memory cannot be read draws its own frame, and an image with a script replacement draws the
+     * written frame in the replacement. A frame a script set for the image ({@link ImageReplacements#findImageFrame}) wins over the written one.
      *
      * @param image an image of a drawn sprite
      * @return the frame index, or {@code -1} for the image's own frame
@@ -389,9 +639,10 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
     }
 
     /**
-     * Finds the draw function a sprite image draws with instead of its own: the draw function of the render function written to its image array
-     * entry while it held the entry, until its own draw function changes. A draw function a script set for the image
-     * ({@link ImageReplacements#findImageDrawFunction}) wins over the written one.
+     * Finds the draw function a sprite image draws with instead of its own ({@link SpriteImage#getModifier()}).
+     * <p>
+     * The draw function is that of the render function written to the image's image array entry while it held the entry, until its own draw
+     * function changes. A draw function a script set for the image ({@link ImageReplacements#findImageDrawFunction}) wins over the written one.
      *
      * @param image an image of a drawn sprite
      * @return the draw function, or {@code -1} for the image's own
@@ -615,15 +866,5 @@ public final class ClassicImageGraphics implements ScrGamePlugin {
         SpriteImagePool pool = this.images.get();
 
         return pool == null || slot >= pool.getCapacity() || !pool.isAllocated(slot) ? null : pool.getImage(slot);
-    }
-
-    private static int findDrawFunction(int renderFunction) {
-        for (int index = 0; index < RENDER_FUNCTIONS.length; index += RENDER_ROW_SIZE) {
-            if (RENDER_FUNCTIONS[index] == renderFunction) {
-                return RENDER_FUNCTIONS[index + 1];
-            }
-        }
-
-        return -1;
     }
 }

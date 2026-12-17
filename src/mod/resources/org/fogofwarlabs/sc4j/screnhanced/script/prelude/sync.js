@@ -1,8 +1,8 @@
-// The channels of the upper layer: the global sync and the Channel and PlayerValue objects it returns, over core.command. A channel sends a
+// The channels of the upper API: the global sync and the Channel and PlayerValue objects it returns, over core.command. A channel sends a
 // value as the command {c: channel id, v: value}; when the command runs, every peer and every replay calls the channel's handler with the
 // sending player, the value and the live units the player had selected when the command ran. Commands of another shape belong to no channel
 // and are left alone.
-(function (core, prelude) {
+definePreludeArea(function (core, prelude) {
     'use strict';
 
     var NONE = prelude.NONE;
@@ -12,6 +12,7 @@
     var playerPrototype = prelude.playerPrototype;
     var getPlayer = prelude.getPlayer;
     var getCapturedUnit = prelude.getCapturedUnit;
+    var nameCallback = prelude.nameCallback;
 
     var freeze = Object.freeze;
     var hasOwnProperty = Object.prototype.hasOwnProperty;
@@ -20,9 +21,12 @@
     var CHANNEL_KEY = 'c';
     var VALUE_KEY = 'v';
     var ENVELOPE_KEY_COUNT = 2;
+    var CHANNEL_CALL = 'Channel handler';
+    var CHANNEL_USAGE_PREFIX = 'channel handler ';
 
-    // The handlers by channel id, in the order shared code created the channels, the same on every peer.
+    // The handlers and their usage names by channel id, in the order shared code created the channels, the same on every peer.
     var handlers = [];
+    var handlerNames = [];
 
     var channelPrototype = {
         getId: function () {
@@ -67,6 +71,7 @@
 
                               requireShared('Local code cannot create a channel.');
                               handlers.push(handler);
+                              handlerNames.push(nameCallback(CHANNEL_CALL, CHANNEL_USAGE_PREFIX, handler));
 
                               return freeze(createObject(channelPrototype, {id: handlers.length - 1}));
                           },
@@ -128,7 +133,10 @@
             }
         }
 
-        return {handler: handlers[channel], player: getPlayer(command.player), value: envelope[VALUE_KEY], units: units};
+        return {
+            handler: handlers[channel], usageName: handlerNames[channel], player: getPlayer(command.player), value: envelope[VALUE_KEY],
+            units: units
+        };
     }
 
     freeze(channelPrototype);
@@ -139,6 +147,7 @@
             sync: sync
         },
         shared: {
+            CHANNEL_CALL: CHANNEL_CALL,
             hasChannels: hasChannels,
             readChannelMessage: readChannelMessage
         }

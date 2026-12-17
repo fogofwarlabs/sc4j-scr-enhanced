@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
  * Holds the names of the units, buildings, upgrades and technologies of the game in each game language the installation has, the source
  * of the glossary of {@link TranslationContexts}.
  * <p>
- * A name is the {@code stat_txt} string up to its first NUL character, without control characters (color and hotkey codes), with its white
+ * A name is the {@code stat_txt} string up to its first NUL character, without control characters (colour and hotkey codes), with its white
  * space runs as single spaces and stripped; a string without a letter is no name. In each language, the race word that most names of the
  * units of a race start with, followed by a space, is removed from those names, so {@code Terran Marine} is {@code Marine}, and the word is
  * the name of the race; a word they end with is used the same way when there is no such first word. The race word is the first word or
@@ -47,7 +47,7 @@ public final class GameTerms {
      */
     private static final int @NotNull [] RACE_GROUP_FLAGS = {UnitGroupFlags.ZERG, UnitGroupFlags.TERRAN, UnitGroupFlags.PROTOSS};
     /**
-     * The stat_txt ID of unit type {@code 0}'s name; type {@code n} uses {@code n + 1}.
+     * The {@code stat_txt} ID of unit type {@code 0}'s name; type {@code n} uses {@code n + 1}.
      */
     private static final int FIRST_UNIT_NAME = 1;
     /**
@@ -228,8 +228,8 @@ public final class GameTerms {
      * by a space.
      *
      * @param names the names
-     * @param first whether the first word is looked for, else the last word
-     * @return the most frequent such word, or {@code null} when no word is shared by at least half of the names
+     * @param first {@code true} to look for the first word, {@code false} for the last word
+     * @return the most frequent such word, or {@code null} when it is shared by fewer than half of the names or fewer than {@value #MINIMUM_SHARED_NAMES}
      */
     private static @Nullable String findSharedWord(@NotNull List<@NotNull String> names, boolean first) {
         Map<String, Integer> counts = new HashMap<>();
@@ -260,7 +260,7 @@ public final class GameTerms {
      *
      * @param name  the name
      * @param word  the race word
-     * @param first whether the word is a first word, else a last word
+     * @param first {@code true} if the word is a first word, {@code false} if it is a last word
      * @return the name without the word, or the name itself when it does not have the word
      */
     private static @NotNull String removeWord(@NotNull String name, @NotNull String word, boolean first) {

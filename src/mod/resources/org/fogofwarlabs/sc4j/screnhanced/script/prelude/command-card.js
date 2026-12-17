@@ -1,4 +1,4 @@
-// The command card of the upper layer: display.commandCard (presentation.js puts it into display) with the button sets and the script
+// The command card of the upper API: display.commandCard (presentation.js puts it into display) with the button sets and the script
 // buttons, over core.buttons, core.local and the channels of sync.
 //
 // A script button (createButton) is made in shared code, in the same order on every peer, which gives it its id k from 0 to 255: its
@@ -8,7 +8,7 @@
 // button sends {x, y, unit, generation} over the button's channel. When the command runs, every peer and every replay calls isEnabled again for
 // each unit the sender had selected and calls onPressed with the player, the units for which it returned true, and the target {position,
 // unit}. isEnabled therefore reads the game state only, never local information.
-(function (core, prelude) {
+definePreludeArea(function (core, prelude) {
     'use strict';
 
     var requireShared = prelude.requireShared;

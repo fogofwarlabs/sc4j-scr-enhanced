@@ -1,7 +1,13 @@
 package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
 import org.fogofwarlabs.sc4j.base.binary.LittleEndianUtils;
+import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.Picture;
+import org.fogofwarlabs.sc4j.engine.state.StateHashContributor;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.SnapshotContributor;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotBuffer;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
 import org.fogofwarlabs.sc4j.scr.data.format.terrain.TerrainTileset;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrGamePlugin;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.ClassicMemoryView;
@@ -17,16 +23,17 @@ import java.util.function.Supplier;
  * game kept in memory at the addresses its tileset pointers hold. A write to them changes the picture of every megatile that shows the written
  * minitile or whose references were written; the megatile draws the picture composed from the written and installed data.
  * <p>
- * The terrain pictures a simulation plugin of the game replaces ({@link TerrainReplacements}) win over the written data: the classic graphics
- * draw a replaced megatile's classic pixels where they cover it, over the written or installed picture, and the HD and HD2 graphics draw its
+ * The terrain pictures a simulation plugin of the game replaces ({@link TerrainReplacements}) win over the written data: the SD graphics
+ * draw a replaced megatile's SD pixels where they cover it, over the written or installed picture, and the HD and HD2 graphics draw its
  * picture over the installed HD tile ({@link #findTerrainTilePicture}).
  * <p>
  * The pictures are presentation: the plugin observes the writes through the game's memory view and never changes the game. The installed data is
- * read on the first write or the first drawn replacement.
+ * read on the first write or the first drawn replacement. The written minitiles and megatile entries are the plugin's part of the game snapshot
+ * ({@link #writeSnapshot}).
  */
-public final class ClassicTerrainGraphics implements ScrGamePlugin {
+public final class ClassicTerrainGraphics implements ScrGamePlugin, SnapshotContributor {
     /**
-     * The pointer to the minitile pixels: {@value #MINITILE_SIZE} palette indices per minitile, rows from the top.
+     * The classic address of the pointer to the minitile pixels: {@value #MINITILE_SIZE} palette indices per minitile, rows from the top.
      */
     public static final int MINITILE_POINTER = 0x628444;
     /**
@@ -34,8 +41,8 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin {
      */
     public static final int MINITILE_BUFFER_SIZE = 0x300000;
     /**
-     * The pointer to the megatile references: one WORD per minitile of a megatile, rows from the top, the minitile index shifted left by one
-     * above the horizontal mirror bit.
+     * The classic address of the pointer to the megatile references: one WORD per minitile of a megatile, rows from the top, the minitile index
+     * shifted left by one above the horizontal mirror bit.
      */
     public static final int MEGATILE_POINTER = 0x628458;
     /**
@@ -68,8 +75,10 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin {
      * The bytes of one installed {@code .vx4ex} megatile entry: one DWORD reference per minitile.
      */
     private static final int INSTALLED_MEGATILE_ENTRY_SIZE = MEGATILE_MINITILES * Integer.BYTES;
+
     private static final int MIRRORED = 1;
     private static final int INDEX_SHIFT = 1;
+
     private static final int WORD_MASK = 0xFFFF;
     private static final int WORD_SHIFT = 16;
     private static final int DWORD_MASK = Integer.BYTES - 1;
@@ -105,6 +114,13 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin {
             this.picture = picture;
         }
     }
+
+    private static int readPointer(@NotNull ClassicMemoryView memory, int address) {
+        byte[] pointer = new byte[Integer.BYTES];
+
+        return memory.read(address, pointer, 0, pointer.length) == pointer.length ? LittleEndianUtils.readInt32(pointer, 0) : 0;
+    }
+
 
     private final @NotNull InstalledTileset installed;
     private final @NotNull Supplier<@Nullable TerrainReplacements> replacementSource;
@@ -144,8 +160,7 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin {
      * Creates a {@link ClassicTerrainGraphics} instance over a game's installed tileset.
      *
      * @param installed         the installed tileset files
-     * @param replacementSource the terrain pictures a simulation plugin of the game replaces, or {@code null} while there are none; asked until
-     *                          it gives them
+     * @param replacementSource the terrain pictures a simulation plugin of the game replaces, or {@code null} while there are none; asked until it gives them
      */
     public ClassicTerrainGraphics(@NotNull InstalledTileset installed, @NotNull Supplier<@Nullable TerrainReplacements> replacementSource) {
         this.installed         = installed;
@@ -169,7 +184,11 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin {
     }
 
     /**
-     * Hears that the game's EUD address space was created: observes the buffers its two tileset pointers name.
+     * Called when the game's EUD address space is created, on the first EUD access of the game's triggers, and again when a restore of the game
+     * drops the address space and a later access or restore creates a new one; the plugin may observe writes and read memory through the view
+     * from then on.
+     * <p>
+     * Observes the buffers the two tileset pointers name.
      *
      * @param memory the read-only view of the address space
      */
@@ -188,16 +207,102 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin {
     }
 
     /**
-     * Finds the picture a megatile draws instead of its installed one: the picture composed from the written data, if the megatile shows a written
-     * minitile or its references were written, with the classic pixels of a replaced megatile over it.
+     * Tests whether this part can write its state concurrently with the other parts of its game that answer {@code true}
+     * ({@link StateSnapshotBuffer#capture}). Such a part's {@link #writeSnapshot} only reads, or changes
+     * only state that no other part's {@link #writeSnapshot}, {@link StateHashContributor#contributeStateHash} or
+     * getter reads, and writes the same values on any thread. It never runs while the game runs a tick or while the same part writes its state for
+     * another capture. A part made of other contributors answers for them too ({@link SnapshotContributor#isConcurrentCaptureReady}). A part that
+     * answers {@code false} is written alone, after every part before it and before every part after it, as a single writer writes it.
+     * <p>
+     * Writing reads only this part's own state.
+     *
+     * @return {@code true}
+     */
+    @Override
+    public boolean canCaptureConcurrently() {
+        return true;
+    }
+
+    /**
+     * Writes this part of the simulation state.
+     * <p>
+     * Writes the number of written minitiles, then per minitile in index order its index and pixels, then the written megatile entries the same
+     * way with their references.
+     *
+     * @param writer the writer of the snapshot
+     */
+    @Override
+    public void writeSnapshot(@NotNull StateSnapshotWriter writer) {
+        writer.writeInt(this.minitiles.size());
+
+        for (Map.Entry<Integer, byte[]> entry : new TreeMap<>(this.minitiles).entrySet()) {
+            writer.writeInt(entry.getKey());
+            writer.writeBytes(entry.getValue());
+        }
+
+        writer.writeInt(this.megatiles.size());
+
+        for (Map.Entry<Integer, int[]> entry : new TreeMap<>(this.megatiles).entrySet()) {
+            writer.writeInt(entry.getKey());
+            writer.writeInts(entry.getValue());
+        }
+    }
+
+    /**
+     * Reads this part of the simulation state back, replacing the current values.
+     *
+     * @param reader the reader of the snapshot
+     * @throws IOException if the snapshot ends early or its values do not fit this part
+     */
+    @Override
+    public void readSnapshot(@NotNull StateSnapshotReader reader) throws IOException {
+        this.minitiles.clear();
+        this.megatiles.clear();
+
+        int minitileCount = reader.readCount(Integer.BYTES + Integer.BYTES + MINITILE_SIZE);
+
+        for (int index = 0; index < minitileCount; index++) {
+            int minitile = reader.readInt();
+            byte[] pixels = new byte[MINITILE_SIZE];
+
+            reader.readBytes(pixels);
+
+            if (this.minitiles.put(minitile, pixels) != null) {
+                throw Exceptions.newIOException("The state snapshot holds the written minitile {0} twice.", minitile);
+            }
+        }
+
+        int megatileCount = reader.readCount(Integer.BYTES + Integer.BYTES + MEGATILE_MINITILES * Integer.BYTES);
+
+        for (int index = 0; index < megatileCount; index++) {
+            int megatile = reader.readInt();
+            int[] references = new int[MEGATILE_MINITILES];
+
+            reader.readInts(references);
+
+            if (this.megatiles.put(megatile, references) != null) {
+                throw Exceptions.newIOException("The state snapshot holds the written megatile {0} twice.", megatile);
+            }
+        }
+
+        this.changed = true;
+    }
+
+    /**
+     * Finds the picture a terrain megatile draws instead of its installed one: {@value TerrainTileset#TILE_SIZE} by
+     * {@value TerrainTileset#TILE_SIZE} palette indices, rows from the top. The same array is returned while the picture is unchanged.
+     * <p>
+     * The picture is composed from the written data, if the megatile shows a written minitile or its references were written, with the SD pixels
+     * of a replaced megatile over it.
      *
      * @param megatile the megatile index of a drawn tile
-     * @return the palette indices, the same array while the picture is unchanged, or {@code null} for the installed picture
+     * @return the palette indices, or {@code null} for the installed picture
      */
     @Override
     public byte @Nullable [] findTerrainTile(int megatile) {
         if (this.changed) {
             this.changed = false;
+
             this.compose();
         }
 
@@ -235,10 +340,14 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin {
     }
 
     /**
-     * Finds the picture a megatile draws instead of its installed one in the HD and HD2 graphics: the picture of a replaced megatile.
+     * Finds the picture a terrain megatile draws instead of its installed one in the HD and HD2 graphics: a picture of any size, stretched over
+     * the tile with linear filtering and drawn with its alpha over the installed HD tile, in place of the picture of {@link #findTerrainTile}. The
+     * SD graphics keep {@link #findTerrainTile}. The same instance is returned while the picture is unchanged.
+     * <p>
+     * The picture is that of a replaced megatile.
      *
      * @param megatile the megatile index of a drawn tile
-     * @return the picture, the same instance while it is unchanged, or {@code null} if the megatile is not replaced
+     * @return the picture, or {@code null} if the megatile is not replaced
      */
     @Override
     public @Nullable Picture findTerrainTilePicture(int megatile) {
@@ -268,12 +377,6 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin {
         return this.loadInstalled() ? this.composeMegatile(megatile) : new byte[TerrainTileset.TILE_SIZE * TerrainTileset.TILE_SIZE];
     }
 
-    private static int readPointer(@NotNull ClassicMemoryView memory, int address) {
-        byte[] pointer = new byte[Integer.BYTES];
-
-        return memory.read(address, pointer, 0, pointer.length) == pointer.length ? LittleEndianUtils.readInt32(pointer, 0) : 0;
-    }
-
     /**
      * Stores a written DWORD of minitile pixels.
      *
@@ -289,6 +392,7 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin {
         byte[] pixels = this.minitiles.computeIfAbsent(offset / MINITILE_SIZE, this::copyInstalledMinitile);
 
         LittleEndianUtils.writeInt32(pixels, offset % MINITILE_SIZE & ~DWORD_MASK, value);
+
         this.changed = true;
     }
 
@@ -309,7 +413,8 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin {
 
         references[word]     = value & WORD_MASK;
         references[word + 1] = value >>> WORD_SHIFT;
-        this.changed         = true;
+
+        this.changed = true;
     }
 
     /**
@@ -365,10 +470,14 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin {
     }
 
     /**
-     * Composes the pictures of the megatiles that show a written minitile or whose references were written; a picture equal to the last one keeps
-     * its array.
+     * Composes the pictures of the megatiles that show a written minitile or whose references were written, and drops the pictures of the other
+     * megatiles; a picture equal to the last one keeps its array.
      */
     private void compose() {
+        if (!this.minitiles.isEmpty() || !this.megatiles.isEmpty()) {
+            this.loadInstalled();
+        }
+
         Set<Integer> changedMegatiles = new HashSet<>(this.megatiles.keySet());
         byte[] source = this.installedMegatiles;
 
@@ -385,6 +494,8 @@ public final class ClassicTerrainGraphics implements ScrGamePlugin {
                 }
             }
         }
+
+        this.pictures.keySet().retainAll(changedMegatiles);
 
         for (int megatile : changedMegatiles) {
             byte[] picture = this.composeMegatile(megatile);

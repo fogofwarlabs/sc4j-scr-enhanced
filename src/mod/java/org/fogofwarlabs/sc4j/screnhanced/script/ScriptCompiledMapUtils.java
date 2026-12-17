@@ -25,7 +25,7 @@ import java.util.*;
  * {@code main.js} becomes {@code src/main.ts}. A map file named in another folder than its script ({@code mapRoot} of tsc) is not supported: its
  * sources are resolved against the script.
  * <p>
- * {@link #shrinkMap} keeps of a map only what the lines need, so that a packed map stays small.
+ * {@link #shrinkMap} keeps of a map only what the lines need.
  */
 public final class ScriptCompiledMapUtils {
     /**
@@ -102,8 +102,8 @@ public final class ScriptCompiledMapUtils {
     }
 
     /**
-     * Puts the source map file that a script of a script folder names into the script as a base64 {@code data:} URL, so that the script
-     * carries its map; the lines of the script stay as they are. A script without a reference, or with a {@code data:} URL, stays as it is.
+     * Puts the source map file that a script of a script folder names into the script as a base64 {@code data:} URL; the lines of the script
+     * stay as they are. A script without a reference, or with a {@code data:} URL, stays as it is.
      *
      * @param folder     the script folder
      * @param scriptName the script name

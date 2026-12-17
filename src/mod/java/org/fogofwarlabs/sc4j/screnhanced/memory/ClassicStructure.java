@@ -4,10 +4,21 @@ import org.fogofwarlabs.sc4j.scr.game.trigger.eud.ClassicMemorySink;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * One structure of the classic game's memory that SC:R does not serve: the regions that hold it, laid out, sized and writable as in the classic
- * game.
+ * One structure of the classic memory layout that the SC:R mod does not serve: the regions that hold it, laid out, sized and writable as in
+ * the classic layout.
  */
 public interface ClassicStructure {
+    /**
+     * Tells whether the structure's regions follow the machine: their bytes, and so the heap addresses of the structure's buffers, depend on
+     * the machine. The classic memory places such structures on the heap after every other structure ({@link ClassicMemory#provideRegions}),
+     * so the other structures get the same heap addresses on every machine.
+     *
+     * @return {@code true} if the structure's regions follow the machine, {@code false} otherwise
+     */
+    default boolean isMachineState() {
+        return false;
+    }
+
     /**
      * Adds the structure's regions to a game's address space.
      *

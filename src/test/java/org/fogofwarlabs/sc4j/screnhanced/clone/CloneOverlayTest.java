@@ -12,9 +12,8 @@ import java.nio.file.Path;
 import java.util.List;
 
 /**
- * Tests the overlay of a clone: its files replace cloned files or add new ones, the lock records the SC:R mod file each one was made from,
- * a changed or unrecorded SC:R mod file stops the clone with one plain line, the difference shows the base then, the base now and the overlay,
- * and accepting records the files again.
+ * Checks that a clone overlay replaces or adds cloned files, records its SC:R mod base files in the lock, stops on a changed or unrecorded
+ * base file with one plain line and describes the base and overlay changes.
  */
 final class CloneOverlayTest {
     private static final @NotNull String TASK_PATH = ":my-mod:";

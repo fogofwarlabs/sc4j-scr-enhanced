@@ -2,13 +2,12 @@ package org.fogofwarlabs.sc4j.screnhanced.net;
 
 import org.fogofwarlabs.sc4j.engine.client.ui.definition.ControlDefinition;
 import org.fogofwarlabs.sc4j.engine.client.ui.definition.DialogDefinition;
+import org.fogofwarlabs.sc4j.engine.lockstep.ConnectionState;
 import org.fogofwarlabs.sc4j.scr.data.resource.dialog.ScrControlKinds;
 import org.fogofwarlabs.sc4j.scr.data.resource.dialog.ScrControlType;
 import org.fogofwarlabs.sc4j.scr.data.resource.dialog.ScrDialogControlUtils;
 import org.fogofwarlabs.sc4j.scr.data.resource.dialog.ScrDialogFormat;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrNetworkRequester;
-import org.fogofwarlabs.sc4j.scr.game.session.WaitRule;
-import org.fogofwarlabs.sc4j.scr.game.session.WaitingLink;
 import org.fogofwarlabs.sc4j.screnhanced.ScrEnhancedTestResources;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
@@ -21,21 +20,13 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Checks SC:R Enhanced's handling of the waiting-for-players dialog ({@link WaitExtension}): the countdown holds while an awaited player has no
- * connection up to the hold limit, the Leave button leaves the game and no other control does, the player lines show the connection state, and
- * the mod's overlay of the dialog adds the Leave button in a taller dialog, with the mod's own text and no hotkey.
+ * Checks that {@link WaitExtension} keeps the network's waiting rule, shows the connection states, and adds a Leave button without a hotkey to
+ * a taller waiting-for-players dialog that only that button leaves the game from.
  */
 final class WaitExtensionTest {
     private static final @NotNull Locale ENGLISH = Locale.of("en", "US");
     private static final @NotNull Locale KOREAN = Locale.of("ko", "KR");
     private static final @NotNull String PLAYER_NAME = "Player B";
-
-    private static final long FIRST_WAIT_MILLISECONDS = 3_000L;
-    /**
-     * The longest wait the countdown holds through: 90 seconds.
-     */
-    private static final long LAST_HELD_MILLISECONDS = 89_999L;
-    private static final long HOLD_LIMIT_MILLISECONDS = 90_000L;
 
     private static final int DROP_CONTROL = 2;
     private static final int OTHER_CONTROL = 4;
@@ -81,16 +72,10 @@ final class WaitExtensionTest {
         }
     }
 
-    @Test
-    void wait_rule_holds_the_countdown_while_a_player_has_no_connection_up_to_the_limit() {
-        WaitRule rule = new WaitExtension.Plugin().findWaitRule();
-        List<WaitingLink> reconnecting = List.of(WaitingLink.CONNECTED, WaitingLink.CONNECTING);
-        List<WaitingLink> unreachable = List.of(WaitingLink.NO_CONNECTION);
 
-        Assertions.assertTrue(rule.holdsCountdown(reconnecting, FIRST_WAIT_MILLISECONDS));
-        Assertions.assertTrue(rule.holdsCountdown(unreachable, LAST_HELD_MILLISECONDS), "a failing reopen holds too");
-        Assertions.assertFalse(rule.holdsCountdown(List.of(WaitingLink.CONNECTED), FIRST_WAIT_MILLISECONDS), "late turns over a connection");
-        Assertions.assertFalse(rule.holdsCountdown(reconnecting, HOLD_LIMIT_MILLISECONDS), "the native countdown runs after the limit");
+    @Test
+    void find_wait_policy_should_keep_the_waiting_rule_of_the_network() {
+        Assertions.assertNull(new WaitExtension.Plugin().findWaitPolicy());
     }
 
     @Test
@@ -111,9 +96,9 @@ final class WaitExtensionTest {
     void find_waiting_player_text_should_show_the_connection_state() {
         WaitExtension.Plugin plugin = new WaitExtension.Plugin();
 
-        Assertions.assertEquals("Player B (Reconnecting)", plugin.findWaitingPlayerText(PLAYER_NAME, WaitingLink.CONNECTING, ENGLISH));
-        Assertions.assertEquals("Player B (No connection)", plugin.findWaitingPlayerText(PLAYER_NAME, WaitingLink.NO_CONNECTION, ENGLISH));
-        Assertions.assertNull(plugin.findWaitingPlayerText(PLAYER_NAME, WaitingLink.CONNECTED, ENGLISH), "the native line is the name");
+        Assertions.assertEquals("Player B (Reconnecting)", plugin.findWaitingPlayerText(PLAYER_NAME, ConnectionState.CONNECTING, ENGLISH));
+        Assertions.assertEquals("Player B (No connection)", plugin.findWaitingPlayerText(PLAYER_NAME, ConnectionState.DISCONNECTED, ENGLISH));
+        Assertions.assertNull(plugin.findWaitingPlayerText(PLAYER_NAME, ConnectionState.CONNECTED, ENGLISH), "the native line is the name");
     }
 
     @Test

@@ -20,23 +20,23 @@ import java.util.stream.Stream;
  * A new script folder holds {@value ScriptManifest#FILE_NAME} (the folder name, the main script {@value #MAIN_FILE_NAME} and the script API
  * {@value #API_VERSION}), {@value #MAIN_FILE_NAME} (a commented example with {@code onStart} and {@code onFrame}), {@value #JSCONFIG_FILE_NAME}
  * (the editor settings: no library globals, checked scripts, every file its own module), {@value #CORE_DECLARATIONS_FILE_NAME} (the
- * declarations of the lower layer {@code core}), {@value #DECLARATIONS_FILE_NAME} (the declarations of everything else a script sees) and
+ * declarations of the lower API {@code core}), {@value #DECLARATIONS_FILE_NAME} (the declarations of everything else a script sees) and
  * the empty resource folder {@value ScriptPackage#RESOURCE_FOLDER}.
  * <p>
  * A new TypeScript project holds {@value #TSCONFIG_FILE_NAME} (the tsc settings: target ES5, module commonjs, source maps, no library globals
  * but the two declaration files, every file its own module, the sources {@value #SOURCE_FOLDER} compiled into {@value #SCRIPT_FOLDER}), the
  * two declaration files, {@value #SOURCE_FOLDER}/{@value #MAIN_SOURCE_FILE_NAME} (the example in TypeScript, with {@code defineHooks}) and
  * the script folder {@value #SCRIPT_FOLDER} with {@value ScriptManifest#FILE_NAME} (the project folder name and the main script
- * {@value #MAIN_FILE_NAME}, which tsc writes) and the empty resource folder. The sources and the declarations lie outside the script folder, so
- * that {@code pack} reads only the manifest, the compiled scripts with their source maps and the resources.
+ * {@value #MAIN_FILE_NAME}, which tsc writes) and the empty resource folder. The sources and the declarations lie outside the script folder;
+ * {@code pack} reads only the manifest, the compiled scripts with their source maps and the resources.
  */
 public final class ScriptProjectUtils {
     /**
-     * The file name of the declarations of the upper layer, the runtime and the standard objects, a resource next to this class.
+     * The file name of the declarations of the upper API, the runtime and the standard objects, a resource next to this class.
      */
     public static final @NotNull String DECLARATIONS_FILE_NAME = "scr-enhanced.d.ts";
     /**
-     * The file name of the declarations of the lower layer {@code core}, a resource next to this class.
+     * The file name of the declarations of the lower API {@code core}, a resource next to this class.
      */
     public static final @NotNull String CORE_DECLARATIONS_FILE_NAME = "core.d.ts";
     /**
@@ -223,8 +223,8 @@ public final class ScriptProjectUtils {
     }
 
     /**
-     * Creates the editor settings: the declarations as the only library, checked scripts, every file its own module as in the runtime, and
-     * {@code require} ids that start without {@code ./} relative to the folder.
+     * Creates the editor settings: the declarations as the only library, checked scripts of the language level ES2023, every file its own
+     * module as in the runtime, and {@code require} ids that start without {@code ./} relative to the folder.
      */
     private static @NotNull Map<String, Object> createJsconfig() {
         Map<String, Object> options = new LinkedHashMap<>();
@@ -235,7 +235,7 @@ public final class ScriptProjectUtils {
 
         options.put("noLib", true);
         options.put("checkJs", true);
-        options.put("target", "ES2015");
+        options.put("target", "ES2023");
         options.put("module", "commonjs");
         options.put("moduleDetection", "force");
         options.put("paths", paths);
@@ -248,8 +248,8 @@ public final class ScriptProjectUtils {
     }
 
     /**
-     * Creates the tsc settings: target ES5 and module commonjs, which Rhino runs, every file its own module as in the runtime, the declarations
-     * as the only library, strict checks, a source map next to each compiled script, and the sources compiled into the script folder.
+     * Creates the tsc settings: target ES5 and module commonjs, every file its own module as in the runtime, the declarations as the only
+     * library, strict checks, a source map next to each compiled script, and the sources compiled into the script folder.
      */
     private static @NotNull Map<String, Object> createTsconfig() {
         Map<String, Object> options = new LinkedHashMap<>();

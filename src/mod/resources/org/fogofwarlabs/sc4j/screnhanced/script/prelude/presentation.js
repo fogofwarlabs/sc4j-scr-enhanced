@@ -1,12 +1,13 @@
-// The presentation of the upper layer: the globals display (display.console, display.strings, display.messages, display.sound, display.images
+// The presentation of the upper API: the globals display (display.console, display.strings, display.messages, display.sound, display.images
 // and display.commandCard of command-card.js), ConsoleControl, ConsoleImage, ConsoleAnchor and ConsoleChild, and the console control objects
 // they return.
 // Shared code changes the presentation on every peer, local code only on the local machine.
-(function (core, prelude) {
+definePreludeArea(function (core, prelude) {
     'use strict';
 
     var NONE = prelude.NONE;
     var createObject = prelude.createObject;
+    var createObjectCache = prelude.createObjectCache;
     var isObjectOf = prelude.isObjectOf;
     var requireObject = prelude.requireObject;
     var positionPrototype = prelude.positionPrototype;
@@ -153,15 +154,15 @@
     });
 
     var ConsoleChild = freeze(consoleChildren);
-    var consoleControlObjects = [];
+    var consoleControlObjects = createObjectCache();
 
-    // The rectangle {x, y, width, height} of the lower layer's [x, y, width, height], null for none.
+    // The rectangle {x, y, width, height} of the lower API's [x, y, width, height], null for none.
     function toRectangle(values) {
         return values === null ? null : freeze({x: values[0], y: values[1], width: values[2], height: values[3]});
     }
 
     // A console control: one of the console dialogs, placed by its top left in the classic 640 by 480 screen, or one of the readouts or the
-    // console art, which are only shown or hidden: the lower layer refuses their other functions.
+    // console art, which are only shown or hidden: the lower API refuses their other functions.
     var consoleControlObjectPrototype = {
         getControl: function () {
             return this.control;
@@ -227,7 +228,8 @@
                                  isVisible: function () {
                                      return core.console.isVisible();
                                  },
-                                 // Deprecated: shows only the minimap, the text box and the message lines, or the other parts again.
+                                 // Deprecated, removed in 0.4.0: shows only the minimap, the text box and the message lines, or the other parts
+                                 // again.
                                  setMinimapOnly: function (minimapOnly) {
                                      core.console.setMinimapOnly(minimapOnly === true);
                                  },
@@ -236,14 +238,11 @@
                                  },
                                  getControl: function (control) {
                                      var id = requireObject(control, consoleControlPrototype, 'A console control').id;
-                                     var object = consoleControlObjects[id];
+                                     var object = consoleControlObjects.find(id);
 
-                                     if (object === undefined) {
-                                         object = freeze(createObject(consoleControlObjectPrototype, {control: control}));
-                                         consoleControlObjects[id] = object;
-                                     }
-
-                                     return object;
+                                     return object !== undefined
+                                            ? object
+                                            : consoleControlObjects.add(id, freeze(createObject(consoleControlObjectPrototype, {control: control})));
                                  },
                                  // Draws an image instead of a console image, null for the installed one.
                                  replaceImage: function (consoleImage, image) {

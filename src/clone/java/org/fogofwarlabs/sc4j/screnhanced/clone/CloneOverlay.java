@@ -32,23 +32,26 @@ public final class CloneOverlay {
     public static final @NotNull String ADDED = "added";
 
     private static final @NotNull String HASH_ALGORITHM = "SHA-256";
+    private static final byte CARRIAGE_RETURN = '\r';
+    private static final byte LINE_FEED = '\n';
+
     private static final @NotNull String LOCK_SEPARATOR = "  ";
     private static final @NotNull String LOCK_COMMENT = "#";
     private static final @NotNull List<@NotNull String> LOCK_HEADER = List.of(
             "# The SC:R mod files the overlay files are made from: the SHA-256 of each (line endings not counted), or \"added\" for a file",
             "# the SC:R mod does not have. The build stops when one of them changes; the acceptOverlay task records them again."
     );
+
     private static final @NotNull String OVERLAY_TASK = "overlayDiff";
     private static final @NotNull String ACCEPT_TASK = "acceptOverlay";
     private static final @NotNull String LIST_SEPARATOR = ", ";
+
     private static final char PATH_SEPARATOR = '/';
     private static final @NotNull String HIDDEN_NAME_PREFIX = ".";
     /**
      * The folder of a module's main sources and resources, after the module folder; the clone copies only these.
      */
     private static final @NotNull String MAIN_SOURCES = "/src/main/";
-    private static final byte CARRIAGE_RETURN = '\r';
-    private static final byte LINE_FEED = '\n';
 
     /**
      * Lists the files of an overlay folder, without the hidden ones: those with a path segment that starts with {@code .}.
@@ -273,7 +276,10 @@ public final class CloneOverlay {
     }
 
     /**
-     * Reads the lock: the recorded value of every path. A missing lock file records nothing.
+     * Reads the lock. A missing lock file records nothing.
+     *
+     * @return the recorded value of every path, in path order
+     * @throws IOException if the lock file cannot be read or holds a malformed line
      */
     private @NotNull Map<@NotNull String, @NotNull String> readLock() throws IOException {
         Map<String, String> lock = new TreeMap<>();

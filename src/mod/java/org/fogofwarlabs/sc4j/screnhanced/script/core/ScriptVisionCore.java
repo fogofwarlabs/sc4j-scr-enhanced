@@ -1,6 +1,8 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
-import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.engine.script.ScriptCall;
+import org.fogofwarlabs.sc4j.engine.script.ScriptException;
+import org.fogofwarlabs.sc4j.engine.script.ScriptNull;
 import org.fogofwarlabs.sc4j.engine.visibility.VisibilitySystem;
 import org.fogofwarlabs.sc4j.scr.game.player.PlayerTable;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
@@ -8,10 +10,6 @@ import org.fogofwarlabs.sc4j.scr.game.terrain.GameMap;
 import org.fogofwarlabs.sc4j.scr.game.terrain.MapTileFlags;
 import org.fogofwarlabs.sc4j.scr.game.visibility.SightCoverage;
 import org.jetbrains.annotations.NotNull;
-import org.mozilla.javascript.Context;
-import org.mozilla.javascript.EcmaError;
-import org.mozilla.javascript.ScriptRuntime;
-import org.mozilla.javascript.Scriptable;
 
 /**
  * Defines {@code core.vision}: the sight of the players on the tiles of the map.
@@ -32,13 +30,14 @@ import org.mozilla.javascript.Scriptable;
  * {@code getExploredBrightness()} and {@code setExploredBrightness(level)} read and store the fog brightness of explored tiles that are not
  * visible, {@code 0} to {@value #MAXIMUM_FOG_BRIGHTNESS} ({@code 0} draws them black as unexplored tiles), or {@code null} for the native
  * brightness, half of the fog brightness of visible tiles. They are presentation of the world view as well, in shared and local code; the
- * script keeps the value, so a replay of the game shows it again.
+ * script keeps the value, and a replay of the game shows it again.
  */
 final class ScriptVisionCore {
     /**
      * The largest player mask of a reveal: players {@code 0} to {@code 7}.
      */
     private static final int MAXIMUM_REVEAL_MASK = 0xFF;
+
     /**
      * The largest fog brightness of visible and explored tiles, a byte.
      */
@@ -58,111 +57,107 @@ final class ScriptVisionCore {
     /**
      * Defines the functions of {@code core.vision}.
      *
-     * @param namespace the namespace object
-     * @param global    the global scope
+     * @param namespace the namespace
      */
-    void define(@NotNull Scriptable namespace, @NotNull Scriptable global) {
-        ScriptCoreUtils.defineFunction(global, namespace, "getTileVisibility", 2, (context, scope, thisObject, arguments) -> {
+    void define(@NotNull ScriptCoreNamespace namespace) {
+        namespace.define("getTileVisibility", 2, call -> {
             GameMap map = this.requireTileFlags();
-            int tileX = ScriptCoreUtils.requireId("tile x", ScriptCoreUtils.readInteger(arguments, 0), map.getWidth());
-            int tileY = ScriptCoreUtils.requireId("tile y", ScriptCoreUtils.readInteger(arguments, 1), map.getHeight());
+            int tileX = ScriptCoreUtils.requireId("tile x", call.getInt(0), map.getWidth());
+            int tileY = ScriptCoreUtils.requireId("tile y", call.getInt(1), map.getHeight());
 
             return (double) (map.getTileFlags(tileX, tileY) & MapTileFlags.NOT_VISIBLE_OR_EXPLORED);
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setTileVisibility", 3, (context, scope, thisObject, arguments) -> {
+        namespace.define("setTileVisibility", 3, call -> {
             this.scriptGame.checkWritable();
 
             GameMap map = this.requireTileFlags();
-            int tileX = ScriptCoreUtils.requireId("tile x", ScriptCoreUtils.readInteger(arguments, 0), map.getWidth());
-            int tileY = ScriptCoreUtils.requireId("tile y", ScriptCoreUtils.readInteger(arguments, 1), map.getHeight());
-            int bits = ScriptCoreUtils.readInteger(arguments, 2);
+            int tileX = ScriptCoreUtils.requireId("tile x", call.getInt(0), map.getWidth());
+            int tileY = ScriptCoreUtils.requireId("tile y", call.getInt(1), map.getHeight());
+            int bits = call.getInt(2);
 
             if (bits < 0 || bits > MapTileFlags.NOT_VISIBLE_OR_EXPLORED) {
-                throw ScriptRuntime.rangeError(Exceptions.format("The visibility bits {0} are not from 0 to {1}.", bits,
-                                                                 MapTileFlags.NOT_VISIBLE_OR_EXPLORED));
+                throw ScriptCoreException.newRangeError("The visibility bits {0} are not from 0 to {1}.", bits, MapTileFlags.NOT_VISIBLE_OR_EXPLORED);
             }
 
             map.setTileVisibility(tileX, tileY, bits);
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "getFogBrightness", 0,
-                                       (context, scope, thisObject, arguments) -> (double) this.scriptGame.getGame().getGameContext().getVisibleFogLevel());
-        ScriptCoreUtils.defineFunction(global, namespace, "setFogBrightness", 1, (context, scope, thisObject, arguments) -> {
-            int level = ScriptCoreUtils.readInteger(arguments, 0);
+        namespace.define("getFogBrightness", 0, call -> (double) this.scriptGame.getGame().getGameContext().getVisibleFogLevel());
+        namespace.define("setFogBrightness", 1, call -> {
+            int level = call.getInt(0);
 
             if (level < 0 || level > MAXIMUM_FOG_BRIGHTNESS) {
-                throw ScriptRuntime.rangeError(Exceptions.format("The fog brightness {0} is not from 0 to {1}.", level, MAXIMUM_FOG_BRIGHTNESS));
+                throw ScriptCoreException.newRangeError("The fog brightness {0} is not from 0 to {1}.", level, MAXIMUM_FOG_BRIGHTNESS);
             }
 
             this.scriptGame.getGame().getGameContext().setVisibleFogLevel(level);
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "getExploredBrightness", 0, (context, scope, thisObject, arguments) -> {
+        namespace.define("getExploredBrightness", 0, call -> {
             int level = this.scriptGame.getExploredFogLevel();
 
-            return level == ScriptGame.NATIVE_EXPLORED_FOG_LEVEL ? null : (Object) (double) level;
+            return level == ScriptGame.NATIVE_EXPLORED_FOG_LEVEL ? ScriptNull.INSTANCE : level;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setExploredBrightness", 1, (context, scope, thisObject, arguments) -> {
-            if (arguments.length > 0 && arguments[0] == null) {
+        namespace.define("setExploredBrightness", 1, call -> {
+            if (call.isNull(0)) {
                 this.scriptGame.setExploredFogLevel(ScriptGame.NATIVE_EXPLORED_FOG_LEVEL);
 
-                return Context.getUndefinedValue();
+                return null;
             }
 
-            int level = ScriptCoreUtils.readInteger(arguments, 0);
+            int level = call.getInt(0);
 
             if (level < 0 || level > MAXIMUM_FOG_BRIGHTNESS) {
-                throw ScriptRuntime.rangeError(Exceptions.format("The explored brightness {0} is not from 0 to {1}.", level,
-                                                                 MAXIMUM_FOG_BRIGHTNESS));
+                throw ScriptCoreException.newRangeError("The explored brightness {0} is not from 0 to {1}.", level, MAXIMUM_FOG_BRIGHTNESS);
             }
 
             this.scriptGame.setExploredFogLevel(level);
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "isVisible", 3, (context, scope, thisObject, arguments) -> {
-            int player = this.readPlayer(arguments);
-            int x = ScriptCoreUtils.readInteger(arguments, 1);
-            int y = ScriptCoreUtils.readInteger(arguments, 2);
+        namespace.define("isVisible", 3, call -> {
+            int player = this.readPlayer(call);
+            int x = call.getInt(1);
+            int y = call.getInt(2);
 
             this.requireTileFlags();
 
             return this.getVisibility().isVisible(this.scriptGame.getGame().getEngineGame().getPlayer(player), x, y);
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "isExplored", 3, (context, scope, thisObject, arguments) -> {
-            int player = this.readPlayer(arguments);
-            int x = ScriptCoreUtils.readInteger(arguments, 1);
-            int y = ScriptCoreUtils.readInteger(arguments, 2);
+        namespace.define("isExplored", 3, call -> {
+            int player = this.readPlayer(call);
+            int x = call.getInt(1);
+            int y = call.getInt(2);
 
             this.requireTileFlags();
 
             return this.getVisibility().isExplored(this.scriptGame.getGame().getEngineGame().getPlayer(player), x, y);
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "reveal", 5, (context, scope, thisObject, arguments) -> {
+        namespace.define("reveal", 5, call -> {
             this.scriptGame.checkWritable();
 
-            int mask = ScriptCoreUtils.readInteger(arguments, 0);
-            int x = ScriptCoreUtils.readInteger(arguments, 1);
-            int y = ScriptCoreUtils.readInteger(arguments, 2);
-            int sightRange = ScriptCoreUtils.requireId("sight range", ScriptCoreUtils.readInteger(arguments, 3), SightCoverage.DESCRIPTOR_COUNT);
-            boolean air = ScriptCoreUtils.readBoolean(arguments, 4);
+            int mask = call.getInt(0);
+            int x = call.getInt(1);
+            int y = call.getInt(2);
+            int sightRange = ScriptCoreUtils.requireId("sight range", call.getInt(3), SightCoverage.DESCRIPTOR_COUNT);
+            boolean air = call.getBoolean(4);
             Game game = this.scriptGame.getGame();
             SightCoverage sight = game.getSightCoverage();
 
             if (mask < 0 || mask > MAXIMUM_REVEAL_MASK) {
-                throw ScriptRuntime.rangeError(Exceptions.format("The player mask {0} is not from 0 to {1}.", mask, MAXIMUM_REVEAL_MASK));
+                throw ScriptCoreException.newRangeError("The player mask {0} is not from 0 to {1}.", mask, MAXIMUM_REVEAL_MASK);
             }
 
             if (sight == null) {
-                throw ScriptRuntime.typeError("The game has no sight coverage.");
+                throw ScriptCoreException.newTypeError("The game has no sight coverage.");
             }
 
             this.requireTileFlags();
             sight.reveal(game, (short) x, (short) y, air, mask, sightRange);
 
-            return Context.getUndefinedValue();
+            return null;
         });
     }
 
@@ -170,19 +165,19 @@ final class ScriptVisionCore {
         return this.scriptGame.getGame().getEngineGame().getSystem(VisibilitySystem.KEY);
     }
 
-    private int readPlayer(@NotNull Object @NotNull [] arguments) {
-        return ScriptCoreUtils.requireId("player", ScriptCoreUtils.readInteger(arguments, 0), PlayerTable.PLAYER_SLOTS);
+    private int readPlayer(@NotNull ScriptCall call) throws ScriptException {
+        return ScriptCoreUtils.requireId("player", call.getInt(0), PlayerTable.PLAYER_SLOTS);
     }
 
     /**
      * @return the map of the game
-     * @throws EcmaError if the map has no tile flags
+     * @throws ScriptCoreException if the map has no tile flags
      */
     private @NotNull GameMap requireTileFlags() {
         GameMap map = this.scriptGame.getGame().getMap();
 
         if (!map.hasTileFlags()) {
-            throw ScriptRuntime.typeError("The map has no tile flags.");
+            throw ScriptCoreException.newTypeError("The map has no tile flags.");
         }
 
         return map;

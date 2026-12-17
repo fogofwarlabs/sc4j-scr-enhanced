@@ -12,7 +12,7 @@ import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Records the translation requests and answers each one when a test answers it, on another thread as a translator's worker does.
+ * Records translation requests and completes each one on another thread when a test answers it.
  */
 public final class RecordingTranslator implements Translator {
     private final @NotNull List<@NotNull TranslationRequest> requests;

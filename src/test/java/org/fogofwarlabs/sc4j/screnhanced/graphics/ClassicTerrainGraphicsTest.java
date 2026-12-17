@@ -4,6 +4,7 @@ import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.Picture;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.PixelLayer;
 import org.fogofwarlabs.sc4j.scr.data.format.terrain.TerrainTileset;
+import org.fogofwarlabs.sc4j.scr.game.test.SystemSnapshotScenario;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.ClassicAddressSpace;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.ClassicMemoryView;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.region.ClassicStorageRegion;
@@ -19,7 +20,7 @@ import java.util.Arrays;
 /**
  * Checks the classic terrain pictures: a write to minitile pixels changes every megatile that shows the minitile, mirrored where its reference says
  * so, a write to a megatile's WORD references changes that megatile, other megatiles keep the installed picture, an unchanged picture keeps its
- * array, and a replaced megatile draws its covered pixels over the written or installed picture.
+ * array, a replaced megatile draws its covered pixels over the written or installed picture, and a restore draws the pictures of the capture.
  */
 final class ClassicTerrainGraphicsTest {
     /**
@@ -183,5 +184,32 @@ final class ClassicTerrainGraphicsTest {
         space.writeDword(MEGATILES, MINITILE_1);
 
         Assertions.assertNull(graphics.findTerrainTile(0));
+    }
+
+    @Test
+    void a_restore_draws_the_pictures_of_the_capture() throws IOException {
+        ClassicAddressSpace space = createSpace();
+        ClassicTerrainGraphics graphics = new ClassicTerrainGraphics(ClassicTerrainGraphicsTest::readInstalled, () -> null);
+        ClassicTerrainGraphics restored = new ClassicTerrainGraphics(ClassicTerrainGraphicsTest::readInstalled, () -> null);
+
+        graphics.onAddressSpaceCreated(new ClassicMemoryView(space));
+        space.writeDword(MINITILES + ClassicTerrainGraphics.MINITILE_SIZE, WRITTEN_PIXELS);
+
+        byte[] picture = graphics.findTerrainTile(1);
+        byte[] captured = SystemSnapshotScenario.captureSnapshot(graphics);
+
+        Assertions.assertNotNull(picture);
+
+        space.writeDword(MEGATILES + 2 * ClassicTerrainGraphics.MEGATILE_ENTRY_SIZE, MINITILE_1);
+
+        Assertions.assertNotNull(graphics.findTerrainTile(2));
+
+        SystemSnapshotScenario.restoreSnapshot(captured, graphics);
+        SystemSnapshotScenario.restoreSnapshot(captured, restored);
+
+        Assertions.assertNull(graphics.findTerrainTile(2), "a reference written after the capture is gone");
+        Assertions.assertSame(picture, graphics.findTerrainTile(1), "an unchanged picture keeps its array");
+        Assertions.assertArrayEquals(picture, restored.findTerrainTile(1), "a plugin without its own writes draws the captured ones");
+        Assertions.assertArrayEquals(captured, SystemSnapshotScenario.captureSnapshot(graphics));
     }
 }

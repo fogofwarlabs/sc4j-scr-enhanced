@@ -20,8 +20,8 @@ import java.security.NoSuchAlgorithmException;
 import java.util.*;
 
 /**
- * Tests {@link ScriptStorageUtils} with synthetic map archives; the layout tests read the footer and the bytes before the trailer because their
- * layout is the map format.
+ * Tests the script trailer of {@link ScriptStorageUtils} on synthetic map files; it checks the byte layout of the trailer footer, which is part of
+ * the packed map format.
  */
 final class ScriptStorageUtilsTest {
     private static final @NotNull String MAP_NAME = "script-map.scx";
@@ -29,13 +29,16 @@ final class ScriptStorageUtilsTest {
     private static final @NotNull String MODULE_SCRIPT = "lib/module.js";
     private static final @NotNull String RESOURCE_NAME = "images/marine.grp";
     private static final @NotNull String OTHER_RESOURCE_NAME = "sounds/hit.wav";
+
     private static final byte @NotNull [] VERSION_PAYLOAD = {(byte) 0xCD, 0x00};
     private static final byte @NotNull [] DIMENSIONS_PAYLOAD = {0x40, 0x00, 0x40, 0x00};
+
     private static final byte @NotNull [] MAGIC = {'S', 'C', 'E', 'S', 0x1A, '\r', '\n', 0};
     private static final int FOOTER_FLAGS_OFFSET = 2;
     private static final int FOOTER_PADDING_OFFSET = 4;
     private static final int FOOTER_DIRECTORY_OFFSET = 8;
     private static final int FOOTER_TRAILER_SIZE_OFFSET = 12;
+
     private static final int INCOMPRESSIBLE_SIZE = 4096;
     private static final int RANDOM_SEED = 17;
     /**
@@ -88,7 +91,8 @@ final class ScriptStorageUtilsTest {
     }
 
     private static @NotNull ByteBuffer readFooter(byte @NotNull [] file) {
-        return ByteBuffer.wrap(file, file.length - ScriptStorageUtils.FOOTER_SIZE, ScriptStorageUtils.FOOTER_SIZE).slice().order(ByteOrder.LITTLE_ENDIAN);
+        return ByteBuffer.wrap(file, file.length - ScriptStorageUtils.FOOTER_SIZE, ScriptStorageUtils.FOOTER_SIZE).slice()
+                         .order(ByteOrder.LITTLE_ENDIAN);
     }
 
     private static @NotNull ScriptTrailer requireTrailer(byte @NotNull [] file) throws IOException {
@@ -121,7 +125,7 @@ final class ScriptStorageUtilsTest {
     }
 
     /**
-     * Checks that the map reader reads the same archive from a map and from the map with its trailer.
+     * Checks that the map reader reads the same MPQ archive from a map and from the map with its trailer.
      */
     private static void assertSameArchive(byte @NotNull [] map, byte @NotNull [] packedMap) throws IOException {
         MpqArchive archive = MpqArchive.open(map, MAP_NAME, true);
@@ -140,6 +144,7 @@ final class ScriptStorageUtilsTest {
             assertSameEntries(archive.findEntry(name), packedArchive.findEntry(name));
         }
     }
+
 
     @Test
     void write_package_should_append_the_trailer_after_the_unchanged_map() throws IOException {
@@ -262,8 +267,10 @@ final class ScriptStorageUtilsTest {
         int footerStart = packedMap.length - ScriptStorageUtils.FOOTER_SIZE;
 
         otherVersion[footerStart] = 2;
+
         ByteBuffer.wrap(tooLarge).order(ByteOrder.LITTLE_ENDIAN).putLong(footerStart + FOOTER_TRAILER_SIZE_OFFSET, packedMap.length + 1L);
-        // One trailer byte cut out of the data: the stored sizes no longer fit.
+
+        // Cuts one byte out of the trailer.
         System.arraycopy(packedMap, 0, truncated, 0, map.length);
         System.arraycopy(packedMap, map.length + 1, truncated, map.length, truncated.length - map.length);
 
@@ -282,7 +289,7 @@ final class ScriptStorageUtilsTest {
 
     @Test
     void write_package_keeps_a_map_with_its_block_table_at_offset_zero() throws IOException {
-        // As protectors do, the block table overlaps the header: the reader decrypts the header bytes as block entries.
+        // The block table overlaps the header; the reader decrypts the header bytes as block entries.
         byte[] map = ScriptMapScenario.setHeaderField(createMap(), ScriptMapScenario.BLOCK_TABLE_POSITION_FIELD, 0);
         byte[] packedMap = ScriptStorageUtils.writePackage(map, MAP_NAME, createPackage("Protected", Map.of(MAIN_SCRIPT, "1;"),
                                                                                         Map.of(RESOURCE_NAME, createIncompressible())));
@@ -361,6 +368,7 @@ final class ScriptStorageUtilsTest {
         Path protectedFile = folder.resolve("protected.scx");
 
         unknownFlagMap[unknownFlagMap.length - ScriptStorageUtils.FOOTER_SIZE + FOOTER_FLAGS_OFFSET] = 0x4;
+
         Files.write(protectedFile, protectedMap);
 
         Assertions.assertEquals(ScriptStorageUtils.PROTECTED_FLAG, readFooter(protectedMap).getShort(FOOTER_FLAGS_OFFSET));
@@ -409,5 +417,35 @@ final class ScriptStorageUtilsTest {
         Assertions.assertNotNull(index.select(resources.getEntries()));
         Assertions.assertEquals(1, index.getEntries().size());
         Assertions.assertNull(ScriptStorageUtils.readResourceIndex(plainMap));
+    }
+
+    @Test
+    void read_trailer_of_an_archive_reads_the_trailer_from_its_file_or_its_contents(@TempDir @NotNull Path folder) throws IOException {
+        Map<String, byte[]> resources = Map.of(RESOURCE_NAME, createIncompressible());
+        ScriptPackage scriptPackage = createPackage("Archive", Map.of(MAIN_SCRIPT, "require('lib/module.js');", MODULE_SCRIPT, "2;"), resources);
+        byte[] packed = ScriptStorageUtils.writePackage(createMap(), MAP_NAME, scriptPackage);
+        byte[] otherVersion = packed.clone();
+        Path packedMap = Files.write(folder.resolve("packed.scx"), packed);
+        Path plainMap = Files.write(folder.resolve("plain.scx"), createMap());
+        Path otherVersionMap = folder.resolve("other-version.scx");
+
+        otherVersion[otherVersion.length - ScriptStorageUtils.FOOTER_SIZE] = 2;
+
+        Files.write(otherVersionMap, otherVersion);
+
+        for (MpqArchive archive : List.of(MpqArchive.open(packedMap), MpqArchive.open(packed, MAP_NAME))) {
+            ScriptTrailer trailer = ScriptStorageUtils.readTrailer(archive, MAP_NAME);
+
+            Assertions.assertNotNull(trailer);
+
+            ScriptPackage readPackage = trailer.createPackage();
+
+            Assertions.assertArrayEquals(scriptPackage.getManifest().getContent(), readPackage.getManifest().getContent());
+            Assertions.assertEquals(toTexts(scriptPackage.getScripts()), toTexts(readPackage.getScripts()));
+            Assertions.assertArrayEquals(resources.get(RESOURCE_NAME), readPackage.getResources().get(RESOURCE_NAME));
+        }
+
+        Assertions.assertNull(ScriptStorageUtils.readTrailer(MpqArchive.open(plainMap), MAP_NAME));
+        Assertions.assertThrows(IOException.class, () -> ScriptStorageUtils.readTrailer(MpqArchive.open(otherVersionMap), MAP_NAME));
     }
 }

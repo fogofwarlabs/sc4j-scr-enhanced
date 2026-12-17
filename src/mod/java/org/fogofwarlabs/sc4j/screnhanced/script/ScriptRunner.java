@@ -2,7 +2,7 @@ package org.fogofwarlabs.sc4j.screnhanced.script;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.install.ModFiles;
-import org.fogofwarlabs.sc4j.screnhanced.script.inspector.ScriptInspector;
+import org.fogofwarlabs.sc4j.screnhanced.script.inspector.ScriptGameInspector;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -24,8 +24,9 @@ import java.util.stream.Stream;
  *}
  * A melee run ends the command line with {@code --melee <packed map> --computer random} instead: one computer player of a random race against
  * the human of the client's default race, name and slot. A LAN run adds {@code --lan}: the client hosts the map as a LAN game and starts it
- * from the lobby, so it runs with the rules of a network game. A run with a DevTools port puts the system property
- * {@code -D}{@value ScriptInspector#PORT_PROPERTY}{@code =<port>} before the launch file's lines, which starts the client's DevTools server. The runtime takes the settings, storage and log folders of the mod from the install.
+ * from the lobby with the rules of a network game. A run with a DevTools port puts the system property
+ * {@code -D}{@value ScriptGameInspector#PORT_PROPERTY}{@code =<port>} before the launch file's lines, which starts the client's DevTools server; a
+ * LAN run has none. The runtime takes the settings, storage and log folders of the mod from the install.
  * The packed map is {@code <install>/userdata/mods/scr-enhanced/script-run/<map file name>}, in the mod's storage outside the map folder the
  * client lists; the source map stays as it is.
  * <p>
@@ -170,9 +171,14 @@ public final class ScriptRunner {
      * @param lan          whether the client hosts the game as a LAN game instead of starting it directly
      * @param inspectPort  the port of the client's DevTools console, or {@link #NO_INSPECT_PORT} for none
      * @param starter      starts the runtime process
+     * @throws IllegalArgumentException if a LAN run has a DevTools port
      */
     public ScriptRunner(@NotNull Path install, @NotNull Path map, @NotNull Path scriptFolder, boolean melee, boolean lan, int inspectPort,
                         @NotNull ProcessStarter starter) {
+        if (lan && inspectPort != NO_INSPECT_PORT) {
+            throw Exceptions.newIllegalArgumentException("The DevTools console serves no LAN game.");
+        }
+
         this.install      = install.toAbsolutePath().normalize();
         this.map          = map.toAbsolutePath().normalize();
         this.scriptFolder = scriptFolder.toAbsolutePath().normalize();
@@ -287,7 +293,7 @@ public final class ScriptRunner {
         command.add(javaProgram.toString());
 
         if (this.inspectPort != NO_INSPECT_PORT) {
-            command.add(SYSTEM_PROPERTY_PREFIX + ScriptInspector.PORT_PROPERTY + "=" + this.inspectPort);
+            command.add(SYSTEM_PROPERTY_PREFIX + ScriptGameInspector.PORT_PROPERTY + "=" + this.inspectPort);
         }
 
         for (String line : Files.readAllLines(launchFile, StandardCharsets.UTF_8)) {

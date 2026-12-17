@@ -1,19 +1,19 @@
-// SC:R Enhanced Script, script API version 1: the lower layer, the global core. It works on ids, raw values and plain records of the game:
-// hit points, shields, energy and damage in 1/256, supply in halves, DAT values as the tables hold them. The upper layer (scr-enhanced.d.ts)
-// is built on it, and scripts may call it as well. No function takes a callback: what happened since the previous frame is read as the
+// SC:R Enhanced Script, script API version 1: the lower API, the global core. It works on ids, raw values and plain records of the game:
+// hit points, shields, energy and damage in 1/256, supply in halves, DAT values as the tables hold them. The upper API (scr-enhanced.d.ts)
+// is built on it, and scripts may call both. No core function takes a function: what happened since the previous frame is read as the
 // records of the frame.
 //
-// Shared code is the module top level, onStart, onFrame, the event and decision hooks, the timers and the channel handlers. It runs
-// identically on every player's game and may change the game state. Local code is onLocalFrame, onRender and the local input hooks. It runs
-// only on this player's machine, for display and input. A function documented "Shared code only." throws a TypeError in local code, "Local
-// code only." throws a TypeError in shared code, and "Only in onRender." throws a TypeError outside onRender; a function without such a note
-// works in both. A function that changes the game state also throws a TypeError while the game is read-only, inside a decision hook. A shared
-// code function documented "works while the game is read-only" changes no game state, and one documented "Changes graphics only." changes
-// only what is drawn; the script tool's pack takes neither as a change of the game.
+// Shared code is the module top level, onStart, onFrame, the event and decision hooks, the timers, the channel handlers and onPressed of a
+// script button. It runs identically on every player's game and may change the game state. Local code is onLocalFrame, onRender, the local
+// input hooks and onLocalPressed of a script button. It runs only on this machine, for display and input. A function documented "Shared code
+// only." throws a TypeError in local code, "Local code only." throws a TypeError in shared code, and "Only in onRender." throws a TypeError
+// outside onRender; a function without such a note works in both. A function that changes the game state also throws a TypeError while the
+// game is read-only, inside a decision hook. A shared code function documented "works while the game is read-only" changes no game state, and
+// one documented "Changes graphics only." changes only what is drawn; the script tool's pack takes neither as a change of the game.
 //
 // An integer argument must be an integral number inside the signed 32-bit range, else the function throws a TypeError. An id outside its
 // range, a unit, sprite, image or bullet id that names nothing live ("... does not exist") and a value outside its range throw a RangeError.
-// Ids are 0-based slot or table indices; -1 stands for none. Positions are map pixels unless a function names tiles (32 pixels).
+// Ids are slot or table indices from 0, unit ids from 1; -1 stands for none. Positions are map pixels unless a function names tiles (32 pixels).
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
 // The records.
@@ -21,8 +21,8 @@
 
 /**
  * An event of the frame ({@link CoreEvents.getFrameEvents}), read-only. Every record has the kind and the frame; the other properties are
- * those of its kind. A unit is its id with the generation of its slot in the property named after it plus Generation; unit, player, type
- * and order ids are -1 for none.
+ * those of its kind. A unit is its id with the generation of its slot in the property named after it plus Generation; unit ids, player
+ * slots, type ids and order ids are -1 for none.
  * <p>
  * UnitCreated, UnitCompleted: unit, unitType, owner. UnitDied: also killer, killerPlayer, weapon, x, y. UnitDamaged: also source, sourcePlayer,
  * weapon, amount. OrderIssued: also order, target, targetX, targetY, buildType, queued. TargetAcquired: also target. UnitTrained: also
@@ -42,7 +42,7 @@ interface CoreEventRecord {
     readonly unitGeneration?: number;
     /** The unit type id. */
     readonly unitType?: number;
-    /** The owner's player id. */
+    /** The owner's player slot. */
     readonly owner?: number;
     /** The killing unit, -1 for none. */
     readonly killer?: number;
@@ -90,7 +90,7 @@ interface CoreEventRecord {
     readonly transport?: number;
     /** The generation of the transport's slot. */
     readonly transportGeneration?: number;
-    /** The player id. */
+    /** The player slot. */
     readonly player?: number;
     /** The bullet slot id. */
     readonly bullet?: number;
@@ -126,7 +126,7 @@ interface CoreDecisionRecord {
     readonly unitGeneration: number;
     /** The unit type id. */
     readonly unitType: number;
-    /** The owner's player id. */
+    /** The owner's player slot. */
     readonly owner: number;
     /** The attacking unit, -1 for none. */
     readonly source?: number;
@@ -1199,14 +1199,14 @@ interface CoreGame {
     isPaused(): boolean;
 
     /**
-     * Runs Pause Game without a trigger record at this frame's trigger step. Does nothing in a multiplayer session or while Pause Game already
+     * Runs Pause Game without a trigger record at this frame's trigger step. Does nothing in a multiplayer game or while Pause Game already
      * paused the game. A game that Pause Game paused runs no frame, but the trigger step and the script's frame entry keep running, with the
      * frame number unchanged, until Unpause Game. Shared code only.
      */
     pause(): void;
 
     /**
-     * Runs Unpause Game without a trigger record at this frame's trigger step. Does nothing in a multiplayer session or while Pause Game did
+     * Runs Unpause Game without a trigger record at this frame's trigger step. Does nothing in a multiplayer game or while Pause Game did
      * not pause the game. Shared code only.
      */
     resume(): void;
@@ -1232,7 +1232,7 @@ interface CoreGame {
     setSpeedDuration(speed: number, milliseconds: number): void;
 
     /**
-     * @returns {@code true} if the game is a multiplayer session
+     * @returns {@code true} if the game is a multiplayer game, {@code false} otherwise
      */
     isMultiplayer(): boolean;
 
@@ -1311,7 +1311,7 @@ interface CoreGame {
 }
 
 /**
- * The players by slot id from 0 to 11; players 0 to 7 are the playable players ({@code core.player}). A function that reads a player's own
+ * The players by player slot, 0 to 11; slots 0 to 7 are the playable players ({@code core.player}). A function that reads a player's own
  * state throws a RangeError for a slot without a player.
  */
 interface CorePlayer {
@@ -1602,7 +1602,7 @@ interface CorePlayer {
     /**
      * Plays a sound to the player as Play WAV does, when the player is the local player. Shared code only; works while the game is read-only.
      *
-     * @param path the path of a sound file in the map archive
+     * @param path the path of a sound file in the map file
      */
     playSound(player: number, path: string): void;
 
@@ -1758,17 +1758,17 @@ interface CorePlayer {
     setStartLocation(player: number, x: number, y: number): boolean;
 
     /**
-     * @param index the remapped unit color, 0 to 7; color 0 is also the HD team color
-     * @returns the palette index of the player's unit color row
+     * @param index the remapped unit colour, 0 to 7; colour 0 is also the HD team colour
+     * @returns the palette index of the player's unit colour row
      */
     getUnitColor(player: number, index: number): number;
 
     /**
-     * Stores a palette index of the player's unit color row as an EUD write does; the next drawn frame shows it. A player shown in a custom
-     * color of the game keeps that color as its HD team color and on the minimap. Changes no game state: shared code changes the color on
+     * Stores a palette index of the player's unit colour row as an EUD write does; the next client frame shows it. A player shown in a custom
+     * colour of the game keeps that colour as its HD team colour and on the minimap. Changes no game state: shared code changes the colour on
      * every player's game, local code on this machine only.
      *
-     * @param index        the remapped unit color, 0 to 7
+     * @param index        the remapped unit colour, 0 to 7
      * @param paletteIndex the palette index, 0 to 255
      */
     setUnitColor(player: number, index: number, paletteIndex: number): void;
@@ -1779,8 +1779,8 @@ interface CorePlayer {
     getMinimapColor(player: number): number;
 
     /**
-     * Stores the palette index of the player's minimap dots. Changes no game state: shared code changes the color on every player's game, local
-     * code on this machine only.
+     * Stores the palette index of the player's minimap dots. Changes no game state: shared code changes the colour on every player's game,
+     * local code on this machine only.
      *
      * @param paletteIndex the palette index, 0 to 255
      */
@@ -1823,7 +1823,7 @@ interface CoreUnit {
     getType(unit: number): number;
 
     /**
-     * Returns the owner's player id, 0 to 11.
+     * Returns the owner's player slot, 0 to 11.
      */
     getOwner(unit: number): number;
 
@@ -1889,7 +1889,7 @@ interface CoreUnit {
     setWeaponRangeBonus(unit: number, pixels: number): void;
 
     /**
-     * Returns the percentage of the unit's movement speeds and acceleration, 100 for the native ones.
+     * Returns the percentage of the unit's movement speeds and acceleration, 100 for unchanged ones.
      */
     getSpeedPercent(unit: number): number;
 
@@ -2055,7 +2055,7 @@ interface CoreUnit {
      * owner's status line); a mineral field or a Vespene Geyser belongs to the neutral player. A type without the units.dat availability flag
      * Unit Listing (the traps, the doors and other doodads) is not created. Shared code only.
      *
-     * @param owner the player id, 0 to 11
+     * @param owner the player slot, 0 to 11
      * @returns the new unit, -1 if none was created
      */
     create(unitType: number, owner: number, x: number, y: number): number;
@@ -2064,8 +2064,8 @@ interface CoreUnit {
      * Finds the position in pixels where {@link create} would place a unit, without creating it: the free position search around the requested
      * position. Shared code only, as it uses the unit finder's working state; works while the game is read-only.
      *
-     * @param owner the player id, 0 to 11
-     * @returns [x, y], or null if {@link create} would create none there
+     * @param owner the player slot, 0 to 11
+     * @returns [x, y], or {@code null} if {@link create} would create none there
      */
     findPlacement(unitType: number, owner: number, x: number, y: number): number[] | null;
 
@@ -2120,7 +2120,7 @@ interface CoreUnit {
     /**
      * Gives the unit to a player, as Give Units to Player does. Shared code only.
      *
-     * @param player the player id, 0 to 11
+     * @param player the player slot, 0 to 11
      * @returns {@code false} if the routine does not take the unit
      */
     give(unit: number, player: number): boolean;
@@ -2133,7 +2133,7 @@ interface CoreUnit {
      * @param target the target unit, -1 for the position
      * @param x      the target x in pixels
      * @param y      the target y in pixels
-     * @throws RangeError for the Cloak order, or a target that is not a live unit
+     * @throws RangeError if the order is Cloak or the target is not a live unit
      */
     issueOrder(unit: number, order: number, target: number, x: number, y: number, queued: boolean): void;
 
@@ -2220,14 +2220,14 @@ interface CoreUnit {
     /**
      * Returns whether a player sees the unit: in sight and, when cloaked or burrowed, detected.
      *
-     * @param player the player id, 0 to 11
+     * @param player the player slot, 0 to 11
      */
     isVisibleTo(unit: number, player: number): boolean;
 
     /**
      * Returns whether a player detects the unit.
      *
-     * @param player the player id, 0 to 11
+     * @param player the player slot, 0 to 11
      */
     isDetectedBy(unit: number, player: number): boolean;
 
@@ -2686,13 +2686,13 @@ interface CoreTerrain {
      * @param top    the top tile row
      * @param width  the width in tiles
      * @param height the height in tiles
-     * @param values the MTXM values, or objects whose id is the MTXM value, row by row from the top left tile
+     * @param values the MTXM values, or plain objects whose id is the MTXM value, row by row from the top left tile
      */
     setTiles(left: number, top: number, width: number, height: number, values: ReadonlyArray<number | { readonly id: number }>): void;
 
     /**
      * Replaces the picture of the megatile an MTXM value shows, for every tile that shows the megatile, as presentation: the HD and HD2 graphics
-     * draw the image stretched over the tile with its alpha over the installed tile, the classic graphics its pixels quantized to the tileset
+     * draw the image stretched over the tile with its alpha over the installed tile, the SD graphics its pixels quantized to the tileset
      * palette where they are opaque. Shared code only, at the module top level or in onStart. Throws a RangeError when a side of the image is
      * not a multiple of 32 pixels. Changes graphics only.
      *
@@ -2707,7 +2707,7 @@ interface CoreTerrain {
     getTileGroupCount(): number;
 
     /**
-     * @returns true if the MTXM value names a tile of the map's tileset
+     * @returns {@code true} if the MTXM value names a tile of the map's tileset, {@code false} otherwise
      */
     isValidTile(value: number): boolean;
 
@@ -2813,11 +2813,13 @@ interface CoreCreep {
 }
 
 /**
- * The sprites of the sprite pool ({@code core.sprite}) by slot, from 0 to getCapacity() - 1. A slot holds a sprite while it is allocated;
- * every allocation advances the generation of its slot, so a sprite is its slot and generation, and generations of different slots are not
- * related. The functions other than getCapacity, getIds, exists and getGeneration throw a RangeError for a slot without a sprite. The pools of
- * sprites and images also hold the buildings the local player remembers in the fog of war, so the slots and generations can differ from player
- * to player in a network game: shared code may show them but should not let them decide the game.
+ * The sprites of the sprite pool ({@code core.sprite}) by slot, from 0 to {@link getCapacity} minus one. A slot holds a sprite while it is
+ * allocated; every allocation advances the generation of its slot, so a sprite is its slot and generation, and generations of different slots
+ * are not related. The functions other than {@link getCapacity}, {@link getIds}, {@link exists} and {@link getGeneration} throw a RangeError
+ * for a slot without a sprite.
+ * <p>
+ * The pools of sprites and images also hold the buildings the local player remembers in the fog of war, so the slots and generations can
+ * differ from player to player in a network game: shared code may show them but should not let them decide the game.
  */
 interface CoreSprite {
     /**
@@ -2831,7 +2833,7 @@ interface CoreSprite {
     getIds(): number[];
 
     /**
-     * @returns true if the slot holds a sprite, false for an empty slot or an id outside the pool
+     * @returns {@code true} if the slot holds a sprite, {@code false} for an empty slot or an id outside the pool
      */
     exists(sprite: number): boolean;
 
@@ -2889,8 +2891,8 @@ interface CoreSprite {
     getMainImage(sprite: number): number;
 
     /**
-     * Creates a sprite that lives as long as its image scripts run, as the game creates the sprite of a spell or of dust, then sets its
-     * elevation and its visibility from the tile below it, as every native caller does. Shared code only.
+     * Creates a sprite that lives as long as its iscripts run, as the game creates the sprite of a spell or of dust, then sets its elevation
+     * and its visibility from the tile below it, as the game does for such a sprite. Shared code only.
      *
      * @param spriteType the sprites.dat entry
      * @param x          the x position in map pixels, inside the map
@@ -2913,14 +2915,15 @@ interface CoreSprite {
      * Requests an iscript animation on every image of the sprite of a sprite effect, as the game requests one. Shared code only.
      *
      * @param animation the animation, 1 (Death) to 27 (Enable); Init throws a RangeError
-     * @throws TypeError for the sprite of no sprite effect, such as that of a unit or a bullet
+     * @throws TypeError if the sprite belongs to no sprite effect, such as that of a unit or a bullet
      */
     playAnimation(sprite: number, animation: number): void;
 }
 
 /**
- * The images of the image pool ({@code core.image}) by slot, from 0 to getCapacity() - 1, with a generation per slot as {@link CoreSprite}.
- * The functions other than getCapacity, exists and getGeneration throw a RangeError for a slot without an image.
+ * The images of the image pool ({@code core.image}) by slot, from 0 to {@link getCapacity} minus one, with a generation per slot as
+ * {@link CoreSprite}. The functions other than {@link getCapacity}, {@link exists} and {@link getGeneration} throw a RangeError for a slot
+ * without an image.
  */
 interface CoreImage {
     /**
@@ -2929,7 +2932,7 @@ interface CoreImage {
     getCapacity(): number;
 
     /**
-     * @returns true if the slot holds an image, false for an empty slot or an id outside the pool
+     * @returns {@code true} if the slot holds an image, {@code false} for an empty slot or an id outside the pool
      */
     exists(image: number): boolean;
 
@@ -2949,7 +2952,7 @@ interface CoreImage {
     getSprite(image: number): number;
 
     /**
-     * @returns the drawn frame
+     * @returns the frame the image draws
      */
     getFrame(image: number): number;
 
@@ -2980,10 +2983,10 @@ interface CoreImage {
 }
 
 /**
- * The bullets of the bullet table ({@code core.bullet}) by entry, from 0 to getCapacity() - 1. An entry holds a bullet while the bullet is in
- * the active list, from its creation until it is released after dying; every bullet takes the next generation when it joins the list, so a
- * bullet is its entry and generation. The functions other than getCapacity, getActiveCount, getIds, exists and getGeneration throw a RangeError
- * for an entry without an active bullet.
+ * The bullets of the bullet table ({@code core.bullet}) by entry, from 0 to {@link getCapacity} minus one. An entry holds a bullet while the
+ * bullet is in the active list, from its creation until it is released after dying; every bullet takes the next generation when it joins the
+ * list, so a bullet is its entry and generation. The functions other than {@link getCapacity}, {@link getActiveCount}, {@link getIds},
+ * {@link exists} and {@link getGeneration} throw a RangeError for an entry without an active bullet.
  */
 interface CoreBullet {
     /**
@@ -3002,7 +3005,7 @@ interface CoreBullet {
     getIds(): number[];
 
     /**
-     * @returns true if the entry holds an active bullet, false for another entry or an id outside the table
+     * @returns {@code true} if the entry holds an active bullet, {@code false} for another entry or an id outside the table
      */
     exists(bullet: number): boolean;
 
@@ -3105,15 +3108,15 @@ interface CoreBullet {
     setRemainingTime(bullet: number, frames: number): void;
 
     /**
-     * @returns true if shared code holds the bullet
+     * @returns {@code true} if shared code holds the bullet, {@code false} otherwise
      */
     isHeld(bullet: number): boolean;
 
     /**
-     * Holds the bullet or releases it. A held bullet runs neither its image script nor its state from the next frame on: it does not move, its
+     * Holds the bullet or releases it. A held bullet runs neither its iscript nor its state from the next frame on: it does not move, its
      * remaining time does not count down, and it neither hits nor damages over time. A created bullet starts released. Shared code only.
      *
-     * @param held true to hold the bullet, false to release it
+     * @param held {@code true} to hold the bullet, {@code false} to release it
      */
     setHeld(bullet: number, held: boolean): void;
 
@@ -3122,10 +3125,10 @@ interface CoreBullet {
      * target position, with the weapon's flingy type and the unit's direction; the optional arguments, all or none, give them instead. Shared
      * code only.
      *
-     * @param weapon the weapons.dat entry
-     * @param source the live unit that fires
-     * @param x      the x in map pixels, inside the map
-     * @param y      the y in map pixels, inside the map
+     * @param weapon     the weapons.dat entry
+     * @param source     the live unit that fires
+     * @param x          the x in map pixels, inside the map
+     * @param y          the y in map pixels, inside the map
      * @param targetUnit a live unit the bullet targets, -1 for none
      * @param targetX    the x of the target position in map pixels when there is no target unit, -1 for the source's order target
      * @param targetY    the y of the target position in map pixels when there is no target unit
@@ -3183,7 +3186,7 @@ interface CoreVision {
     /**
      * Reads the fog brightness of explored tiles that are not visible, world fog only, not the minimap.
      *
-     * @returns the level, 0 to 255, or null for the native level, half of {@link getFogBrightness}
+     * @returns the level, 0 to 255, or {@code null} for the game's level, half of {@link getFogBrightness}
      */
     getExploredBrightness(): number | null;
 
@@ -3191,7 +3194,7 @@ interface CoreVision {
      * Sets the fog brightness of explored tiles that are not visible ({@link getExploredBrightness}); 0 draws them black. It changes no game
      * state: shared code sets it on every player's game, local code on this machine only.
      *
-     * @param level the level, 0 to 255, or null for the native level
+     * @param level the level, 0 to 255, or {@code null} for the game's level
      */
     setExploredBrightness(level: number | null): void;
 
@@ -3242,7 +3245,7 @@ interface CoreCombat {
     getFleeDistanceCount(): number;
 
     /**
-     * @param index the index, from 0 to getFleeDistanceCount() - 1, in the order a fleeing unit tries the distances
+     * @param index the index, from 0 to {@link getFleeDistanceCount} minus one, in the order a fleeing unit tries the distances
      * @returns the distance in pixels, an unsigned 32-bit value
      */
     getFleeDistance(index: number): number;
@@ -3256,7 +3259,7 @@ interface CoreCombat {
 }
 
 /**
- * The requirement scripts and the native requirement tests ({@code core.requirements}). The scripts by kind: 0 orders, 1 technology use,
+ * The requirement scripts and the requirement tests of the game ({@code core.requirements}). The scripts by kind: 0 orders, 1 technology use,
  * 2 research, 3 upgrades, 4 unit production, each an array of WORDs (0xFF01 or, 0xFF02 the unit is, ... 0xFFFF end). A script keeps its
  * length. The DAT requirement index columns ({@link CoreDat}) keep the start positions their first test built; a column entry set to 0xFFFF
  * makes the next test of the kind build the column again from the script.
@@ -3285,8 +3288,8 @@ interface CoreRequirements {
     setScriptWord(kind: number, position: number, word: number): void;
 
     /**
-     * Runs the native order test for a live unit and a player slot; a test may build a DAT index column, as the command card's tests do.
-     *
+     * Runs the game's order test for a live unit and a player slot; a test may build a DAT index column, as the command card's tests do.
+     * <p>
      * The result is 0 when the requirements hold, else the failure code in the low byte, with 0x10000 set when the command card shows the
      * button disabled rather than hidden.
      *
@@ -3294,16 +3297,16 @@ interface CoreRequirements {
      */
     checkOrder(unit: number, order: number, player: number): number;
 
-    /** Runs the native technology use test; as {@link checkOrder}. */
+    /** Runs the game's technology use test; as {@link checkOrder}. */
     checkTechnologyUse(unit: number, tech: number, player: number): number;
 
-    /** Runs the native research test; as {@link checkOrder}. */
+    /** Runs the game's research test; as {@link checkOrder}. */
     checkResearch(unit: number, tech: number, player: number): number;
 
-    /** Runs the native upgrade test; as {@link checkOrder}. */
+    /** Runs the game's upgrade test; as {@link checkOrder}. */
     checkUpgrade(unit: number, upgrade: number, player: number): number;
 
-    /** Runs the native unit production test; as {@link checkOrder}. */
+    /** Runs the game's unit production test; as {@link checkOrder}. */
     checkBuild(unit: number, unitType: number, player: number): number;
 }
 
@@ -3360,7 +3363,7 @@ interface CoreLeaderboard {
     showGreed(goal: number): void;
 
     /**
-     * @returns true if the leaderboards include computer players
+     * @returns {@code true} if the leaderboards include computer players, {@code false} otherwise
      */
     areComputersIncluded(): boolean;
 
@@ -3381,9 +3384,9 @@ interface CoreTypes {
     getCount(): number;
 
     /**
-     * Reads the name of an entry: the original data name ("Terran Marine"). Image types are named after their GRP path
+     * Reads the identity name of an entry ("Terran Marine"). Image types are named after their GRP path
      * ({@code UnitTerranMarine}), sprite types after their image type and flingy types after their sprite type; a taken name gets _2, _3 and so
-     * on in entry order.
+     * on in entry order. A type a script registers has the name it was registered with.
      */
     getName(id: number): string;
 }
@@ -3396,13 +3399,14 @@ interface CoreSpriteTypes extends CoreTypes {
      * Registers a sprite type in the next reserved sprites.dat entry. Shared code only, at the module top level or in onStart.
      *
      * @param image                 the image type of the main image
-     * @param name                  the name, or null for "Sprite" and the id
+     * @param name                  the name, or {@code null} for "Sprite" and the id
      * @param selectionCircle       the selection circle size, 0 to 9
      * @param selectionCircleOffset the vertical offset of the selection circle, 0 to 255
      * @param healthBarWidth        the health bar width, 0 to 255
      * @param visible               the Is Visible value
      * @returns the sprite type id
-     * @throws TypeError outside the registration or in local code; RangeError when every reserved entry is taken or a value is outside its range
+     * @throws TypeError  if called outside the registration or in local code
+     * @throws RangeError if every reserved entry is taken or a value is outside its range
      */
     create(image: number, name: string | null, selectionCircle: number, selectionCircleOffset: number, healthBarWidth: number,
            visible: boolean): number;
@@ -3417,7 +3421,7 @@ interface CoreFlingyTypes extends CoreTypes {
      * module top level or in onStart.
      *
      * @param sprite          the sprite type
-     * @param name            the name, or null for "Flingy" and the id
+     * @param name            the name, or {@code null} for "Flingy" and the id
      * @param base            the flingy type whose motion values are copied, -1 for flingy type 0
      * @param topSpeed        the top speed, -1 for the base's
      * @param acceleration    the acceleration, 0 to 65535, -1 for the base's
@@ -3425,7 +3429,8 @@ interface CoreFlingyTypes extends CoreTypes {
      * @param turnRate        the turn rate, 0 to 255, -1 for the base's
      * @param movementControl the movement control, 0 to 255, -1 for the base's
      * @returns the flingy type id
-     * @throws TypeError outside the registration or in local code; RangeError when every reserved entry is taken or a value is outside its range
+     * @throws TypeError  if called outside the registration or in local code
+     * @throws RangeError if every reserved entry is taken or a value is outside its range
      */
     create(sprite: number, name: string | null, base: number, topSpeed: number, acceleration: number, haltDistance: number, turnRate: number,
            movementControl: number): number;
@@ -3436,7 +3441,7 @@ interface CoreFlingyTypes extends CoreTypes {
  */
 interface CoreUnitTypes extends CoreTypes {
     /**
-     * @returns true if units of the type reveal no tile, as the Nuclear Missile; false otherwise
+     * @returns {@code true} if units of the type reveal no tile, as the Nuclear Missile; {@code false} otherwise
      */
     isSightless(unitType: number): boolean;
 
@@ -3444,7 +3449,7 @@ interface CoreUnitTypes extends CoreTypes {
      * Makes units of the type reveal no tile, also not to their owner, whatever their sight range, or reveal tiles again. A sight range of 0
      * still reveals the tiles around a unit. Shared code only.
      *
-     * @param sightless true for no sight, false for the unit type's sight range
+     * @param sightless {@code true} for no sight, {@code false} for the unit type's sight range
      */
     setSightless(unitType: number, sightless: boolean): void;
 }
@@ -3458,16 +3463,16 @@ interface CoreImageTypes extends CoreTypes {
      * the order of the frame sets, quantized from the map's resource bytes. Shared code only, at the module top level or in onStart.
      *
      * @param sheet              a sheet handle ({@link CoreResources.getSheet})
-     * @param name               the name, or null for "Image" and the id
+     * @param name               the name, or {@code null} for "Image" and the id
      * @param script             the generic script, 0 (Still), 1 (Projectile) or 2 (Unit), or -1 with an image type to copy
-     * @param scriptImageType    the image type whose iscript, draw function, color shift, flags and overlay files the type copies, or -1
-     * @param frameSets          the sheet's frame set for each frame set the script plays, or null for the sheet's own order
+     * @param scriptImageType    the image type whose iscript, draw function, colour shift, flags and overlay files the type copies, or -1
+     * @param frameSets          the sheet's frame set for each frame set the script plays, or {@code null} for the sheet's own order
      * @param drawFunction       the draw function, 0 to 17, or -1 for that of the script
-     * @param animationFrameSets frame sets every image of the type loops as presentation, or null for none
+     * @param animationFrameSets frame sets every image of the type loops as presentation, or {@code null} for none
      * @param animationFrameTime the game frames each of them is shown
      * @returns the image type id
-     * @throws TypeError outside the registration, in local code or without reserved entries; RangeError when every reserved entry is taken or
-     * a value is outside its range
+     * @throws TypeError  if called outside the registration, in local code or without reserved entries
+     * @throws RangeError if every reserved entry is taken or a value is outside its range
      */
     create(sheet: number, name: string | null, script: number, scriptImageType: number, frameSets: number[] | null, drawFunction: number,
            animationFrameSets: number[] | null, animationFrameTime: number): number;
@@ -3497,13 +3502,13 @@ interface CoreImageTypes extends CoreTypes {
 }
 
 /**
- * The GRPs, anims, images and sounds of the map's resources ({@code core.resources}). A resource name is relative to the resource folder
- * with / separators. getGrp, getAnim, getImage and getSound check a resource once and return its handle, the same for the same name; a
- * missing or invalid resource throws an Error.
+ * The GRPs, anims, images, sounds, sheets and texts of the resources of the script package ({@code core.resources}). A resource name is
+ * relative to the folder resources/ with / separators. {@link getGrp}, {@link getAnim}, {@link getImage} and {@link getSound} check a resource
+ * once and return its handle, the same for the same name; a missing or invalid resource throws an Error.
  */
 interface CoreResources {
     /**
-     * @returns true if the map has a resource of the name, without checking its contents
+     * @returns {@code true} if the script package has a resource of the name, without checking its contents; {@code false} otherwise
      */
     has(name: string): boolean;
 
@@ -3546,8 +3551,8 @@ interface CoreResources {
      * @param scale       the picture pixels per map pixel, 1, 2 or 4
      * @param anchorX     the anchor column in a frame, -1 for the frame center
      * @param anchorY     the anchor row in a frame, -1 for the frame center
-     * @param teamColor   the name of a team color picture of the same size, or null
-     * @param shadow      the name of a shadow picture of the same size, or null
+     * @param teamColor   the name of a team colour picture of the same size, or {@code null}
+     * @param shadow      the name of a shadow picture of the same size, or {@code null}
      * @param sd          a GRP handle of SD frames of the sheet's frame count and canvas, or -1
      * @returns the resource handle
      * @throws RangeError if the layout does not fit the picture or the limits
@@ -3612,7 +3617,7 @@ interface CoreResources {
 /**
  * The replacements of the graphics that images draw ({@code core.graphics}). They change only what is drawn and no game state: shared code
  * replaces on every player's game, local code on this machine only. The graphics are three handles of {@link CoreResources}, each -1 for none:
- * at least one is given, the HD anim has asset scale 4 and the HD2 anim 2, else a RangeError is thrown. The classic graphics draw the GRP, else
+ * at least one is given, the HD anim has asset scale 4 and the HD2 anim 2, else a RangeError is thrown. The SD graphics draw the GRP, else
  * the installed GRP; HD draws the HD anim, else the HD2 anim; HD2 draws the HD2 anim, else the HD anim at half size; without an anim both draw
  * the GRP. A replacement wins over the GRP and anim pointers that EUD writes give the image. A sheet handle ({@link CoreResources.getSheet}) or
  * a handle of sheet frames ({@link CoreResources.getSheetFrames}) in place of the GRP, with both anims -1, replaces with the sheet's GRP and its
@@ -3771,7 +3776,7 @@ interface CoreCommand {
      * Submits a value in the local player's next outgoing turn that has room. It changes no game state; a replay and an observer submit nothing,
      * and shared code submits once from every human player's game.
      *
-     * @param value null, a boolean, a number, a string, an array or a plain object of these; anything else throws a TypeError
+     * @param value {@code null}, a boolean, a number, a string, an array or a plain object of these; anything else throws a TypeError
      */
     submit(value: any): void;
 
@@ -3792,7 +3797,7 @@ interface CoreLocal {
     /**
      * Returns the local player. Local code only.
      *
-     * @returns the local player's id (0 to 11), -1 in a replay and for an observer
+     * @returns the local player's slot (0 to 11), -1 in a replay and for an observer
      */
     getPlayer(): number;
 
@@ -3834,7 +3839,7 @@ interface CoreLocal {
     /**
      * Local code only.
      *
-     * @returns true once the client supplied the pointer in interface units
+     * @returns {@code true} once the client supplied the pointer in interface units, {@code false} before
      */
     isPointerKnown(): boolean;
 
@@ -3857,16 +3862,55 @@ interface CoreLocal {
      *
      * @param x the map x in pixels
      * @param y the map y in pixels
-     * @returns false while the view or its display size is unknown, true otherwise
+     * @returns {@code false} while the view or its display size is unknown, {@code true} otherwise
      */
     setScreenPosition(x: number, y: number): boolean;
 
     /**
+     * Local code only.
+     *
+     * @returns {@code true} while the client shows the game in a game view that has a size, so that the zoom and its limits are known; {@code false} otherwise
+     */
+    isZoomKnown(): boolean;
+
+    /**
+     * Local code only.
+     *
+     * @returns the zoom of the local game view relative to the unzoomed scale, 1 for the unzoomed view; 0 while unknown
+     */
+    getZoom(): number;
+
+    /**
+     * Local code only.
+     *
+     * @returns the smallest zoom relative to the unzoomed scale, at most 1; 0 while unknown
+     */
+    getMinimumZoom(): number;
+
+    /**
+     * Local code only.
+     *
+     * @returns the largest zoom relative to the unzoomed scale; 0 while unknown
+     */
+    getMaximumZoom(): number;
+
+    /**
+     * Zooms the local game view about the middle of the game screen within the zoom limits: at once for a duration of 0, eased over the
+     * duration in real time otherwise. A later call replaces an eased zoom and the player's own zoom stops it; the camera lock of the zoom does
+     * not block it.
+     * Local code only.
+     *
+     * @param zoom     the zoom relative to the unzoomed scale; a number that is not finite throws a TypeError, one that is not positive a RangeError
+     * @param duration the duration in milliseconds; a number that is not finite throws a TypeError, a negative one a RangeError
+     * @returns {@code false} while the zoom is unknown, {@code true} otherwise
+     */
+    setZoom(zoom: number, duration: number): boolean;
+
+    /**
      * Returns whether a kind of the local player's camera input moves the camera. Local code only.
      *
-     * @param input the kind: 0 the edge scroll, 1 the key scroll, 2 the minimap, 3 the camera hotkeys, 4 the zoom; any other value throws a
-     *              RangeError
-     * @returns false while local code locks the input, true otherwise; every input starts enabled
+     * @param input the kind: 0 the edge scroll, 1 the key scroll, 2 the minimap, 3 the camera hotkeys, 4 the zoom; any other value throws a RangeError
+     * @returns {@code false} while local code locks the input, {@code true} otherwise; every input starts enabled
      */
     isCameraInputEnabled(input: number): boolean;
 
@@ -3875,14 +3919,14 @@ interface CoreLocal {
      * script stops. Local code only.
      *
      * @param input   the kind, 0 to 4 as {@link CoreLocal.isCameraInputEnabled} takes; any other value throws a RangeError
-     * @param enabled false to lock the input, true to let it move the camera
+     * @param enabled {@code false} to lock the input, {@code true} to let it move the camera
      */
     setCameraInputEnabled(input: number, enabled: boolean): void;
 
     /**
      * Returns whether key presses reach the local input hooks while the triggers pause the game (the Pause Game action). Local code only.
      *
-     * @returns true while local code lets them, false otherwise; false at the start
+     * @returns {@code true} while local code lets them, {@code false} otherwise; {@code false} at the start
      */
     isKeyInputWhilePaused(): boolean;
 
@@ -3891,7 +3935,7 @@ interface CoreLocal {
      * accelerators that stay in a pause (the sound, music and graphics toggles, the window mode, the edit keys), Enter and F10 do not reach them.
      * It stays as last set when the script stops. Local code only.
      *
-     * @param enabled true to let the key presses reach the hooks, false for none
+     * @param enabled {@code true} to let the key presses reach the hooks, {@code false} for none
      */
     setKeyInputWhilePaused(enabled: boolean): void;
 
@@ -3899,7 +3943,7 @@ interface CoreLocal {
      * Returns whether the pointer moves to the middle of the game screen when the triggers resume the game (the Unpause Game action). Local code
      * only.
      *
-     * @returns true unless local code keeps the pointer where it is; true at the start
+     * @returns {@code true} unless local code keeps the pointer where it is; {@code true} at the start
      */
     isPointerRecentredAtResume(): boolean;
 
@@ -3907,7 +3951,7 @@ interface CoreLocal {
      * Lets the pointer move to the middle of the game screen when the triggers resume the game (the Unpause Game action), or keeps it where it
      * is, on this machine only. It stays as last set when the script stops. Local code only.
      *
-     * @param enabled true to move the pointer, false to leave it where it is
+     * @param enabled {@code true} to move the pointer, {@code false} to leave it where it is
      */
     setPointerRecentredAtResume(enabled: boolean): void;
 
@@ -4160,23 +4204,23 @@ interface CoreButtons {
     /**
      * Returns the text a button shows instead of its enabled string.
      *
-     * @returns the text, null while the button shows its enabled string
+     * @returns the text, {@code null} while the button shows its enabled string
      */
     getEnabledText(set: number, index: number): string | null;
 
     /**
      * Returns the text a button shows instead of its disabled string.
      *
-     * @returns the text, null while the button shows its disabled string
+     * @returns the text, {@code null} while the button shows its disabled string
      */
     getDisabledText(set: number, index: number): string | null;
 
     /**
-     * Sets the texts a button shows instead of its strings. Both may hold line breaks and the text color control characters. The enabled text
+     * Sets the texts a button shows instead of its strings. Both may hold line breaks and the text colour control characters. The enabled text
      * has the button string format: the hotkey character, the button kind character, then the text.
      *
-     * @param enabled  the enabled text, null for the enabled string
-     * @param disabled the plain disabled text, null for the disabled string
+     * @param enabled  the enabled text, {@code null} for the enabled string
+     * @param disabled the plain disabled text, {@code null} for the disabled string
      */
     setText(set: number, index: number, enabled: string | null, disabled: string | null): void;
 
@@ -4233,10 +4277,9 @@ interface CoreButtons {
 /**
  * The drawing of one space ({@link Drawing}) with numbers: {@code core.screen} draws in interface units over the console, {@code core.world} in
  * map pixels above the units, {@code core.ground} in map pixels above the terrain and below the units and {@code core.minimap} in map pixels on
- * the minimap. Coordinates and sizes may have fractions; a negative size or
- * thickness throws a RangeError. Colors are packed 0xAARRGGBB, 0 to 0xFFFFFFFF: a negative color throws a RangeError, a larger one a
- * TypeError. Fonts are 0 Small, 1 Medium, 2 Large, 3 Huge; alignments 0 Left, 1 Center, 2 Right. What one onRender call draws stays on screen
- * until the next call completes.
+ * the minimap. Coordinates and sizes may have fractions; a negative size or thickness throws a RangeError. Colours are packed 0xAARRGGBB,
+ * 0 to 0xFFFFFFFF: a negative colour throws a RangeError, a larger one a TypeError. Fonts are 0 Small, 1 Medium, 2 Large, 3 Huge; alignments
+ * 0 Left, 1 Center, 2 Right. What one onRender call draws stays on screen until the next call completes.
  */
 interface CoreDrawing {
     /**
@@ -4244,7 +4287,7 @@ interface CoreDrawing {
      *
      * @param x    the left
      * @param y    the top
-     * @param argb the color, 0xAARRGGBB
+     * @param argb the colour, 0xAARRGGBB
      */
     fillRectangle(x: number, y: number, width: number, height: number, argb: number): void;
 
@@ -4253,7 +4296,7 @@ interface CoreDrawing {
      *
      * @param x         the left
      * @param y         the top
-     * @param argb      the color, 0xAARRGGBB
+     * @param argb      the colour, 0xAARRGGBB
      * @param thickness the line thickness
      */
     drawRectangle(x: number, y: number, width: number, height: number, argb: number, thickness: number): void;
@@ -4261,14 +4304,14 @@ interface CoreDrawing {
     /**
      * Fills a circle around a center. Only in onRender.
      *
-     * @param argb the color, 0xAARRGGBB
+     * @param argb the colour, 0xAARRGGBB
      */
     fillCircle(x: number, y: number, radius: number, argb: number): void;
 
     /**
      * Draws the outline of a circle around a center. Only in onRender.
      *
-     * @param argb      the color, 0xAARRGGBB
+     * @param argb      the colour, 0xAARRGGBB
      * @param thickness the line thickness
      */
     drawCircle(x: number, y: number, radius: number, argb: number, thickness: number): void;
@@ -4276,7 +4319,7 @@ interface CoreDrawing {
     /**
      * Draws a line between two points. Only in onRender.
      *
-     * @param argb      the color, 0xAARRGGBB
+     * @param argb      the colour, 0xAARRGGBB
      * @param thickness the line thickness
      */
     drawLine(x1: number, y1: number, x2: number, y2: number, argb: number, thickness: number): void;
@@ -4284,7 +4327,7 @@ interface CoreDrawing {
     /**
      * Draws a point. Only in onRender.
      *
-     * @param argb the color, 0xAARRGGBB
+     * @param argb the colour, 0xAARRGGBB
      */
     drawPoint(x: number, y: number, argb: number): void;
 
@@ -4292,7 +4335,7 @@ interface CoreDrawing {
      * Draws a text at a point. Only in onRender.
      *
      * @param font  the font id, 0 to 3
-     * @param argb  the color, 0xAARRGGBB
+     * @param argb  the colour, 0xAARRGGBB
      * @param align the alignment id relative to x, 0 to 2
      */
     drawText(x: number, y: number, text: string, font: number, argb: number, align: number): void;
@@ -4326,7 +4369,7 @@ interface CoreDrawing {
      * Measures a text in the client's fonts. Local code only.
      *
      * @param font the font id, 0 to 3
-     * @returns the width of the widest line in interface units, 0 before the client drew a frame
+     * @returns the width of the widest line in interface units, 0 before the first client frame
      */
     measureText(text: string, font: number): number;
 }
@@ -4379,10 +4422,10 @@ interface CoreScreen extends CoreDrawing {
     fillPixels(x: number, y: number, width: number, height: number, paletteIndex: number): void;
 
     /**
-     * Returns a color of the map's tileset palette.
+     * Returns a colour of the map's tileset palette.
      *
      * @param index the palette index, 0 to 255
-     * @returns the opaque color, 0xAARRGGBB
+     * @returns the opaque colour, 0xAARRGGBB
      */
     getPaletteColor(index: number): number;
 }
@@ -4390,10 +4433,9 @@ interface CoreScreen extends CoreDrawing {
 /**
  * The console ({@code core.console}, {@link Console}) with numbers: the dialogs by {@link ConsoleControl} id (0 to 6), the readouts by
  * {@link ConsoleControl} id (7 the game timer, 8 the APM, 9 the message lines), the console art by {@link ConsoleControl} id 10, the console
- * images by {@link ConsoleImage} id, the resource icons
- * by frame (0 minerals, 1 to 3 gas and 4 to 6 supply of the Zerg, Terran and Protoss), images by handle ({@link CoreResources.getImage}), -1 for
- * none. What the script sets wins over what EUD memory gives, item by item. The functions work anywhere and change no game state: shared code
- * changes the console on every player's game, local code only on this machine.
+ * images by {@link ConsoleImage} id, the resource icons by frame (0 minerals, 1 to 3 gas and 4 to 6 supply of the Zerg, Terran and Protoss),
+ * images by handle ({@link CoreResources.getImage}), -1 for none. What the script sets wins over what EUD memory gives, item by item. The
+ * functions work anywhere and change no game state: shared code changes the console on every player's game, local code only on this machine.
  */
 interface CoreConsole {
     /**
@@ -4402,34 +4444,35 @@ interface CoreConsole {
     setVisible(visible: boolean): void;
 
     /**
-     * Returns true while any console part is shown, false when the script hid every part.
+     * Returns {@code true} while any console part is shown, {@code false} when the script hid every part.
      */
     isVisible(): boolean;
 
     /**
-     * Shows the minimap, the text box and the message lines and hides the console art and every other part (true), or shows those other parts
-     * again (false).
+     * Shows the minimap, the text box and the message lines and hides the console art and every other part ({@code true}), or shows those
+     * other parts again ({@code false}).
      *
-     * @deprecated set the parts with {@link CoreConsole.setDialogVisible}; removed in 0.3.0
+     * @deprecated set the parts with {@link CoreConsole.setDialogVisible}; removed in 0.4.0
      */
     setMinimapOnly(minimapOnly: boolean): void;
 
     /**
-     * Returns true while the console art and every part but the minimap, the text box and the message lines are hidden and those three are shown.
+     * Returns {@code true} while the console art and every part but the minimap, the text box and the message lines are hidden and those three
+     * are shown.
      *
-     * @deprecated read the parts with {@link CoreConsole.isDialogVisible}; removed in 0.3.0
+     * @deprecated read the parts with {@link CoreConsole.isDialogVisible}; removed in 0.4.0
      */
     isMinimapOnly(): boolean;
 
     /**
-     * Shows or hides a console part: a dialog, a readout or the console art. A shown readout is drawn as the player's option shows it.
+     * Shows or hides a console part: a dialog, a readout or the console art. A shown readout is drawn as the user's option shows it.
      *
      * @param dialog the console part id, 0 to 10 ({@link ConsoleControl}); another value throws a RangeError
      */
     setDialogVisible(dialog: number, visible: boolean): void;
 
     /**
-     * Returns false when the script hid a console part, true when it showed it or never set it.
+     * Returns {@code false} when the script hid a console part, {@code true} when it showed it or never set it.
      *
      * @param dialog the console part id, 0 to 10 ({@link ConsoleControl}); another value throws a RangeError
      */
@@ -4494,8 +4537,7 @@ interface CoreConsole {
     /**
      * Local code only.
      *
-     * @returns the dialog's rectangle as the client last drew it, [x, y, width, height] in interface units, or null while it is hidden or not
-     * drawn
+     * @returns the dialog's rectangle as the client last drew it, [x, y, width, height] in interface units, or {@code null} while it is hidden or not drawn
      */
     getDialogRectangle(dialog: number): number[] | null;
 
@@ -4503,16 +4545,14 @@ interface CoreConsole {
      * Local code only.
      *
      * @param control the control's identifier in the dialog's definition, -32768 to 32767 ({@link ConsoleChild} names them)
-     * @returns the control's rectangle as the client last drew it, [x, y, width, height] in interface units, or null while it or its dialog is
-     * hidden, the dialog has no such control or the console is not drawn
+     * @returns the control's rectangle as the client last drew it, [x, y, width, height] in interface units, or {@code null} while it or its dialog is hidden, the dialog has no such control or the console is not drawn
      */
     getControlRectangle(dialog: number, control: number): number[] | null;
 
     /**
      * Local code only.
      *
-     * @returns the rectangle of the minimap area (control 1 of the minimap dialog) as the client last drew it, [x, y, width, height] in interface
-     * units, the minimap size wide and high, or null while it or the minimap dialog is hidden or the console is not drawn
+     * @returns the rectangle of the minimap area (control 1 of the minimap dialog) as the client last drew it, [x, y, width, height] in interface units, the minimap size wide and high, or {@code null} while it or the minimap dialog is hidden or the console is not drawn
      */
     getMinimapRectangle(): number[] | null;
 
@@ -4543,7 +4583,7 @@ interface CoreStrings {
      * unit type also wins over the map's name of the type.
      *
      * @param id   the 1-based stat_txt id, 1 to 65535
-     * @param text the text, null to show the game's string again
+     * @param text the text, {@code null} to show the game's string again
      */
     setStatText(id: number, text: string | null): void;
 }
@@ -4551,7 +4591,7 @@ interface CoreStrings {
 /**
  * The message lines on the screen ({@code core.messages}): the messages take lines 0 to 10 in turn from the next line, line 12 holds the status
  * texts. A write stores the bytes as an EUD write does: the line keeps the expiry time and the style of the message it held, so a line whose
- * message expired is cleared at the next drawn frame. The functions work anywhere and change no game state: shared code changes the lines on
+ * message expired is cleared at the next client frame. The functions work anywhere and change no game state: shared code changes the lines on
  * every player's game, local code only on this machine.
  */
 interface CoreMessages {
@@ -4600,7 +4640,7 @@ interface CoreMessages {
  */
 interface CoreSound {
     /**
-     * Plays a sound at a map position as an animation script does: louder the nearer the position is to the screen, whether the players see the
+     * Plays a sound at a map position as an iscript does: louder the nearer the position is to the screen, whether the players see the
      * position or not. A sound played by local code plays with the sounds of the next frame start.
      *
      * @param soundId the sfxdata.dat sound id, 0 to 1143
@@ -4610,7 +4650,7 @@ interface CoreSound {
     playAt(soundId: number, x: number, y: number): void;
 
     /**
-     * Plays a sound of the map's resources at a map position on the channels of Play WAV: at full volume on the screen, fading to silence 512
+     * Plays a sound of the script package at a map position on the channels of Play WAV: at full volume on the screen, fading to silence 512
      * pixels outside it. A sound played by local code plays with the sounds of the next frame start.
      *
      * @param sound a sound handle ({@link CoreResources.getSound}); another handle or -1 throws a RangeError
@@ -4621,12 +4661,12 @@ interface CoreSound {
 }
 
 /**
- * The namespaces of the lower layer.
+ * The namespaces of the lower API.
  */
 interface Core {
     /** The game: frame, switches, countdown timer, pause, speed and game settings. */
     readonly game: CoreGame;
-    /** The players: resources, counters, scores, upgrades, technologies, selection, shared vision and colors. */
+    /** The players: resources, counters, scores, upgrades, technologies, selection, shared vision and colours. */
     readonly player: CorePlayer;
     /** The units by slot id. */
     readonly unit: CoreUnit;
@@ -4640,11 +4680,11 @@ interface Core {
     readonly sprite: CoreSprite;
     /** The images by slot id. */
     readonly image: CoreImage;
-    /** The bullets by slot id. */
+    /** The bullets by entry of the bullet table. */
     readonly bullet: CoreBullet;
     /** The players' sight and the fog of war. */
     readonly vision: CoreVision;
-    /** The leaderboard. */
+    /** The leaderboards of the triggers. */
     readonly leaderboard: CoreLeaderboard;
     /** The combat tables: damage multipliers and flee distances. */
     readonly combat: CoreCombat;
@@ -4674,7 +4714,7 @@ interface Core {
     readonly events: CoreEvents;
     /** The script commands the players send. */
     readonly command: CoreCommand;
-    /** The resources of the map script: GRP, anim, image and sound files. */
+    /** The resources of the script package: GRPs, anims, images, sounds, sheets and texts. */
     readonly resources: CoreResources;
     /** The graphics replacements of the game's images. */
     readonly graphics: CoreGraphics;
@@ -4701,6 +4741,6 @@ interface Core {
 }
 
 /**
- * The lower layer of the script API: ids, raw values and records over the game.
+ * The lower API: ids, raw values and records of the game.
  */
 declare const core: Core;

@@ -1,6 +1,9 @@
 package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.base.work.WorkScope;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
+import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
 import org.fogofwarlabs.sc4j.scr.content.ScrImages;
 import org.fogofwarlabs.sc4j.scr.game.sprite.Sprite;
 import org.fogofwarlabs.sc4j.scr.game.sprite.SpriteImage;
@@ -263,6 +266,29 @@ public final class ImageReplacements {
 
 
     /**
+     * Checks the frame sets and the frame time of a play ({@link #setTypeAnimation}, {@link #playImage}).
+     *
+     * @param frameSets the frame sets, drawn one after another
+     * @param frameTime the game frames each frame set is drawn
+     * @throws IllegalArgumentException if the frame sets are empty or one is negative, or the frame time is below {@code 1}
+     */
+    public static void checkPlay(int @NotNull [] frameSets, int frameTime) {
+        if (frameSets.length == 0) {
+            throw Exceptions.newIllegalArgumentException("A play needs a frame set.");
+        }
+
+        if (frameTime < 1) {
+            throw Exceptions.newIllegalArgumentException("The frame time {0} is below 1.", frameTime);
+        }
+
+        for (int frameSet : frameSets) {
+            if (frameSet < 0) {
+                throw Exceptions.newIllegalArgumentException("The frame set {0} is negative.", frameSet);
+            }
+        }
+    }
+
+    /**
      * Checks whether a replacement's unit is still in its slot.
      *
      * @param pool        the game's unit pool
@@ -300,23 +326,53 @@ public final class ImageReplacements {
         return slot < pool.getCapacity() && pool.isAllocated(slot) && pool.getGeneration(slot) == remains.generation;
     }
 
+    /**
+     * Checks whether an override's image is still in its slot.
+     *
+     * @param override the override
+     * @param slot     the image pool slot of the override
+     * @return {@code true} if the slot is allocated and keeps the generation of the override's image, {@code false} otherwise
+     */
+    private static boolean isHeld(@NotNull ImageOverride override, int slot) {
+        return slot < override.pool.getCapacity() && override.pool.isAllocated(slot) && override.pool.getGeneration(slot) == override.generation;
+    }
+
     private static @NotNull Playback createPlayback(int @NotNull [] frameSets, int frameTime, int startFrame, boolean loop,
                                                     @Nullable ImageGraphics graphics) {
-        if (frameSets.length == 0) {
-            throw Exceptions.newIllegalArgumentException("A play needs a frame set.");
-        }
-
-        if (frameTime < 1) {
-            throw Exceptions.newIllegalArgumentException("The frame time {0} is below 1.", frameTime);
-        }
-
-        for (int frameSet : frameSets) {
-            if (frameSet < 0) {
-                throw Exceptions.newIllegalArgumentException("The frame set {0} is negative.", frameSet);
-            }
-        }
+        checkPlay(frameSets, frameTime);
 
         return new Playback(frameSets.clone(), frameTime, startFrame, loop, graphics);
+    }
+
+    /**
+     * Writes whether a play exists and its values, its graphics as a reference.
+     */
+    private static void writePlayback(@NotNull StateSnapshotWriter writer, @NotNull ReplacementReferences references, @Nullable Playback playback) {
+        if (writer.writePresence(playback)) {
+            writer.writeInts(playback.frameSets);
+            writer.writeInt(playback.frameTime);
+            writer.writeInt(playback.startFrame);
+            writer.writeBoolean(playback.loop);
+            references.write(writer, playback.graphics);
+        }
+    }
+
+    /**
+     * Reads a play that {@link #writePlayback} wrote.
+     *
+     * @return the play, or {@code null} for none
+     */
+    private static @Nullable Playback readPlayback(@NotNull StateSnapshotReader reader, @NotNull ReplacementReferences references) throws IOException {
+        if (!reader.readBoolean()) {
+            return null;
+        }
+
+        int[] frameSets = reader.readIntArray();
+        int frameTime = reader.readInt();
+        int startFrame = reader.readInt();
+        boolean loop = reader.readBoolean();
+
+        return new Playback(frameSets, frameTime, startFrame, loop, references.read(reader, ImageGraphics.class));
     }
 
     /**
@@ -374,29 +430,32 @@ public final class ImageReplacements {
     /**
      * Creates an {@link ImageReplacements} instance without replacements over the native image types, whose plays stay at their first frame set.
      *
+     * @param work  the work scope that the anims are parsed in
      * @param units the game's unit pool, {@code null} before the game has one
      */
-    public ImageReplacements(@NotNull Supplier<@Nullable UnitPool> units) {
-        this(units, () -> null, () -> 0, ScrImages.COUNT, imageTypeId -> false);
+    public ImageReplacements(@NotNull WorkScope work, @NotNull Supplier<@Nullable UnitPool> units) {
+        this(work, units, () -> null, () -> 0, ScrImages.COUNT, imageTypeId -> false);
     }
 
     /**
      * Creates an {@link ImageReplacements} instance without replacements.
      *
+     * @param work           the work scope that the anims are parsed in
      * @param units          the game's unit pool, {@code null} before the game has one
      * @param sprites        the game's sprite pool, which holds the sprites of remains; {@code null} before the game has one
      * @param frames         the game's current frame, which times the plays
      * @param imageTypeCount the number of image types that take graphics, the native ones first
      * @param turning        tells whether an image type has Graphic Turns, which makes graphics of unknown frame sets turn
      */
-    public ImageReplacements(@NotNull Supplier<@Nullable UnitPool> units, @NotNull Supplier<@Nullable SpritePool> sprites,
+    public ImageReplacements(@NotNull WorkScope work,
+                             @NotNull Supplier<@Nullable UnitPool> units, @NotNull Supplier<@Nullable SpritePool> sprites,
                              @NotNull IntSupplier frames, int imageTypeCount, @NotNull IntPredicate turning) {
         this.units   = units;
         this.sprites = sprites;
         this.frames  = frames;
         this.turning = turning;
 
-        this.animations = new EmbeddedAnim.Cache(ClassicImageGraphics.ANIMATION_BUDGET);
+        this.animations = new EmbeddedAnim.Cache(EmbeddedAnim.createParser(work), ClassicImageGraphics.ANIMATION_BUDGET);
 
         this.typeGraphics     = new ImageGraphics[imageTypeCount];
         this.typeAnimations   = new Playback[imageTypeCount];
@@ -519,8 +578,9 @@ public final class ImageReplacements {
     }
 
     /**
-     * Finds the frame a sprite image draws instead of its own: the frame held for it ({@link #holdImageFrame}), or the frame set for it
-     * ({@link #setImageFrame}) while its own drawn frame is the one it had then.
+     * Finds the frame a sprite image draws instead of its own: the frame of its play while the play runs ({@link #playImage}), the frame held for
+     * it ({@link #holdImageFrame}), the frame set for it ({@link #setImageFrame}) while its own drawn frame is the one it had then, else the frame
+     * of the frame sets its image type loops ({@link #setTypeAnimation}), else for a shadow image the frame of the main image it follows.
      *
      * @param image an image of a drawn sprite
      * @return the frame index, or {@code -1} for the image's own frame
@@ -622,22 +682,22 @@ public final class ImageReplacements {
      * @param imageTypeId the image type
      * @param frameSets   the frame sets, drawn one after another
      * @param frameTime   the game frames each frame set is drawn, at least {@code 1}
-     * @throws IllegalArgumentException if the image type is outside the image types, there is no frame set, a frame set is negative or the frame time is below {@code 1}
+     * @throws IllegalArgumentException if the image type is out of range, the frame sets are empty or one is negative, or the frame time is below {@code 1}
      */
     public void setTypeAnimation(int imageTypeId, int @NotNull [] frameSets, int frameTime) {
         this.typeAnimations[this.requireImageTypeId(imageTypeId)] = createPlayback(frameSets, frameTime, 0, true, null);
     }
 
     /**
-     * Plays frame sets on one image while its slot holds it, from the current game frame; ends a frame set or held frame
-     * ({@link #setImageFrame}, {@link #holdImageFrame}) and the play before.
+     * Plays frame sets on one image while its slot holds it, from the current game frame. The play replaces the play before and ends a frame that
+     * {@link #setImageFrame} set or {@link #holdImageFrame} held for the image.
      *
      * @param image     an allocated image of the image pool
      * @param frameSets the frame sets, drawn one after another
      * @param frameTime the game frames each frame set is drawn, at least {@code 1}
      * @param loop      whether the frame sets start over after the last one until {@link #stopPlayingImage}
      * @param graphics  the graphics drawn meanwhile, or {@code null} for the image's own
-     * @throws IllegalArgumentException if the image's slot is not allocated, there is no frame set, a frame set is negative or the frame time is below {@code 1}
+     * @throws IllegalArgumentException if the image's slot is not allocated, the frame sets are empty or one is negative, or the frame time is below {@code 1}
      */
     public void playImage(@NotNull SpriteImage image, int @NotNull [] frameSets, int frameTime, boolean loop, @Nullable ImageGraphics graphics) {
         Playback playback = createPlayback(frameSets, frameTime, this.frames.getAsInt(), loop, graphics);
@@ -658,6 +718,7 @@ public final class ImageReplacements {
 
         if (override != null) {
             override.playback = null;
+
             this.removeIfEmpty(image, override);
         }
     }
@@ -792,6 +853,7 @@ public final class ImageReplacements {
 
         if (parts == null) {
             parts = new UnitParts(unit, pool.getGeneration(unit.getIndex()));
+
             this.unitParts.add(parts);
         }
 
@@ -869,6 +931,7 @@ public final class ImageReplacements {
      *
      * @param image    an allocated image of the image pool
      * @param graphics the graphics
+     * @throws IllegalArgumentException if the image's slot is not allocated
      */
     public void replaceImageGraphics(@NotNull SpriteImage image, @NotNull ImageGraphics graphics) {
         this.requireImageOverride(image).graphics = graphics;
@@ -884,6 +947,7 @@ public final class ImageReplacements {
 
         if (override != null) {
             override.graphics = null;
+
             this.removeIfEmpty(image, override);
         }
     }
@@ -893,6 +957,7 @@ public final class ImageReplacements {
      *
      * @param image an allocated image of the image pool
      * @param frame the frame index, or {@code -1} for the image's own frame
+     * @throws IllegalArgumentException if the frame is {@code 0} or more and the image's slot is not allocated
      */
     public void setImageFrame(@NotNull SpriteImage image, int frame) {
         this.placeImageFrame(image, frame, false);
@@ -904,6 +969,7 @@ public final class ImageReplacements {
      *
      * @param image an allocated image of the image pool
      * @param frame the frame index, or {@code -1} for the image's own frame
+     * @throws IllegalArgumentException if the frame is {@code 0} or more and the image's slot is not allocated
      */
     public void holdImageFrame(@NotNull SpriteImage image, int frame) {
         this.placeImageFrame(image, frame, true);
@@ -917,6 +983,7 @@ public final class ImageReplacements {
                 override.frame     = NONE;
                 override.frameHeld = false;
                 override.playback  = null;
+
                 this.removeIfEmpty(image, override);
             }
 
@@ -936,6 +1003,7 @@ public final class ImageReplacements {
      *
      * @param image        an allocated image of the image pool
      * @param drawFunction the draw function, or {@code -1} for the image's own
+     * @throws IllegalArgumentException if the draw function is {@code 0} or more and the image's slot is not allocated
      */
     public void setImageDrawFunction(@NotNull SpriteImage image, int drawFunction) {
         if (drawFunction < 0) {
@@ -943,6 +1011,7 @@ public final class ImageReplacements {
 
             if (override != null) {
                 override.drawFunction = NONE;
+
                 this.removeIfEmpty(image, override);
             }
 
@@ -986,6 +1055,169 @@ public final class ImageReplacements {
 
         this.unitReplacements.removeIf(replacement -> pool == null || !isHeld(pool, replacement));
         this.unitParts.removeIf(parts -> pool == null || !isHeld(pool, parts));
+    }
+
+    /**
+     * Writes the replacements into a state snapshot: the graphics, frame sets, shadows and remains of the image types, the replacements and parts
+     * of the units with their slot generations, the sprites of remains and the overrides of single images by slot, the slots in ascending order.
+     * The graphics, the units, the images and the image pool are written as references ({@link ReplacementReferences}).
+     *
+     * @param writer     the writer of the snapshot
+     * @param references the references of the objects the replacements refer to
+     */
+    public void writeSnapshot(@NotNull StateSnapshotWriter writer, @NotNull ReplacementReferences references) {
+        for (int index = 0; index < this.typeGraphics.length; index++) {
+            references.write(writer, this.typeGraphics[index]);
+            writePlayback(writer, references, this.typeAnimations[index]);
+            references.write(writer, this.typeShadows[index]);
+            references.write(writer, this.typeRemains[index]);
+        }
+
+        writer.writeInt(this.unitReplacements.size());
+
+        for (UnitReplacement replacement : this.unitReplacements) {
+            references.write(writer, replacement.unit);
+            writer.writeInt(replacement.generation);
+            writer.writeInt(replacement.imageTypeId);
+            references.write(writer, replacement.graphics);
+        }
+
+        writer.writeInt(this.unitParts.size());
+
+        for (UnitParts parts : this.unitParts) {
+            references.write(writer, parts.unit);
+            writer.writeInt(parts.generation);
+            references.write(writer, parts.shadow);
+            references.write(writer, parts.remains);
+        }
+
+        List<Integer> remainsSlots = new ArrayList<>(this.remainsSprites.keySet());
+
+        Collections.sort(remainsSlots);
+        writer.writeInt(remainsSlots.size());
+
+        for (int slot : remainsSlots) {
+            RemainsSprite remains = this.remainsSprites.get(slot);
+
+            writer.writeInt(slot);
+            writer.writeInt(remains.generation);
+            writer.writeInt(remains.deathImages.length);
+
+            for (int index = 0; index < remains.deathImages.length; index++) {
+                references.write(writer, remains.deathImages[index]);
+                writer.writeInt(remains.deathGenerations[index]);
+            }
+
+            references.write(writer, remains.graphics);
+        }
+
+        List<Integer> imageSlots = new ArrayList<>(this.imageOverrides.keySet());
+
+        Collections.sort(imageSlots);
+        writer.writeInt(imageSlots.size());
+
+        for (int slot : imageSlots) {
+            ImageOverride override = this.imageOverrides.get(slot);
+
+            writer.writeInt(slot);
+            references.write(writer, override.pool);
+            writer.writeInt(override.generation);
+            references.write(writer, override.graphics);
+            writer.writeInt(override.frame);
+            writer.writeInt(override.ownFrame);
+            writer.writeBoolean(override.frameHeld);
+            writer.writeInt(override.drawFunction);
+            writer.writeInt(override.ownDrawFunction);
+            writePlayback(writer, references, override.playback);
+        }
+    }
+
+    /**
+     * Reads the replacements back from a state snapshot that {@link #writeSnapshot} wrote, replacing the current ones.
+     *
+     * @param reader     the reader of the snapshot
+     * @param references the references of the objects the replacements refer to, of the kind the writer used
+     * @throws IOException if the snapshot ends early or holds values or references that do not fit the replacements
+     */
+    public void readSnapshot(@NotNull StateSnapshotReader reader, @NotNull ReplacementReferences references) throws IOException {
+        this.typeRemainsCount = 0;
+
+        for (int index = 0; index < this.typeGraphics.length; index++) {
+            this.typeGraphics[index]   = references.read(reader, ImageGraphics.class);
+            this.typeAnimations[index] = readPlayback(reader, references);
+            this.typeShadows[index]    = references.read(reader, ImageGraphics.class);
+            this.typeRemains[index]    = references.read(reader, ImageGraphics.class);
+
+            if (this.typeRemains[index] != null) {
+                this.typeRemainsCount++;
+            }
+        }
+
+        this.unitReplacements.clear();
+
+        int replacementCount = reader.readCount(Integer.BYTES);
+
+        for (int index = 0; index < replacementCount; index++) {
+            Unit unit = references.require(reader, Unit.class);
+            int generation = reader.readInt();
+            int imageTypeId = reader.readInt();
+            ImageGraphics graphics = references.require(reader, ImageGraphics.class);
+
+            this.unitReplacements.add(new UnitReplacement(unit, generation, imageTypeId, graphics));
+        }
+
+        this.unitParts.clear();
+
+        int partsCount = reader.readCount(Integer.BYTES);
+
+        for (int index = 0; index < partsCount; index++) {
+            UnitParts parts = new UnitParts(references.require(reader, Unit.class), reader.readInt());
+
+            parts.shadow  = references.read(reader, ImageGraphics.class);
+            parts.remains = references.read(reader, ImageGraphics.class);
+
+            this.unitParts.add(parts);
+        }
+
+        this.remainsSprites.clear();
+
+        int remainsCount = reader.readCount(Integer.BYTES);
+
+        for (int index = 0; index < remainsCount; index++) {
+            int slot = reader.readInt();
+            int generation = reader.readInt();
+            SpriteImage[] deathImages = new SpriteImage[reader.readCount(Integer.BYTES)];
+            int[] deathGenerations = new int[deathImages.length];
+
+            for (int imageIndex = 0; imageIndex < deathImages.length; imageIndex++) {
+                deathImages[imageIndex]      = references.require(reader, SpriteImage.class);
+                deathGenerations[imageIndex] = reader.readInt();
+            }
+
+            RemainsSprite remains = new RemainsSprite(generation, deathImages, references.require(reader, ImageGraphics.class));
+
+            System.arraycopy(deathGenerations, 0, remains.deathGenerations, 0, deathGenerations.length);
+            this.remainsSprites.put(slot, remains);
+        }
+
+        this.imageOverrides.clear();
+
+        int overrideCount = reader.readCount(Integer.BYTES);
+
+        for (int index = 0; index < overrideCount; index++) {
+            int slot = reader.readInt();
+            ImageOverride override = new ImageOverride(references.require(reader, SpriteImagePool.class), reader.readInt());
+
+            override.graphics        = references.read(reader, ImageGraphics.class);
+            override.frame           = reader.readInt();
+            override.ownFrame        = reader.readInt();
+            override.frameHeld       = reader.readBoolean();
+            override.drawFunction    = reader.readInt();
+            override.ownDrawFunction = reader.readInt();
+            override.playback        = readPlayback(reader, references);
+
+            this.imageOverrides.put(slot, override);
+        }
     }
 
     /**
@@ -1140,17 +1372,6 @@ public final class ImageReplacements {
     }
 
     /**
-     * Checks whether an override's image is still in its slot.
-     *
-     * @param override the override
-     * @param slot     the image pool slot of the override
-     * @return {@code true} if the slot is allocated and keeps the generation of the override's image, {@code false} otherwise
-     */
-    private static boolean isHeld(@NotNull ImageOverride override, int slot) {
-        return slot < override.pool.getCapacity() && override.pool.isAllocated(slot) && override.pool.getGeneration(slot) == override.generation;
-    }
-
-    /**
      * Finds the override of an image while its slot holds it.
      */
     private @Nullable ImageOverride findImageOverride(@NotNull SpriteImage image) {
@@ -1183,6 +1404,7 @@ public final class ImageReplacements {
 
         if (override == null) {
             override = new ImageOverride(pool, pool.getGeneration(slot));
+
             this.imageOverrides.put(slot, override);
         }
 

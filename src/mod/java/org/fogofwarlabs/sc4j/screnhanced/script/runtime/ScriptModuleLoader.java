@@ -2,40 +2,37 @@ package org.fogofwarlabs.sc4j.screnhanced.script.runtime;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.base.log.LogLevel;
+import org.fogofwarlabs.sc4j.engine.script.ScriptErrorType;
+import org.fogofwarlabs.sc4j.engine.script.ScriptException;
 import org.fogofwarlabs.sc4j.screnhanced.script.ScriptPackage;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.mozilla.javascript.*;
-import org.mozilla.javascript.ScriptRuntime;
 
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /**
- * Loads the scripts of a script runtime as CommonJS-style modules and keeps them in load order.
+ * Gives the bootstrap of the prelude ({@link ScriptPrelude}) the scripts of a script runtime to load as CommonJS-style modules, as the host
+ * functions {@code sc4j.resolveModule(requiringName, id)}, {@code sc4j.loadModule(name, globalNames)} ({@link ScriptModule#evaluate}) and
+ * {@code sc4j.log(level, moduleName, message)}.
  * <p>
- * Each module runs once in its own top-level scope, whose prototype is the global scope, with {@code module} ({@code id} and
- * {@code exports}), {@code exports}, {@code require}, {@code log} and {@code defineHooks} ({@link ScriptModule#defineHooks}).
  * {@code require(id)} returns the {@code module.exports} of a script: an id that starts with {@code ./} or {@code ../} names a script relative
  * to the folder of the requiring script, any other id a script relative to the package root, and {@value ScriptPackage#SCRIPT_EXTENSION} is
- * added when the id does not end with it. A module loads at its first {@code require}; later calls return the cached module, and a module that
- * is still loading returns its current {@code module.exports}, so cycles end. A module whose loading fails is forgotten. Local code
- * ({@link #setLocal}) loads no new module, which would run on one machine only. A module whose hook of {@code defineHooks} is also a top-level
- * function when it has run to its end fails to load. When a module has loaded, it joins the loaded modules that the prelude collects the hooks
- * of ({@link #getLoadedRecords}), and each top-level function with a hook name that no hook has logs one warning.
+ * added when the id does not end with it. Local code ({@link #setLocal}) loads no new module.
  */
 final class ScriptModuleLoader {
     private static final char NAME_SEPARATOR = '/';
     private static final @NotNull String CURRENT_FOLDER_SEGMENT = ".";
     private static final @NotNull String PARENT_FOLDER_SEGMENT = "..";
-    private static final @NotNull String ERROR_NAME = "Error";
-    private static final @NotNull String MODULE_PROPERTY = "module";
-    private static final @NotNull String ID_PROPERTY = "id";
-    private static final @NotNull String EXPORTS_PROPERTY = "exports";
-    private static final @NotNull String REQUIRE_PROPERTY = "require";
-    private static final @NotNull String LOG_PROPERTY = "log";
-    private static final @NotNull String DEFINE_HOOKS_PROPERTY = "defineHooks";
-    private static final @NotNull String MESSAGE_SEPARATOR = " ";
+
+    private static final @NotNull String RESOLVE_FUNCTION_NAME = "sc4j.resolveModule";
+    private static final @NotNull String LOAD_FUNCTION_NAME = "sc4j.loadModule";
+    private static final @NotNull String LOG_FUNCTION_NAME = "sc4j.log";
+
+    /**
+     * The log levels of {@code sc4j.log} by their number.
+     */
+    private static final @NotNull List<@NotNull LogLevel> LOG_LEVELS = List.of(LogLevel.INFO, LogLevel.WARNING, LogLevel.ERROR);
 
     /**
      * Resolves a {@code require} id to a script name.
@@ -68,6 +65,7 @@ final class ScriptModuleLoader {
                 }
 
                 segments.removeLast();
+
                 continue;
             }
 
@@ -87,50 +85,21 @@ final class ScriptModuleLoader {
         return name.endsWith(ScriptPackage.SCRIPT_EXTENSION) ? name : name + ScriptPackage.SCRIPT_EXTENSION;
     }
 
-    private static @NotNull String joinMessage(@NotNull Object @NotNull [] arguments) {
-        StringBuilder message = new StringBuilder();
-
-        for (Object argument : arguments) {
-            if (!message.isEmpty()) {
-                message.append(MESSAGE_SEPARATOR);
-            }
-
-            message.append(Context.toString(argument));
-        }
-
-        return message.toString();
-    }
-
 
     private final @NotNull Map<String, byte[]> scripts;
-    private final @NotNull TopLevel global;
     private final @NotNull ScriptLogOutput logOutput;
-
-    private final @NotNull Map<String, ScriptModule> modulesByName;
-    private final @NotNull List<ScriptModule> modules;
-
-    private @Nullable Scriptable loadedRecords;
-    private int loadCount;
 
     private boolean local;
 
     /**
-     * Creates a {@link ScriptModuleLoader} instance without modules.
+     * Creates a {@link ScriptModuleLoader} instance.
      *
      * @param scripts   the script contents by name
-     * @param global    the global scope
-     * @param logOutput the output of {@code log} and of the hook warnings
+     * @param logOutput the output of {@code log}
      */
-    ScriptModuleLoader(@NotNull Map<String, byte[]> scripts, @NotNull TopLevel global, @NotNull ScriptLogOutput logOutput) {
+    ScriptModuleLoader(@NotNull Map<String, byte[]> scripts, @NotNull ScriptLogOutput logOutput) {
         this.scripts   = scripts;
-        this.global    = global;
         this.logOutput = logOutput;
-
-        this.modulesByName = new HashMap<>();
-        this.modules       = new ArrayList<>();
-
-        this.loadedRecords = null;
-        this.loadCount     = 0;
 
         this.local = false;
     }
@@ -143,7 +112,7 @@ final class ScriptModuleLoader {
     }
 
     /**
-     * Sets whether local code runs: {@code require} of a module that has not loaded then throws a {@code TypeError}.
+     * Sets whether local code runs: loading a module then throws a {@code TypeError}.
      *
      * @param local {@code true} while local code runs
      */
@@ -152,217 +121,49 @@ final class ScriptModuleLoader {
     }
 
     /**
-     * @return the number of modules that have loaded so far
-     */
-    int getLoadCount() {
-        return this.loadCount;
-    }
-
-    /**
-     * Finds the loaded module of a top-level scope.
+     * Defines the host functions of the module loading.
      *
-     * @param scope the scope
-     * @return the module, or {@code null} if no loaded or loading module has the scope
+     * @param functions the host functions of the script machine
+     * @throws ScriptException if the machine refuses a global name
      */
-    @Nullable ScriptModule findModule(@NotNull Scriptable scope) {
-        for (ScriptModule module : this.modules) {
-            if (module.getScope() == scope) {
-                return module;
+    void defineFunctions(@NotNull ScriptHostFunctions functions) throws ScriptException {
+        functions.define(RESOLVE_FUNCTION_NAME, 2, call -> {
+            String id = call.getString(1);
+            String name = resolveName(call.getString(0), id);
+
+            if (name == null) {
+                throw new ScriptException(ScriptErrorType.ERROR, Exceptions.format("The script name {0} is not valid.", id));
             }
-        }
 
-        return null;
-    }
-
-    /**
-     * Finds the module of a script name.
-     *
-     * @param name the script name
-     * @return the loaded or loading module, or {@code null} if no module has the name
-     */
-    @Nullable ScriptModule findModule(@NotNull String name) {
-        return this.modulesByName.get(name);
-    }
-
-    /**
-     * Lists the loaded modules.
-     *
-     * @return the modules that have loaded, in the order their loading started
-     */
-    @NotNull List<ScriptModule> getLoadedModules() {
-        List<ScriptModule> loaded = new ArrayList<>();
-
-        for (ScriptModule module : this.modules) {
-            if (module.isLoaded()) {
-                loaded.add(module);
-            }
-        }
-
-        return loaded;
-    }
-
-    /**
-     * Returns the records of the loaded modules ({@link ScriptModule#getRecord}) in the order their loading started, as a script array: the
-     * same array until another module has loaded.
-     *
-     * @param context the current context
-     * @return the array of the records
-     */
-    @NotNull Scriptable getLoadedRecords(@NotNull Context context) {
-        Scriptable records = this.loadedRecords;
-
-        if (records != null) {
-            return records;
-        }
-
-        List<Object> loaded = new ArrayList<>();
-
-        for (ScriptModule module : this.modules) {
-            if (module.isLoaded()) {
-                loaded.add(module.getRecord(context, this.global));
-            }
-        }
-
-        records = context.newArray(this.global, loaded.toArray());
-
-        this.loadedRecords = records;
-
-        return records;
-    }
-
-    /**
-     * Loads a script as a module, the first one of the runtime.
-     *
-     * @param context the current context
-     * @param name    the script name
-     * @throws IllegalStateException if the package has no script with the name
-     */
-    void load(@NotNull Context context, @NotNull String name) {
-        byte[] source = this.scripts.get(name);
-
-        if (source == null) {
-            throw Exceptions.newIllegalStateException("The script package has no script {0}.", name);
-        }
-
-        this.loadModule(context, name, source);
-    }
-
-    private @Nullable Object require(@NotNull Context context, @NotNull ScriptModule requiring, @NotNull Object @NotNull [] arguments) {
-        if (arguments.length == 0 || !(arguments[0] instanceof CharSequence id)) {
-            throw ScriptRuntime.typeError("require needs a script name.");
-        }
-
-        String name = resolveName(requiring.getName(), id.toString());
-
-        if (name == null) {
-            throw ScriptRuntime.constructError(ERROR_NAME, Exceptions.format("The script name {0} is not valid.", id));
-        }
-
-        ScriptModule module = this.modulesByName.get(name);
-
-        if (module != null) {
-            return module.getExports();
-        }
-
-        if (this.local) {
-            throw ScriptRuntime.typeError(Exceptions.format("Local code cannot load the module {0}.", name));
-        }
-
-        byte[] source = this.scripts.get(name);
-
-        if (source == null) {
-            throw ScriptRuntime.constructError(ERROR_NAME, Exceptions.format("The script package has no script {0}.", name));
-        }
-
-        return this.loadModule(context, name, source).getExports();
-    }
-
-    private @NotNull ScriptModule loadModule(@NotNull Context context, @NotNull String name, byte @NotNull [] source) {
-        ScriptModule module = this.createModule(context, name);
-
-        this.modulesByName.put(name, module);
-        this.modules.add(module);
-
-        try {
-            Script script = context.compileString(new String(source, StandardCharsets.UTF_8), name, 1, null);
-
-            script.exec(context, module.getScope());
-            module.checkDefinedHooks();
-        } catch (RuntimeException | Error exception) {
-            this.modulesByName.remove(name);
-            this.modules.remove(module);
-
-            throw exception;
-        }
-
-        module.setLoaded();
-
-        this.loadedRecords = null;
-        this.loadCount++;
-
-        for (String unknownName : module.findUnknownHookNames()) {
-            this.logOutput.write(LogLevel.WARNING, name, Exceptions.format("{0} is not a known hook and is not called.", unknownName));
-        }
-
-        return module;
-    }
-
-    private @NotNull ScriptModule createModule(@NotNull Context context, @NotNull String name) {
-        TopLevel scope = new TopLevel();
-        ScriptableObject moduleObject = (ScriptableObject) context.newObject(this.global);
-        Scriptable exports = context.newObject(this.global);
-        ScriptModule module = new ScriptModule(name, scope, moduleObject);
-
-        scope.setPrototype(this.global);
-        scope.setParentScope(null);
-        scope.cacheBuiltins(this.global, false);
-
-        moduleObject.defineProperty(ID_PROPERTY, name, ScriptableObject.READONLY | ScriptableObject.PERMANENT);
-        moduleObject.defineProperty(EXPORTS_PROPERTY, exports, ScriptableObject.EMPTY);
-
-        scope.defineProperty(MODULE_PROPERTY, moduleObject, ScriptableObject.DONTENUM);
-        scope.defineProperty(EXPORTS_PROPERTY, exports, ScriptableObject.DONTENUM);
-        ScriptGlobalUtils.defineFunction(this.global, scope, REQUIRE_PROPERTY, 1,
-                                         (callContext, callScope, thisObject, arguments) -> this.require(callContext, module, arguments));
-        scope.defineProperty(LOG_PROPERTY, this.createLog(context, name), ScriptableObject.DONTENUM);
-        ScriptGlobalUtils.defineFunction(this.global, scope, DEFINE_HOOKS_PROPERTY, 1, (callContext, callScope, thisObject, arguments) -> {
-            module.defineHooks(callContext, this.global, arguments);
-
-            return Context.getUndefinedValue();
+            return name;
         });
+        functions.define(LOAD_FUNCTION_NAME, 2, call -> {
+            String name = call.getString(0);
 
-        return module;
-    }
+            if (this.local) {
+                throw new ScriptException(ScriptErrorType.TYPE_ERROR, Exceptions.format("Local code cannot load the module {0}.", name));
+            }
 
-    /**
-     * Creates the {@code log} object of a module: {@code info}, {@code warn} and {@code error} write their arguments, converted to strings
-     * and joined with spaces, at the matching level with the module name.
-     */
-    private @NotNull Scriptable createLog(@NotNull Context context, @NotNull String moduleName) {
-        Scriptable log = context.newObject(this.global);
+            byte[] source = this.scripts.get(name);
 
-        this.defineLogFunction(log, "info", LogLevel.INFO, moduleName);
-        this.defineLogFunction(log, "warn", LogLevel.WARNING, moduleName);
-        this.defineLogFunction(log, "error", LogLevel.ERROR, moduleName);
+            if (source == null) {
+                throw new ScriptException(ScriptErrorType.ERROR, Exceptions.format("The script package has no script {0}.", name));
+            }
 
-        return log;
-    }
+            Set<String> globalNames = new HashSet<>();
 
-    private void defineLogFunction(@NotNull Scriptable log, @NotNull String name, @NotNull LogLevel level, @NotNull String moduleName) {
-        ScriptGlobalUtils.defineFunction(this.global, log, name, 1, (context, scope, thisObject, arguments) -> {
-            this.logOutput.write(level, moduleName, joinMessage(arguments));
+            if (call.getPlainValue(1) instanceof List<?> names) {
+                for (Object globalName : names) {
+                    globalNames.add(String.valueOf(globalName));
+                }
+            }
 
-            return Context.getUndefinedValue();
+            return new ScriptModule(name, new String(source, StandardCharsets.UTF_8)).evaluate(call.getMachine(), globalNames);
         });
-    }
+        functions.define(LOG_FUNCTION_NAME, 3, call -> {
+            this.logOutput.write(LOG_LEVELS.get(call.getInt(0)), call.getString(1), call.getString(2));
 
-    /**
-     * Forgets every module.
-     */
-    void clear() {
-        this.modulesByName.clear();
-        this.modules.clear();
-
-        this.loadedRecords = null;
+            return null;
+        });
     }
 }

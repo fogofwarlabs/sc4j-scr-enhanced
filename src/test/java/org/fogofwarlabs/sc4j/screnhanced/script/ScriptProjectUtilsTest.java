@@ -2,6 +2,10 @@ package org.fogofwarlabs.sc4j.screnhanced.script;
 
 import org.fogofwarlabs.sc4j.base.json.JsonReader;
 import org.fogofwarlabs.sc4j.base.log.LogLevel;
+import org.fogofwarlabs.sc4j.engine.script.ScriptException;
+import org.fogofwarlabs.sc4j.engine.script.ScriptMachine;
+import org.fogofwarlabs.sc4j.engine.script.ScriptMachineSettings;
+import org.fogofwarlabs.sc4j.scr.core.test.TestWorkUtils;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
 import org.fogofwarlabs.sc4j.scr.game.terrain.GameMap;
 import org.fogofwarlabs.sc4j.screnhanced.script.core.ScriptDatTables;
@@ -9,10 +13,11 @@ import org.fogofwarlabs.sc4j.screnhanced.script.runtime.ScriptHook;
 import org.fogofwarlabs.sc4j.screnhanced.script.runtime.ScriptLogOutput;
 import org.fogofwarlabs.sc4j.screnhanced.script.runtime.ScriptRuntime;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.mozilla.javascript.*;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -24,9 +29,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * Tests the new script folder and TypeScript project of {@link ScriptProjectUtils} and that its declarations name exactly what a script sees:
- * every global, every member of the game API objects, the hooks and their event and decision objects, and the type constants; declared standard
- * objects exist. The prelude's hooks are those the runtime knows ({@link ScriptHook}).
+ * Tests the script and TypeScript projects of {@link ScriptProjectUtils} and that its declarations name exactly the globals, members, hooks and
+ * type constants a script sees.
  */
 final class ScriptProjectUtilsTest {
     private static final @NotNull String PRELUDE_FOLDER = "/org/fogofwarlabs/sc4j/screnhanced/script/prelude/";
@@ -35,9 +39,11 @@ final class ScriptProjectUtilsTest {
      */
     private static final @NotNull List<String> PRELUDE_FILES = List.of("values.js", "types.js", "buttons.js", "game.js", "sync.js", "local.js",
                                                                        "command-card.js", "presentation.js", "render.js", "hooks.js");
+
     private static final int MAP_TILE_SIZE = 4;
     private static final int MAP_TILESET = 0;
     private static final long SEED = 1;
+
     /**
      * The deepest property path the declarations are followed to.
      */
@@ -46,24 +52,45 @@ final class ScriptProjectUtilsTest {
      * A plain type name, without type arguments, unions or array brackets.
      */
     private static final @NotNull Pattern TYPE_NAME = Pattern.compile("[A-Za-z_$][\\w$]*");
+
     /**
-     * The runtime globals the declarations leave out: the generator function replacement, which only throws.
+     * The runtime globals the declarations leave out: the entry points, which throw unless the runtime calls them, and the receiver of the
+     * module wrapper.
      */
-    private static final @NotNull Set<String> UNDECLARED_GLOBALS = Set.of("GeneratorFunction");
+    private static final @NotNull Set<String> UNDECLARED_GLOBALS = Set.of("__sc4jLoad", "__sc4jFrame", "__sc4jLocalFrame", "__sc4jRender",
+                                                                          "__sc4jDecide", "__sc4jLocalInput", "__sc4jResetCalls",
+                                                                          "__sc4jEnterConsole", "__sc4jExitConsole", "__sc4jDefineModule");
     /**
-     * The globals that Rhino's standard objects have and the runtime replaces.
+     * The standard globals that the runtime changes: {@code Math}, whose {@code random} draws from the script RNG.
      */
     private static final @NotNull Set<String> REPLACED_GLOBALS = Set.of("Math");
+    /**
+     * The declared members of standard prototypes that each instance holds as its own property instead of the prototype.
+     */
+    private static final @NotNull Map<String, Set<String>> INSTANCE_MEMBERS = Map.ofEntries(
+            Map.entry("RegExp.prototype", Set.of("lastIndex")),
+            Map.entry("Error.prototype", Set.of("cause")),
+            Map.entry("EvalError.prototype", Set.of("cause")),
+            Map.entry("RangeError.prototype", Set.of("cause")),
+            Map.entry("ReferenceError.prototype", Set.of("cause")),
+            Map.entry("SyntaxError.prototype", Set.of("cause")),
+            Map.entry("TypeError.prototype", Set.of("cause")),
+            Map.entry("URIError.prototype", Set.of("cause")),
+            Map.entry("AggregateError.prototype", Set.of("cause"))
+    );
+
     /**
      * The constant tables whose members come from the game's type data: a mismatch prints the members to declare.
      */
     private static final @NotNull List<String> GENERATED_TABLES = List.of("UnitType", "WeaponType", "UpgradeType", "TechType", "Order", "Key");
     private static final @NotNull String GENERATED_COMMENT = "    // GENERATED ";
+
     private static final @NotNull String DECISION_HOOK_PREFIX = "onBefore";
     /**
      * The key of the prelude's hook names among the instance names.
      */
     private static final @NotNull String HOOK_NAMES = "hookNames";
+
     /**
      * The event kinds the stub {@code core} names, those of the runtime's {@code core.events}.
      */
@@ -72,7 +99,7 @@ final class ScriptProjectUtilsTest {
                                                                      "SpellCast", "OwnerChanged", "UnitLoaded", "UnitUnloaded", "BulletCreated",
                                                                      "BulletHit", "PlayerLeft", "PlayerResult");
     /**
-     * The instances of the upper layer that the prelude makes over a stub {@code core}, by their interface.
+     * The instances of the upper API that the prelude makes over a stub {@code core}, by their interface.
      */
     private static final @NotNull Map<String, String> INSTANCES = Map.ofEntries(
             Map.entry("Player", "game.players.get(0)"),
@@ -175,7 +202,7 @@ final class ScriptProjectUtilsTest {
                                                      })()
                                                      """;
     /**
-     * The values of every event, decision and input record: one unit that no longer exists, no other unit; record(kind) copies them with a
+     * The values of every event, decision and input record: one unit that no longer exists, no other unit; {@code record(kind)} copies them with a
      * kind.
      */
     private static final @NotNull String EVENT_VALUES = """
@@ -195,8 +222,25 @@ final class ScriptProjectUtilsTest {
                                                         }
                                                         """;
     /**
+     * Gives the area files of the prelude the stub {@code core} and the global {@code prelude} of their names, and makes their exports globals.
+     */
+    private static final @NotNull String PRELUDE_AREAS = """
+                                                         function definePreludeArea(area) {
+                                                             var result = area(core, prelude);
+                                                             ['exports', 'shared'].forEach(function (part) {
+                                                                 Object.keys(result[part]).forEach(function (name) {
+                                                                     prelude[name] = result[part][name];
+                                                                     if (part === 'exports') {
+                                                                         globalThis[name] = result[part][name];
+                                                                     }
+                                                                 });
+                                                             });
+                                                         }
+                                                         """;
+    /**
      * Reads the names of the module scope and the global scope, which of the declared globals a script reaches, the own and the prototype
      * chain property names of property paths from the module scope, and the identifiers of the generated tables by id, as one JSON log line.
+     * The module scope is an object of the names a module receives over the global object.
      */
     private static final @NotNull String RUNTIME_PROBE = """
                                                          (function (scope, declared, paths, tables) {
@@ -234,8 +278,36 @@ final class ScriptProjectUtilsTest {
                                                                  result.tables[name] = entries;
                                                              });
                                                              log.info(JSON.stringify(result));
-                                                         })(this, DECLARED, PATHS, TABLES);
+                                                         })(Object.assign(Object.create(globalThis), {module: module, exports: exports, require: require, log: log,
+                                                                                                      defineHooks: defineHooks}), DECLARED, PATHS, TABLES);
                                                          """;
+
+    private static org.fogofwarlabs.sc4j.engine.script.@Nullable ScriptRuntime scriptHost;
+
+    /**
+     * Creates a script machine with the standard objects alone, on a script host that the test class opens once.
+     */
+    private static synchronized @NotNull ScriptMachine createMachine() throws IOException {
+        org.fogofwarlabs.sc4j.engine.script.ScriptRuntime host = scriptHost;
+
+        if (host == null) {
+            host       = org.fogofwarlabs.sc4j.engine.script.ScriptRuntime.open(TestWorkUtils.getScope());
+            scriptHost = host;
+        }
+
+        return host.createMachine(new ScriptMachineSettings.Builder(SEED).build());
+    }
+
+    /**
+     * Closes the script host of the test class.
+     */
+    @AfterAll
+    static synchronized void closeScriptHost() {
+        if (scriptHost != null) {
+            scriptHost.close();
+            scriptHost = null;
+        }
+    }
 
     /**
      * Finds the plain type name of a property, or of the first parameter of a method.
@@ -319,9 +391,11 @@ final class ScriptProjectUtilsTest {
         );
         Game game = Game.create(null, new GameMap(MAP_TILE_SIZE, MAP_TILE_SIZE, MAP_TILESET, new int[MAP_TILE_SIZE * MAP_TILE_SIZE]), 0);
         ScriptLogOutput logOutput = (level, moduleName, message) -> messages.add(level == LogLevel.INFO ? message : level + " " + message);
-        ScriptRuntime runtime = ScriptRuntime.create(scriptPackage, game, ScriptResources.EMPTY, SEED, ScriptRuntime.INSTRUCTION_BUDGET, logOutput);
 
-        runtime.start();
+        try (ScriptRuntime runtime = ScriptRuntime.create(TestScriptHostUtils.getHost(),
+                                                          scriptPackage, game, ScriptResources.EMPTY, SEED, ScriptRuntime.STEP_LIMIT, logOutput)) {
+            runtime.start();
+        }
 
         Assertions.assertEquals(1, messages.size(), messages::toString);
 
@@ -364,52 +438,30 @@ final class ScriptProjectUtilsTest {
      * Runs the prelude's area files over the stub {@code core} as the runtime does, with their names in the global {@code prelude}, and returns
      * the enumerable inherited names of each expression's object, without {@code toString}.
      */
-    private static @NotNull Map<String, Set<String>> readInstanceNames(@NotNull Map<String, String> expressions) throws IOException {
+    private static @NotNull Map<String, Set<String>> readInstanceNames(@NotNull Map<String, String> expressions) throws IOException, ScriptException {
         Map<String, Set<String>> names = new LinkedHashMap<>();
 
-        try (Context context = new ContextFactory().enterContext()) {
-            context.setInterpretedMode(true);
-            context.setLanguageVersion(Context.VERSION_ECMASCRIPT);
+        try (ScriptMachine machine = createMachine()) {
+            List<Map<String, Object>> datTables = ScriptDatTables.createPreludeTables();
 
-            TopLevel global = new TopLevel();
-
-            context.initSafeStandardObjects(global, false);
-            ScriptableObject.putProperty(global, "KINDS", context.newArray(global, EVENT_KINDS.toArray()));
-
-            Object core = context.evaluateString(global, STUB_CORE, "core.js", 1, null);
-            Scriptable prelude = context.newObject(global);
-
-            ScriptableObject.putProperty(prelude, "datTables", ScriptDatTables.createPreludeTables(context, global));
+            machine.defineFunction("readDatTables", 0, call -> datTables);
+            machine.run("core.js", "var KINDS = " + toJsonArray(EVENT_KINDS, true) + ";\nvar core = " + STUB_CORE +
+                                   ";\nvar prelude = {datTables: readDatTables(), nameCallback: function (callName) { return callName; }};\n" +
+                                   PRELUDE_AREAS);
 
             for (String fileName : PRELUDE_FILES) {
-                Function area = (Function) context.evaluateString(global, readPreludeFile(fileName), fileName, 1, null);
-                Scriptable result = (Scriptable) area.call(context, global, global, new Object[]{core, prelude});
-
-                for (String part : List.of("exports", "shared")) {
-                    Scriptable values = (Scriptable) ScriptableObject.getProperty(result, part);
-
-                    for (Object id : values.getIds()) {
-                        Object value = ScriptableObject.getProperty(values, (String) id);
-
-                        ScriptableObject.putProperty(prelude, (String) id, value);
-
-                        if (part.equals("exports")) {
-                            ScriptableObject.putProperty(global, (String) id, value);
-                        }
-                    }
-                }
+                machine.run(fileName, readPreludeFile(fileName));
             }
 
-            ScriptableObject.putProperty(global, "prelude", prelude);
-            context.evaluateString(global, EVENT_VALUES, "values.js", 1, null);
-            names.put(HOOK_NAMES, new TreeSet<>(List.of(Context.toString(context.evaluateString(global, "prelude.hookNames.join(',')", "hooks", 1,
-                                                                                                null)).split(","))));
+            machine.run("values.js", EVENT_VALUES);
+
+            names.put(HOOK_NAMES, new TreeSet<>(List.of(((String) machine.evaluate("hooks", "prelude.hookNames.join(',')")).split(","))));
 
             for (Map.Entry<String, String> expression : expressions.entrySet()) {
                 String code = "(function (object) { var names = []; for (var name in object) { if (name !== 'toString' && " +
                               "!Object.prototype.hasOwnProperty.call(object, name)) { names.push(name); } } return names.join(','); })(" +
                               expression.getValue() + ")";
-                String joined = Context.toString(context.evaluateString(global, code, expression.getKey(), 1, null));
+                String joined = (String) machine.evaluate(expression.getKey(), code);
 
                 names.put(expression.getKey(), new TreeSet<>(joined.isEmpty() ? List.of() : List.of(joined.split(","))));
             }
@@ -419,22 +471,12 @@ final class ScriptProjectUtilsTest {
     }
 
     /**
-     * @return the global names of Rhino's safe standard objects
+     * @return the global names of the standard objects of a script machine
      */
-    private static @NotNull Set<String> readStandardGlobals() {
-        Set<String> names = new HashSet<>();
-
-        try (Context context = new ContextFactory().enterContext()) {
-            context.setLanguageVersion(Context.VERSION_ECMASCRIPT);
-
-            Scriptable global = context.initSafeStandardObjects(new TopLevel(), false);
-
-            for (Object id : ((ScriptableObject) global).getAllIds()) {
-                names.add(id.toString());
-            }
+    private static @NotNull Set<String> readStandardGlobals() throws IOException, ScriptException {
+        try (ScriptMachine machine = createMachine()) {
+            return new HashSet<>(List.of(((String) machine.evaluate("globals.js", "Object.getOwnPropertyNames(globalThis).join(',')")).split(",")));
         }
-
-        return names;
     }
 
     private static @NotNull Set<String> toNames(@NotNull Object value) {
@@ -484,6 +526,7 @@ final class ScriptProjectUtilsTest {
         }
     }
 
+
     @Test
     void write_project_should_write_a_folder_that_checks_and_packs(@TempDir @NotNull Path folder) throws IOException {
         Path project = folder.resolve("Star Map");
@@ -509,7 +552,8 @@ final class ScriptProjectUtilsTest {
         Assertions.assertEquals(true, options.get("checkJs"));
         Assertions.assertEquals(List.of(ScriptProjectUtils.CORE_DECLARATIONS_FILE_NAME, ScriptProjectUtils.DECLARATIONS_FILE_NAME, "**/*.js"),
                                 jsconfig.get("include"));
-        Assertions.assertEquals(List.of(), ScriptCheckUtils.check(project).stream().map(ScriptFinding::toString).toList());
+        Assertions.assertEquals(List.of(),
+                                ScriptCheckUtils.check(TestScriptHostUtils.getHost(), project).stream().map(ScriptFinding::toString).toList());
 
         try (Stream<Path> files = Files.list(project)) {
             Assertions.assertEquals(Set.of(ScriptManifest.FILE_NAME, ScriptProjectUtils.MAIN_FILE_NAME, ScriptProjectUtils.JSCONFIG_FILE_NAME,
@@ -586,7 +630,7 @@ final class ScriptProjectUtilsTest {
     }
 
     @Test
-    void check_notes_name_the_type_script_settings_of_a_new_project(@TempDir @NotNull Path folder) throws IOException {
+    void check_note_names_the_type_script_module_setting_of_a_new_project(@TempDir @NotNull Path folder) throws IOException {
         Path project = folder.resolve("project");
         Path scriptFolder = folder.resolve("script");
 
@@ -596,15 +640,14 @@ final class ScriptProjectUtilsTest {
 
         Map<?, ?> options = (Map<?, ?>) ((Map<?, ?>) JsonReader.parse(Files.readAllBytes(project.resolve(ScriptProjectUtils.TSCONFIG_FILE_NAME))))
                 .get("compilerOptions");
-        List<String> messages = ScriptCheckUtils.check(scriptFolder).stream().map(ScriptFinding::getMessage).toList();
+        List<String> messages = ScriptCheckUtils.check(TestScriptHostUtils.getHost(), scriptFolder).stream().map(ScriptFinding::getMessage).toList();
 
-        Assertions.assertEquals(2, messages.size(), messages::toString);
-        Assertions.assertTrue(messages.get(0).contains("compile TypeScript with module " + options.get("module")), messages::toString);
-        Assertions.assertTrue(messages.get(1).contains("compile TypeScript with target " + options.get("target")), messages::toString);
+        Assertions.assertEquals(1, messages.size(), messages::toString);
+        Assertions.assertTrue(messages.getFirst().contains("compile TypeScript with module " + options.get("module")), messages::toString);
     }
 
     @Test
-    void declarations_name_every_global_and_member_of_the_runtime() throws IOException {
+    void declarations_name_every_global_and_member_of_the_runtime() throws IOException, ScriptException {
         ScriptDeclarations declarations = ScriptDeclarations.read();
         Map<List<String>, List<String>> paths = new LinkedHashMap<>();
 
@@ -643,9 +686,10 @@ final class ScriptProjectUtilsTest {
             }
 
             List<String> problemsBefore = new ArrayList<>(problems);
+            Set<String> declared = new TreeSet<>(declarations.collectMembers(path.getValue()).keySet());
 
-            compareNames(key + " (" + path.getValue() + ")", declarations.collectMembers(path.getValue()).keySet(), toNames(names), exact,
-                         declarations.isIndexed(path.getValue()), problems);
+            declared.removeAll(INSTANCE_MEMBERS.getOrDefault(key, Set.of()));
+            compareNames(key + " (" + path.getValue() + ")", declared, toNames(names), exact, declarations.isIndexed(path.getValue()), problems);
 
             if (!problems.equals(problemsBefore) && GENERATED_TABLES.contains(key)) {
                 problems.add(writeGeneratedMembers(key, (List<?>) ((Map<?, ?>) probe.get("tables")).get(key)));
@@ -656,7 +700,7 @@ final class ScriptProjectUtilsTest {
     }
 
     @Test
-    void declarations_name_every_hook_and_the_members_of_its_object() throws IOException {
+    void declarations_name_every_hook_and_the_members_of_its_object() throws IOException, ScriptException {
         ScriptDeclarations declarations = ScriptDeclarations.read();
         Map<String, ScriptDeclarations.Member> hooks = declarations.collectMembers(List.of("Hooks"));
         Set<String> hookNames = new TreeSet<>();

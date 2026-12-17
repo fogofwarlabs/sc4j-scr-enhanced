@@ -1,13 +1,10 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
-import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.engine.script.ScriptCall;
+import org.fogofwarlabs.sc4j.engine.script.ScriptException;
 import org.fogofwarlabs.sc4j.scr.game.trigger.ScrTriggerContext;
 import org.fogofwarlabs.sc4j.scr.game.trigger.TriggerActionIds;
 import org.jetbrains.annotations.NotNull;
-import org.mozilla.javascript.Context;
-import org.mozilla.javascript.EcmaError;
-import org.mozilla.javascript.ScriptRuntime;
-import org.mozilla.javascript.Scriptable;
 
 /**
  * Defines {@code core.leaderboard}: the leaderboard of the trigger state, which the leaderboard actions show.
@@ -40,65 +37,64 @@ final class ScriptLeaderboardCore {
     /**
      * Defines the functions of {@code core.leaderboard}.
      *
-     * @param namespace the namespace object
-     * @param global    the global scope
+     * @param namespace the namespace
      */
-    void define(@NotNull Scriptable namespace, @NotNull Scriptable global) {
-        ScriptCoreUtils.defineFunction(global, namespace, "show", 4, (context, scope, thisObject, arguments) -> {
+    void define(@NotNull ScriptCoreNamespace namespace) {
+        namespace.define("show", 4, call -> {
             this.scriptGame.checkWritable();
 
-            int type = ScriptCoreUtils.readInteger(arguments, 0);
-            int operand = this.readOperand(type, arguments);
-            int goal = ScriptCoreUtils.readInteger(arguments, 2);
-            String label = ScriptCoreUtils.readString(arguments, 3);
+            int type = call.getInt(0);
+            int operand = this.readOperand(type, call);
+            int goal = call.getInt(2);
+            String label = call.getString(3);
             ScrTriggerContext triggers = this.scriptGame.requireTriggerContext();
 
             triggers.showLeaderboard(type, operand, goal, this.scriptGame.findStringIndex(label));
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "showAt", 5, (context, scope, thisObject, arguments) -> {
+        namespace.define("showAt", 5, call -> {
             this.scriptGame.checkWritable();
 
-            int type = ScriptCoreUtils.readInteger(arguments, 0);
+            int type = call.getInt(0);
 
             if (type != TriggerActionIds.LEADERBOARD_CONTROL_AT_LOCATION && type != TriggerActionIds.LEADERBOARD_GOAL_CONTROL_AT_LOCATION) {
-                throw ScriptRuntime.rangeError(Exceptions.format("The leaderboard type {0} is not a leaderboard at a location.", type));
+                throw ScriptCoreException.newRangeError("The leaderboard type {0} is not a leaderboard at a location.", type);
             }
 
-            int location = ScriptCoreUtils.readLocationId(arguments, 1);
-            int unitType = ScriptCoreUtils.readUnitOperand(arguments, 2);
-            int goal = ScriptCoreUtils.readInteger(arguments, 3);
-            String label = ScriptCoreUtils.readString(arguments, 4);
+            int location = ScriptCoreUtils.readLocationId(call, 1);
+            int unitType = ScriptCoreUtils.readUnitOperand(call, 2);
+            int goal = call.getInt(3);
+            String label = call.getString(4);
             ScrTriggerContext triggers = this.scriptGame.requireTriggerContext();
 
             triggers.showLeaderboardAt(type, location, unitType, goal, this.scriptGame.findStringIndex(label));
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "showGreed", 1, (context, scope, thisObject, arguments) -> {
+        namespace.define("showGreed", 1, call -> {
             this.scriptGame.checkWritable();
 
-            int goal = ScriptCoreUtils.readInteger(arguments, 0);
+            int goal = call.getInt(0);
 
             this.scriptGame.requireTriggerContext().showGreedLeaderboard(goal);
 
-            return Context.getUndefinedValue();
+            return null;
         });
 
-        ScriptCoreUtils.defineFunction(global, namespace, "areComputersIncluded", 0, (context, scope, thisObject, arguments) -> {
+        namespace.define("areComputersIncluded", 0, call -> {
             ScrTriggerContext triggers = this.scriptGame.requireTriggerContext();
 
             return triggers.areLeaderboardComputersIncluded();
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setComputersIncluded", 1, (context, scope, thisObject, arguments) -> {
+        namespace.define("setComputersIncluded", 1, call -> {
             this.scriptGame.checkWritable();
 
-            boolean included = ScriptCoreUtils.readBoolean(arguments, 0);
+            boolean included = call.getBoolean(0);
 
             this.scriptGame.requireTriggerContext().setLeaderboardComputersIncluded(included);
 
-            return Context.getUndefinedValue();
+            return null;
         });
     }
 
@@ -106,16 +102,16 @@ final class ScriptLeaderboardCore {
      * Reads the operand of a leaderboard without a location by its type: a unit operand for control and kills, a resource type for resources, a
      * score type for points.
      *
-     * @throws EcmaError if the type is not a leaderboard without a location or the operand does not fit the type
+     * @throws ScriptException     if the operand is not an integer
+     * @throws ScriptCoreException if the type is not a leaderboard without a location or the operand does not fit the type
      */
-    private int readOperand(int type, @NotNull Object @NotNull [] arguments) {
+    private int readOperand(int type, @NotNull ScriptCall call) throws ScriptException {
         return switch (type) {
             case TriggerActionIds.LEADERBOARD_CONTROL, TriggerActionIds.LEADERBOARD_GOAL_CONTROL, TriggerActionIds.LEADERBOARD_KILLS,
-                 TriggerActionIds.LEADERBOARD_GOAL_KILLS -> ScriptCoreUtils.readUnitOperand(arguments, 1);
-            case TriggerActionIds.LEADERBOARD_RESOURCES,
-                 TriggerActionIds.LEADERBOARD_GOAL_RESOURCES -> ScriptCoreUtils.readResourceType(arguments, 1);
-            case TriggerActionIds.LEADERBOARD_POINTS, TriggerActionIds.LEADERBOARD_GOAL_POINTS -> ScriptCoreUtils.readScoreType(arguments, 1);
-            default -> throw ScriptRuntime.rangeError(Exceptions.format("The leaderboard type {0} is not a leaderboard without a location.", type));
+                 TriggerActionIds.LEADERBOARD_GOAL_KILLS -> ScriptCoreUtils.readUnitOperand(call, 1);
+            case TriggerActionIds.LEADERBOARD_RESOURCES, TriggerActionIds.LEADERBOARD_GOAL_RESOURCES -> ScriptCoreUtils.readResourceType(call, 1);
+            case TriggerActionIds.LEADERBOARD_POINTS, TriggerActionIds.LEADERBOARD_GOAL_POINTS -> ScriptCoreUtils.readScoreType(call, 1);
+            default -> throw ScriptCoreException.newRangeError("The leaderboard type {0} is not a leaderboard without a location.", type);
         };
     }
 }

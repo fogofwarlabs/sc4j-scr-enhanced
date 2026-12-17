@@ -1,7 +1,9 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
-import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.engine.movement.MovementSystem;
+import org.fogofwarlabs.sc4j.engine.script.ScriptCall;
+import org.fogofwarlabs.sc4j.engine.script.ScriptException;
+import org.fogofwarlabs.sc4j.engine.script.ScriptNull;
 import org.fogofwarlabs.sc4j.engine.visibility.VisibilitySystem;
 import org.fogofwarlabs.sc4j.scr.content.*;
 import org.fogofwarlabs.sc4j.scr.data.format.terrain.TerrainTileset;
@@ -28,10 +30,11 @@ import org.fogofwarlabs.sc4j.scr.game.unit.finder.UnitPositioning;
 import org.fogofwarlabs.sc4j.scr.game.unit.finder.UnitSpatialIndex;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.mozilla.javascript.*;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.IntUnaryOperator;
 import java.util.function.ObjIntConsumer;
 import java.util.function.ToIntFunction;
@@ -51,26 +54,25 @@ import java.util.function.ToIntFunction;
  * the hangar), {@code isCompleted}, {@code isCloaked}, {@code isBurrowed}, {@code isInvincible} and {@code isDisabled} (the disabled status or a
  * disabling status timer).
  * <p>
- * Writes of raw amounts: {@code setHp} (the hit point routine, at least {@code 1} and at most the maximum), {@code setShields} and
- * {@code setEnergy} (at most the maximum, {@code false} for a unit without shields or energy). Writes through the routines of the trigger
- * actions and the order system: {@code setHpPercent}, {@code setShieldsPercent} and {@code setEnergyPercent} (Modify Unit Hit Points, Shield
- * Points and Energy with a percentage of the maximum), {@code setInvincible} (Set Invincibility), {@code enableDoodad} and
- * {@code disableDoodad} (Set Doodad State), {@code setResources} (Modify Unit Resource Amount, from {@code 0} to {@value #MAXIMUM_RESOURCES};
- * {@code false} for a unit that is no resource container), {@code addHangarCount(id, count)} (Modify Unit Hanger Count: up to {@code count}
- * Interceptors or Scarabs while the hangar takes another one; {@code false} for a unit without a hangar), {@code create(type, owner, x, y)}
- * (Create Unit without its failure messages; the new id or {@code -1}), {@code kill} and {@code remove} (Kill Unit and Remove Unit),
- * {@code damage(id, amount, source,
- * sourcePlayer)} (the damage routine after armor and shields: the raw amount comes off the hit points and a unit whose hit points run out
- * dies, its death and kill credited to the attacking unit {@code source} and player {@code sourcePlayer}, each {@code -1} for none; a source
- * unit is revealed to the damaged unit's owner as an attacker's is; {@code false} for a subunit), {@code applyDamage(id, amount, source,
- * sourcePlayer, weapon, damageType)} (the weapon damage routine of a full-damage hit ({@link UnitDamage#dealWeaponDamage(int, int, int, int,
- * Unit, int, Unit, int, int)}): the damage decision, hallucination, acid spores, the defensive matrix, shields, armor and the size factor of
- * the damage type, then the damage routine; the raw base amount, the attacking unit {@code source} ({@code -1} for none), the attacking
- * player {@code sourcePlayer}, the weapon ({@code -1} for none) and the {@code weapons.dat} damage type ({@code -1} for the weapon's); the hit
- * faces the source unit's heading, else the unit's own; {@code false} for a subunit), {@code move(id, x, y)} (Move Unit),
- * {@code give(id, player)} (Give Units to Player) and {@code issueOrder(id, order, target, x, y, queued)} (with {@code target} {@code -1} and
- * not queued the Order action to the position; queued or with a target unit the order system after the order requirement test, which appends
- * a queued order behind the queue of an order that takes one). A write that the routine refuses returns {@code false}.
+ * Writes of raw amounts: {@code setHp} (the hit point routine, at least {@code 1} and at most the maximum), {@code setShields} and {@code setEnergy}
+ * (at most the maximum, {@code false} for a unit without shields or energy). Writes through the routines of the trigger actions and the order system:
+ * {@code setHpPercent}, {@code setShieldsPercent} and {@code setEnergyPercent} (Modify Unit Hit Points, Shield Points and Energy with a percentage of
+ * the maximum), {@code setInvincible} (Set Invincibility), {@code enableDoodad} and {@code disableDoodad} (Set Doodad State), {@code setResources}
+ * (Modify Unit Resource Amount, from {@code 0} to {@value #MAXIMUM_RESOURCES}; {@code false} for a unit that is no resource container),
+ * {@code addHangarCount(id, count)} (Modify Unit Hanger Count: up to {@code count} Interceptors or Scarabs while the hangar takes another one;
+ * {@code false} for a unit without a hangar), {@code create(type, owner, x, y)} (Create Unit without its failure messages; the new id or {@code -1}),
+ * {@code kill} and {@code remove} (Kill Unit and Remove Unit), {@code damage(id, amount, source, sourcePlayer)} (the damage routine after armor and
+ * shields: the raw amount comes off the hit points and a unit whose hit points run out dies, its death and kill credited to the attacking unit
+ * {@code source} and player {@code sourcePlayer}, each {@code -1} for none; a source unit is revealed to the damaged unit's owner as an attacker's
+ * is; {@code false} for a subunit), {@code applyDamage(id, amount, source, sourcePlayer, weapon, damageType)} (the weapon damage routine of a
+ * full-damage hit ({@link UnitDamage#dealWeaponDamage(int, int, int, int, Unit, int, Unit, int, int)}): the damage decision, hallucination, acid
+ * spores, the defensive matrix, shields, armor and the size factor of the damage type, then the damage routine; the raw base amount, the attacking
+ * unit {@code source} ({@code -1} for none), the attacking player {@code sourcePlayer}, the weapon ({@code -1} for none) and the {@code weapons.dat}
+ * damage type ({@code -1} for the weapon's); the hit faces the source unit's heading, else the unit's own; {@code false} for a subunit),
+ * {@code move(id, x, y)} (Move Unit), {@code give(id, player)} (Give Units to Player) and {@code issueOrder(id, order, target, x, y, queued)} (with
+ * {@code target} {@code -1} and not queued the Order action to the position; queued or with a target unit the order system after the order
+ * requirement test, which appends a queued order behind the queue of an order that takes one). A write that the routine refuses returns
+ * {@code false}.
  * <p>
  * The unit fields that EUD maps read and write, as raw values with a {@code get} and a {@code set} each. The status timers count status steps
  * of eight frames: {@code StimTimer} (refreshes the speed when it starts or ends), {@code EnsnareTimer}, {@code LockdownTimer},
@@ -89,18 +91,17 @@ import java.util.function.ToIntFunction;
  * {@code getAddon} ({@code -1} for none). {@code setType(id, type)} changes the unit's type through the morph routine and returns
  * {@code false} for a subunit, a subunit type, or a type whose turret does not match the unit's.
  * <p>
- * Orders: {@code useWeapon(id, weapon)} (the use-weapon routine of the unit scripts: the bullets of the weapon toward the unit's order target,
- * two for a weapon of damage factor {@code 2}, none for a weapon without a flingy), {@code playAnimation(id, animation)} (the animation request
- * the orders make: every image of the unit's sprite switches to the iscript animation, from {@code 2} (GndAttkInit) to {@code 27} (Enable),
- * and runs it at once; an image whose request gate ignores the animation and a sprite inside a section that must not be broken keep theirs),
- * {@code getOrderQueue(id)} (the orders waiting behind the
- * current one, first to last, as records {@code order}, {@code target} and {@code targetGeneration} ({@code -1} without a live target unit),
- * {@code x}, {@code y} and {@code unitType} ({@code -1} for none)),
- * {@code getSecondaryOrder}, {@code getSecondaryOrderState} and {@code setSecondaryOrder(id, order)} (the native routine: a changed order
- * clears the state and the unit in production). {@code getButtonSet} and {@code setButtonSet} (the WORD of the unit's command card button set,
- * which the native routines of morphs, completion and burrowing write again). The construction fields as an EUD write stores them:
- * {@code HpGain} and {@code ShieldGain} (raw {@code 1/256} units added each construction frame) and {@code getPreviousHp} (the whole hit points
- * a morphing unit had, which a cancelled Zerg building gives back).
+ * Orders: {@code useWeapon(id, weapon)} (the use-weapon routine of the unit scripts: the bullets of the weapon toward the unit's order target, two
+ * for a weapon of damage factor {@code 2}, none for a weapon without a flingy), {@code playAnimation(id, animation)} (the animation request the
+ * orders make: every image of the unit's sprite switches to the iscript animation, from {@code 2} (GndAttkInit) to {@code 27} (Enable), and runs it
+ * at once; an image whose request gate ignores the animation and a sprite inside a section that must not be broken keep theirs),
+ * {@code getOrderQueue(id)} (the orders waiting behind the current one, first to last, as records {@code order}, {@code target} and
+ * {@code targetGeneration} ({@code -1} without a live target unit), {@code x}, {@code y} and {@code unitType} ({@code -1} for none)),
+ * {@code getSecondaryOrder}, {@code getSecondaryOrderState} and {@code setSecondaryOrder(id, order)} (the native routine: a changed order clears the
+ * state and the unit in production). {@code getButtonSet} and {@code setButtonSet} (the WORD of the unit's command card button set, which the native
+ * routines of morphs, completion and burrowing write again). The construction fields as an EUD write stores them: {@code HpGain} and
+ * {@code ShieldGain} (raw {@code 1/256} units added each construction frame) and {@code getPreviousHp} (the whole hit points a morphing unit had,
+ * which a cancelled Zerg building gives back).
  * <p>
  * Stats of single units, which last while the unit lives ({@link ScriptUnitStats}): {@code getWeaponRange(id, weapon)} (the maximum range the
  * simulation uses), {@code getWeaponRangeBonus} and {@code setWeaponRangeBonus} (pixels added to the maximum range of the unit's weapons and of
@@ -126,10 +127,12 @@ final class ScriptUnitCore {
      * The fixed-point shift of hit points, shields and energy.
      */
     private static final int FIXED_POINT_SHIFT = 8;
+
     /**
      * The largest resource amount of a resource container, a WORD.
      */
     private static final int MAXIMUM_RESOURCES = 0xFFFF;
+
     /**
      * The largest value of a BYTE field, and the mask of a byte.
      */
@@ -138,25 +141,16 @@ final class ScriptUnitCore {
      * The largest value of a WORD field.
      */
     private static final int WORD_MAXIMUM = 0xFFFF;
+
     /**
      * The damage divisor of a full-damage hit.
      */
     private static final int FULL_DAMAGE_DIVISOR = 1;
+
     /**
      * The largest speed percentage of a unit.
      */
     private static final int MAXIMUM_SPEED_PERCENT = 10000;
-
-    private final @NotNull ScriptGame scriptGame;
-
-    /**
-     * Creates a {@link ScriptUnitCore} instance.
-     *
-     * @param scriptGame the game binding
-     */
-    ScriptUnitCore(@NotNull ScriptGame scriptGame) {
-        this.scriptGame = scriptGame;
-    }
 
     /**
      * Checks whether a slot holds a live unit.
@@ -179,15 +173,12 @@ final class ScriptUnitCore {
      * Creates the array of the live units of a selection: the units of its positions up to the first empty one, in position order, without the
      * units that are not live.
      *
-     * @param context   the current context
-     * @param global    the global scope
      * @param pool      the unit pool
      * @param selection the pool index at a position from {@code 0} to {@link UnitSelection#MAXIMUM_SELECTED} minus one, {@code 0} for an empty position
-     * @return the array of the unit ids
+     * @return the unit ids
      */
-    static @NotNull Scriptable createSelectionIds(@NotNull Context context, @NotNull Scriptable global, @NotNull UnitPool pool,
-                                                  @NotNull IntUnaryOperator selection) {
-        List<Object> ids = new ArrayList<>();
+    static @NotNull List<Integer> createSelectionIds(@NotNull UnitPool pool, @NotNull IntUnaryOperator selection) {
+        List<Integer> ids = new ArrayList<>();
 
         for (int position = 0; position < UnitSelection.MAXIMUM_SELECTED; position++) {
             int id = selection.applyAsInt(position);
@@ -197,117 +188,125 @@ final class ScriptUnitCore {
             }
 
             if (isLive(pool, id)) {
-                ids.add((double) id);
+                ids.add(id);
             }
         }
 
-        return context.newArray(global, ids.toArray());
+        return ids;
+    }
+
+    private final @NotNull ScriptGame scriptGame;
+
+    /**
+     * Creates a {@link ScriptUnitCore} instance.
+     *
+     * @param scriptGame the game binding
+     */
+    ScriptUnitCore(@NotNull ScriptGame scriptGame) {
+        this.scriptGame = scriptGame;
     }
 
     /**
      * Defines the functions of {@code core.unit}.
      *
-     * @param namespace the namespace object
-     * @param global    the global scope
+     * @param namespace the namespace
      */
-    void define(@NotNull Scriptable namespace, @NotNull Scriptable global) {
-        ScriptCoreUtils.defineFunction(global, namespace, "getCapacity", 0,
-                                       (context, scope, thisObject, arguments) -> (double) this.getPool().getCapacity());
-        ScriptCoreUtils.defineFunction(global, namespace, "getIds", 0, (context, scope, thisObject, arguments) -> {
+    void define(@NotNull ScriptCoreNamespace namespace) {
+        namespace.define("getCapacity", 0, call -> (double) this.getPool().getCapacity());
+        namespace.define("getIds", 0, call -> {
             UnitPool pool = this.getPool();
-            List<Object> ids = new ArrayList<>();
+            List<Integer> ids = new ArrayList<>();
 
             for (int id = 1; id <= pool.getCapacity(); id++) {
                 if (isLive(pool, id)) {
-                    ids.add((double) id);
+                    ids.add(id);
                 }
             }
 
-            return context.newArray(global, ids.toArray());
+            return ids;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "exists", 1, (context, scope, thisObject, arguments) -> {
-            int id = ScriptCoreUtils.readInteger(arguments, 0);
+        namespace.define("exists", 1, call -> {
+            int id = call.getInt(0);
 
             return isLive(this.getPool(), id);
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "getGeneration", 1, (context, scope, thisObject, arguments) -> {
+        namespace.define("getGeneration", 1, call -> {
             UnitPool pool = this.getPool();
-            int id = ScriptCoreUtils.readInteger(arguments, 0);
+            int id = call.getInt(0);
 
             if (id < 1 || id > pool.getCapacity()) {
-                throw ScriptRuntime.rangeError(Exceptions.format("The unit slot {0} is not from 1 to {1}.", id, pool.getCapacity()));
+                throw ScriptCoreException.newRangeError("The unit slot {0} is not from 1 to {1}.", id, pool.getCapacity());
             }
 
             return (double) pool.getGeneration(id);
         });
 
-        this.defineReads(namespace, global);
-        this.defineWrites(namespace, global);
-        this.defineStatusFunctions(namespace, global);
-        this.defineProductionFunctions(namespace, global);
-        this.defineMovementFunctions(namespace, global);
-        this.defineVisionFunctions(namespace, global);
-        this.defineOrderFunctions(namespace, global);
-        this.defineFinderFunctions(namespace, global);
-        this.defineStatFunctions(namespace, global);
+        this.defineReads(namespace);
+        this.defineWrites(namespace);
+        this.defineStatusFunctions(namespace);
+        this.defineProductionFunctions(namespace);
+        this.defineMovementFunctions(namespace);
+        this.defineVisionFunctions(namespace);
+        this.defineOrderFunctions(namespace);
+        this.defineFinderFunctions(namespace);
+        this.defineStatFunctions(namespace);
     }
 
-    private void defineReads(@NotNull Scriptable namespace, @NotNull Scriptable global) {
-        this.defineRead(namespace, global, "getType", Unit::getUnitId);
-        this.defineRead(namespace, global, "getOwner", Unit::getOwnerIndex);
-        this.defineRead(namespace, global, "getX", Unit::getPositionX);
-        this.defineRead(namespace, global, "getY", Unit::getPositionY);
-        this.defineRead(namespace, global, "getHp", Unit::getHitPoints);
-        this.defineRead(namespace, global, "getShields", Unit::getShieldPoints);
-        this.defineRead(namespace, global, "getEnergy", Unit::getEnergy);
-        this.defineRead(namespace, global, "getMaxEnergy", this::getMaximumEnergy);
-        this.defineRead(namespace, global, "getOrder", Unit::getPrimaryOrder);
-        this.defineRead(namespace, global, "getTarget", unit -> {
+    private void defineReads(@NotNull ScriptCoreNamespace namespace) {
+        this.defineRead(namespace, "getType", Unit::getUnitId);
+        this.defineRead(namespace, "getOwner", Unit::getOwnerIndex);
+        this.defineRead(namespace, "getX", Unit::getPositionX);
+        this.defineRead(namespace, "getY", Unit::getPositionY);
+        this.defineRead(namespace, "getHp", Unit::getHitPoints);
+        this.defineRead(namespace, "getShields", Unit::getShieldPoints);
+        this.defineRead(namespace, "getEnergy", Unit::getEnergy);
+        this.defineRead(namespace, "getMaxEnergy", this::getMaximumEnergy);
+        this.defineRead(namespace, "getOrder", Unit::getPrimaryOrder);
+        this.defineRead(namespace, "getTarget", unit -> {
             Unit target = unit.getOrderTargetUnit();
 
             return target != null && isLive(this.getPool(), target.getIndex()) ? target.getIndex() : ScriptCoreUtils.NO_ID;
         });
-        this.defineRead(namespace, global, "getTargetX", Unit::getOrderTargetX);
-        this.defineRead(namespace, global, "getTargetY", Unit::getOrderTargetY);
-        this.defineRead(namespace, global, "getStatus", Unit::getStatus);
-        this.defineRead(namespace, global, "getImageType", unit -> {
+        this.defineRead(namespace, "getTargetX", Unit::getOrderTargetX);
+        this.defineRead(namespace, "getTargetY", Unit::getOrderTargetY);
+        this.defineRead(namespace, "getStatus", Unit::getStatus);
+        this.defineRead(namespace, "getImageType", unit -> {
             Sprite sprite = unit.getSpriteOrNull();
             SpriteImage image = sprite == null ? null : sprite.getMainImage();
 
             return image == null ? ScriptCoreUtils.NO_ID : image.getImageTypeId();
         });
-        this.defineRead(namespace, global, "getSprite", unit -> {
+        this.defineRead(namespace, "getSprite", unit -> {
             Sprite sprite = unit.getSpriteOrNull();
 
             return sprite == null ? ScriptCoreUtils.NO_ID : sprite.getPoolIndex();
         });
-        this.defineRead(namespace, global, "getResources", Unit::getResources);
-        this.defineRead(namespace, global, "getHangarCount", unit -> unit.getHangarCount(false) + unit.getHangarCount(true));
+        this.defineRead(namespace, "getResources", Unit::getResources);
+        this.defineRead(namespace, "getHangarCount", unit -> unit.getHangarCount(false) + unit.getHangarCount(true));
 
-        this.defineStatusRead(namespace, global, "isCompleted", UnitStatusFlags.COMPLETED);
-        this.defineStatusRead(namespace, global, "isCloaked", UnitStatusFlags.CLOAKED | UnitStatusFlags.PASSIVELY_CLOAKED);
-        this.defineStatusRead(namespace, global, "isBurrowed", UnitStatusFlags.BURROWED);
-        this.defineStatusRead(namespace, global, "isInvincible", UnitStatusFlags.INVINCIBLE);
-        ScriptCoreUtils.defineFunction(global, namespace, "isDisabled", 1,
-                                       (context, scope, thisObject, arguments) -> UnitOrderEligibility.isDisabled(this.readUnit(arguments, 0)));
+        this.defineStatusRead(namespace, "isCompleted", UnitStatusFlags.COMPLETED);
+        this.defineStatusRead(namespace, "isCloaked", UnitStatusFlags.CLOAKED | UnitStatusFlags.PASSIVELY_CLOAKED);
+        this.defineStatusRead(namespace, "isBurrowed", UnitStatusFlags.BURROWED);
+        this.defineStatusRead(namespace, "isInvincible", UnitStatusFlags.INVINCIBLE);
+        namespace.define("isDisabled", 1, call -> UnitOrderEligibility.isDisabled(this.readUnit(call, 0)));
     }
 
-    private void defineWrites(@NotNull Scriptable namespace, @NotNull Scriptable global) {
-        ScriptCoreUtils.defineFunction(global, namespace, "setHp", 2, (context, scope, thisObject, arguments) -> {
+    private void defineWrites(@NotNull ScriptCoreNamespace namespace) {
+        namespace.define("setHp", 2, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
-            int hitPoints = this.readAmount(arguments, 1);
+            Unit unit = this.readUnit(call, 0);
+            int hitPoints = this.readAmount(call, 1);
 
             this.getGame().getUnitHealth().setHitPoints(unit, Math.max(hitPoints, 1), this.scriptGame.getInstructionLimit());
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setShields", 2, (context, scope, thisObject, arguments) -> {
+        namespace.define("setShields", 2, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
-            int shields = this.readAmount(arguments, 1);
+            Unit unit = this.readUnit(call, 0);
+            int shields = this.readAmount(call, 1);
 
             if (this.getUnitTypes().getShieldEnabled(unit.getUnitId()) == 0) {
                 return false;
@@ -317,11 +316,11 @@ final class ScriptUnitCore {
 
             return true;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setEnergy", 2, (context, scope, thisObject, arguments) -> {
+        namespace.define("setEnergy", 2, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
-            int energy = this.readAmount(arguments, 1);
+            Unit unit = this.readUnit(call, 0);
+            int energy = this.readAmount(call, 1);
 
             if (!UnitTypeTraitsUtils.isSpellcaster(this.getUnitTypes(), unit)) {
                 return false;
@@ -331,96 +330,96 @@ final class ScriptUnitCore {
 
             return true;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setHpPercent", 2, (context, scope, thisObject, arguments) -> {
+        namespace.define("setHpPercent", 2, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
-            int percent = this.readAmount(arguments, 1);
+            Unit unit = this.readUnit(call, 0);
+            int percent = this.readAmount(call, 1);
 
             this.getGame().getTriggerUnitActions().modifyHitPoints(unit, percent, this.scriptGame.getInstructionLimit());
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setShieldsPercent", 2, (context, scope, thisObject, arguments) -> {
+        namespace.define("setShieldsPercent", 2, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
+            Unit unit = this.readUnit(call, 0);
 
-            return this.getGame().getTriggerUnitActions().modifyShields(unit, this.readAmount(arguments, 1));
+            return this.getGame().getTriggerUnitActions().modifyShields(unit, this.readAmount(call, 1));
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setEnergyPercent", 2, (context, scope, thisObject, arguments) -> {
+        namespace.define("setEnergyPercent", 2, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
+            Unit unit = this.readUnit(call, 0);
 
-            return this.getGame().getTriggerUnitActions().modifyEnergy(unit, this.readAmount(arguments, 1));
+            return this.getGame().getTriggerUnitActions().modifyEnergy(unit, this.readAmount(call, 1));
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setInvincible", 2, (context, scope, thisObject, arguments) -> {
+        namespace.define("setInvincible", 2, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
-            boolean invincible = ScriptCoreUtils.readBoolean(arguments, 1);
+            Unit unit = this.readUnit(call, 0);
+            boolean invincible = call.getBoolean(1);
 
             this.getGame().getTriggerUnitActions().setInvincible(unit, invincible);
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "enableDoodad", 1, (context, scope, thisObject, arguments) -> {
+        namespace.define("enableDoodad", 1, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
+            Unit unit = this.readUnit(call, 0);
 
             this.getGame().getTriggerUnitActions().enableDoodad(unit, this.scriptGame.getInstructionLimit());
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "disableDoodad", 1, (context, scope, thisObject, arguments) -> {
+        namespace.define("disableDoodad", 1, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
+            Unit unit = this.readUnit(call, 0);
 
             this.getGame().getTriggerUnitActions().disableDoodad(unit, this.scriptGame.getInstructionLimit());
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setResources", 2, (context, scope, thisObject, arguments) -> {
+        namespace.define("setResources", 2, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
-            int amount = this.readAmount(arguments, 1);
+            Unit unit = this.readUnit(call, 0);
+            int amount = this.readAmount(call, 1);
 
             if (amount > MAXIMUM_RESOURCES) {
-                throw ScriptRuntime.rangeError(Exceptions.format("The resource amount {0} is above {1}.", amount, MAXIMUM_RESOURCES));
+                throw ScriptCoreException.newRangeError("The resource amount {0} is above {1}.", amount, MAXIMUM_RESOURCES);
             }
 
             return this.getGame().getTriggerUnitActions().modifyResources(unit, amount, this.scriptGame.getInstructionLimit());
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "addHangarCount", 2, (context, scope, thisObject, arguments) -> {
+        namespace.define("addHangarCount", 2, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
-            int count = this.readAmount(arguments, 1);
+            Unit unit = this.readUnit(call, 0);
+            int count = this.readAmount(call, 1);
 
             return this.getGame().getTriggerUnitActions().modifyHangar(unit, count, this.scriptGame.getInstructionLimit());
         });
 
-        ScriptCoreUtils.defineFunction(global, namespace, "create", 4, (context, scope, thisObject, arguments) -> {
+        namespace.define("create", 4, call -> {
             this.scriptGame.checkWritable();
 
-            return (double) this.createUnit(arguments);
+            return (double) this.createUnit(call);
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "kill", 1, (context, scope, thisObject, arguments) -> {
+        namespace.define("kill", 1, call -> {
             this.scriptGame.checkWritable();
 
-            return this.removeUnit(this.readUnit(arguments, 0), false);
+            return this.removeUnit(this.readUnit(call, 0), false);
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "damage", 4, (context, scope, thisObject, arguments) -> {
+        namespace.define("damage", 4, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
-            int amount = this.readAmount(arguments, 1);
-            Unit source = ScriptCoreUtils.readInteger(arguments, 2) == ScriptCoreUtils.NO_ID ? null : this.readUnit(arguments, 2);
-            int sourcePlayer = ScriptCoreUtils.readInteger(arguments, 3);
+            Unit unit = this.readUnit(call, 0);
+            int amount = this.readAmount(call, 1);
+            Unit source = call.getInt(2) == ScriptCoreUtils.NO_ID ? null : this.readUnit(call, 2);
+            int sourcePlayer = call.getInt(3);
 
             if (sourcePlayer != ScriptCoreUtils.NO_ID) {
                 ScriptCoreUtils.requireId("player", sourcePlayer, PlayerTable.PLAYER_SLOTS);
@@ -434,16 +433,15 @@ final class ScriptUnitCore {
 
             return true;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "applyDamage", 6, (context, scope, thisObject, arguments) -> {
+        namespace.define("applyDamage", 6, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
-            int amount = this.readAmount(arguments, 1);
-            Unit source = ScriptCoreUtils.readInteger(arguments, 2) == ScriptCoreUtils.NO_ID ? null : this.readUnit(arguments, 2);
-            int sourcePlayer = ScriptCoreUtils.requireId("player", ScriptCoreUtils.readInteger(arguments, 3), PlayerTable.PLAYER_SLOTS);
-            int weapon = ScriptCoreUtils.readInteger(arguments, 4) == ScriptCoreUtils.NO_ID ? ScriptCoreUtils.NO_ID
-                                                                                            : ScriptBulletCore.readWeapon(arguments, 4);
-            int damageType = ScriptCoreUtils.readInteger(arguments, 5);
+            Unit unit = this.readUnit(call, 0);
+            int amount = this.readAmount(call, 1);
+            Unit source = call.getInt(2) == ScriptCoreUtils.NO_ID ? null : this.readUnit(call, 2);
+            int sourcePlayer = ScriptCoreUtils.requireId("player", call.getInt(3), PlayerTable.PLAYER_SLOTS);
+            int weapon = call.getInt(4) == ScriptCoreUtils.NO_ID ? ScriptCoreUtils.NO_ID : ScriptBulletCore.readWeapon(call, 4);
+            int damageType = call.getInt(5);
 
             if (damageType == ScriptCoreUtils.NO_ID && weapon != ScriptCoreUtils.NO_ID) {
                 damageType = this.getGame().requireGameData().getWeaponTypes().getDamageType(weapon);
@@ -462,47 +460,46 @@ final class ScriptUnitCore {
 
             return true;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "remove", 1, (context, scope, thisObject, arguments) -> {
+        namespace.define("remove", 1, call -> {
             this.scriptGame.checkWritable();
 
-            return this.removeUnit(this.readUnit(arguments, 0), true);
+            return this.removeUnit(this.readUnit(call, 0), true);
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "move", 3, (context, scope, thisObject, arguments) -> {
+        namespace.define("move", 3, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
+            Unit unit = this.readUnit(call, 0);
 
-            return this.moveUnit(unit, ScriptCoreUtils.readInteger(arguments, 1), ScriptCoreUtils.readInteger(arguments, 2));
+            return this.moveUnit(unit, call.getInt(1), call.getInt(2));
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "give", 2, (context, scope, thisObject, arguments) -> {
+        namespace.define("give", 2, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
-            int owner = ScriptCoreUtils.requireId("player", ScriptCoreUtils.readInteger(arguments, 1), PlayerTable.PLAYER_SLOTS);
+            Unit unit = this.readUnit(call, 0);
+            int owner = ScriptCoreUtils.requireId("player", call.getInt(1), PlayerTable.PLAYER_SLOTS);
 
             return this.getGame().getUnitOwnership().giveUnit(unit, owner, this.scriptGame.getInstructionLimit());
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "issueOrder", 6, (context, scope, thisObject, arguments) -> {
+        namespace.define("issueOrder", 6, call -> {
             this.scriptGame.checkWritable();
-            this.issueOrder(arguments);
+            this.issueOrder(call);
 
-            return Context.getUndefinedValue();
+            return null;
         });
     }
 
     /**
      * Defines the status timers, the cooldowns and the kill count.
      */
-    private void defineStatusFunctions(@NotNull Scriptable namespace, @NotNull Scriptable global) {
+    private void defineStatusFunctions(@NotNull ScriptCoreNamespace namespace) {
         UnitSpells spells = this.getGame().getUnitSpells();
 
-        ScriptCoreUtils.defineFunction(global, namespace, "getStimTimer", 1,
-                                       (context, scope, thisObject, arguments) -> (double) this.readUnit(arguments, 0).getSpeedIncreaseByte());
-        ScriptCoreUtils.defineFunction(global, namespace, "setStimTimer", 2, (context, scope, thisObject, arguments) -> {
+        namespace.define("getStimTimer", 1, call -> (double) this.readUnit(call, 0).getSpeedIncreaseByte());
+        namespace.define("setStimTimer", 2, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
-            int timer = this.readValue(arguments, 1, BYTE_MAXIMUM);
+            Unit unit = this.readUnit(call, 0);
+            int timer = this.readValue(call, 1, BYTE_MAXIMUM);
             int previous = unit.getSpeedIncreaseByte();
 
             unit.setSpeedIncreaseByte(timer);
@@ -511,30 +508,27 @@ final class ScriptUnitCore {
                 this.getGame().getEngineGame().getSystem(MovementSystem.KEY).recalculateSpeed(unit);
             }
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        this.defineStatusTimer(namespace, global, "EnsnareTimer", Unit::getSpeedDecreaseByte, Unit::setSpeedDecreaseByte, spells::applyEnsnare,
-                               spells::removeEnsnare);
-        this.defineStatusTimer(namespace, global, "LockdownTimer", Unit::getLockdownTimer, Unit::setLockdownTimer, spells::applyLockdown,
-                               spells::removeLockdown);
-        this.defineStatusTimer(namespace, global, "StasisTimer", Unit::getStasisTimer, Unit::setStasisTimer, spells::applyStasis,
-                               spells::removeStasis);
-        this.defineStatusTimer(namespace, global, "MaelstromTimer", Unit::getMaelstromTimer, Unit::setMaelstromTimer, spells::applyMaelstrom,
-                               spells::removeMaelstrom);
-        this.defineStatusTimer(namespace, global, "PlagueTimer", Unit::getPlagueTimer, Unit::setPlagueTimer, spells::applyPlague,
-                               (unit, instructionLimit) -> spells.removePlague(unit));
-        this.defineStatusTimer(namespace, global, "IrradiateTimer", Unit::getIrradiateTimer, Unit::setIrradiateTimer,
-                               (unit, instructionLimit) -> spells.applyIrradiation(unit.getIrradiatedBy(), unit.getIrradiateOwner(), unit,
-                                                                                   instructionLimit),
+        this.defineStatusTimer(namespace, "EnsnareTimer", Unit::getSpeedDecreaseByte, Unit::setSpeedDecreaseByte,
+                               spells::applyEnsnare, spells::removeEnsnare);
+        this.defineStatusTimer(namespace, "LockdownTimer", Unit::getLockdownTimer, Unit::setLockdownTimer,
+                               spells::applyLockdown, spells::removeLockdown);
+        this.defineStatusTimer(namespace, "StasisTimer", Unit::getStasisTimer, Unit::setStasisTimer, spells::applyStasis, spells::removeStasis);
+        this.defineStatusTimer(namespace, "MaelstromTimer", Unit::getMaelstromTimer, Unit::setMaelstromTimer,
+                               spells::applyMaelstrom, spells::removeMaelstrom);
+        this.defineStatusTimer(namespace, "PlagueTimer", Unit::getPlagueTimer, Unit::setPlagueTimer,
+                               spells::applyPlague, (unit, instructionLimit) -> spells.removePlague(unit));
+        this.defineStatusTimer(namespace, "IrradiateTimer", Unit::getIrradiateTimer, Unit::setIrradiateTimer,
+                               (unit, instructionLimit) -> spells.applyIrradiation(unit.getIrradiatedBy(), unit.getIrradiateOwner(), unit, instructionLimit),
                                (unit, instructionLimit) -> spells.removeIrradiate(unit));
 
-        ScriptCoreUtils.defineFunction(global, namespace, "getDefensiveMatrixTimer", 1,
-                                       (context, scope, thisObject, arguments) -> (double) this.readUnit(arguments, 0).getDefensiveMatrixTimer());
-        ScriptCoreUtils.defineFunction(global, namespace, "setDefensiveMatrixTimer", 2, (context, scope, thisObject, arguments) -> {
+        namespace.define("getDefensiveMatrixTimer", 1, call -> (double) this.readUnit(call, 0).getDefensiveMatrixTimer());
+        namespace.define("setDefensiveMatrixTimer", 2, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
-            int timer = this.readValue(arguments, 1, BYTE_MAXIMUM);
+            Unit unit = this.readUnit(call, 0);
+            int timer = this.readValue(call, 1, BYTE_MAXIMUM);
             int previous = unit.getDefensiveMatrixTimer();
 
             if (timer == 0) {
@@ -542,7 +536,7 @@ final class ScriptUnitCore {
                     spells.dealDefensiveMatrixDamage(unit, unit.getDefensiveMatrixHealth(), this.scriptGame.getInstructionLimit());
                 }
 
-                return Context.getUndefinedValue();
+                return null;
             }
 
             unit.setDefensiveMatrixTimer(timer);
@@ -551,49 +545,48 @@ final class ScriptUnitCore {
                 spells.createDefensiveMatrixImage(unit, this.scriptGame.getInstructionLimit());
             }
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        this.defineFieldWrite(namespace, global, "DefensiveMatrixHp", Unit::getDefensiveMatrixHealth, Unit::setDefensiveMatrixHealth, WORD_MAXIMUM);
+        this.defineFieldWrite(namespace, "DefensiveMatrixHp", Unit::getDefensiveMatrixHealth, Unit::setDefensiveMatrixHealth, WORD_MAXIMUM);
 
-        ScriptCoreUtils.defineFunction(global, namespace, "getAcidSporeCount", 1,
-                                       (context, scope, thisObject, arguments) -> (double) this.readUnit(arguments, 0).getAcidSporeCount());
-        ScriptCoreUtils.defineFunction(global, namespace, "setAcidSporeCount", 2, (context, scope, thisObject, arguments) -> {
+        namespace.define("getAcidSporeCount", 1, call -> (double) this.readUnit(call, 0).getAcidSporeCount());
+        namespace.define("setAcidSporeCount", 2, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
-            int count = this.readValue(arguments, 1, BYTE_MAXIMUM);
+            Unit unit = this.readUnit(call, 0);
+            int count = this.readValue(call, 1, BYTE_MAXIMUM);
 
             if (count == 0) {
                 if (unit.getAcidSporeCount() != 0) {
                     spells.removeAcidSpores(unit);
                 }
 
-                return Context.getUndefinedValue();
+                return null;
             }
 
             unit.setAcidSporeCount(count);
             spells.updateAcidSporeImage(unit, this.scriptGame.getInstructionLimit());
 
-            return Context.getUndefinedValue();
+            return null;
         });
 
-        this.defineFieldWrite(namespace, global, "StormTimer", Unit::getStormTimer, Unit::setStormTimer, BYTE_MAXIMUM);
-        this.defineFieldWrite(namespace, global, "RemoveTimer", Unit::getRemainingLifetime, Unit::setRemainingLifetime, WORD_MAXIMUM);
-        this.defineFieldWrite(namespace, global, "ParasiteFlags", Unit::getParasiteFlags, Unit::setParasiteFlags, BYTE_MAXIMUM);
-        this.defineFieldWrite(namespace, global, "BlindFlags", Unit::getBlindnessState, Unit::setBlindnessState, BYTE_MAXIMUM);
-        this.defineCooldown(namespace, global, "GroundCooldown", Unit.GROUND_COOLDOWN_SHIFT);
-        this.defineCooldown(namespace, global, "AirCooldown", Unit.AIR_COOLDOWN_SHIFT);
-        this.defineCooldown(namespace, global, "SpellCooldown", Unit.SPELL_COOLDOWN_SHIFT);
-        this.defineFieldWrite(namespace, global, "KillCount", Unit::getKillCount, Unit::setKillCount, BYTE_MAXIMUM);
+        this.defineFieldWrite(namespace, "StormTimer", Unit::getStormTimer, Unit::setStormTimer, BYTE_MAXIMUM);
+        this.defineFieldWrite(namespace, "RemoveTimer", Unit::getRemainingLifetime, Unit::setRemainingLifetime, WORD_MAXIMUM);
+        this.defineFieldWrite(namespace, "ParasiteFlags", Unit::getParasiteFlags, Unit::setParasiteFlags, BYTE_MAXIMUM);
+        this.defineFieldWrite(namespace, "BlindFlags", Unit::getBlindnessState, Unit::setBlindnessState, BYTE_MAXIMUM);
+        this.defineCooldown(namespace, "GroundCooldown", Unit.GROUND_COOLDOWN_SHIFT);
+        this.defineCooldown(namespace, "AirCooldown", Unit.AIR_COOLDOWN_SHIFT);
+        this.defineCooldown(namespace, "SpellCooldown", Unit.SPELL_COOLDOWN_SHIFT);
+        this.defineFieldWrite(namespace, "KillCount", Unit::getKillCount, Unit::setKillCount, BYTE_MAXIMUM);
     }
 
     /**
      * Defines the build queue, the remaining times, the research, the upgrade, the add-on, the rally point and the unit type change.
      */
-    private void defineProductionFunctions(@NotNull Scriptable namespace, @NotNull Scriptable global) {
-        ScriptCoreUtils.defineFunction(global, namespace, "getBuildQueue", 1, (context, scope, thisObject, arguments) -> {
-            Unit unit = this.readUnit(arguments, 0);
-            List<Object> types = new ArrayList<>();
+    private void defineProductionFunctions(@NotNull ScriptCoreNamespace namespace) {
+        namespace.define("getBuildQueue", 1, call -> {
+            Unit unit = this.readUnit(call, 0);
+            List<Integer> types = new ArrayList<>();
 
             for (int offset = 0; offset < Unit.BUILD_QUEUE_SLOTS; offset++) {
                 int type = unit.getBuildQueueUnitType(Math.floorMod(unit.getBuildQueueIndex() + offset, Unit.BUILD_QUEUE_SLOTS));
@@ -602,28 +595,26 @@ final class ScriptUnitCore {
                     break;
                 }
 
-                types.add((double) type);
+                types.add(type);
             }
 
-            return context.newArray(global, types.toArray());
+            return types;
         });
-        this.defineFieldWrite(namespace, global, "RemainingBuildTime", Unit::getRemainingBuildTime, Unit::setRemainingBuildTime, WORD_MAXIMUM);
-        this.defineFieldWrite(namespace, global, "RemainingResearchTime", Unit::getUpgradeResearchTime, Unit::setUpgradeResearchTime, WORD_MAXIMUM);
-        this.defineRead(namespace, global, "getResearch",
-                        unit -> unit.getResearchType() < ScrTechIds.NONE ? unit.getResearchType() : ScriptCoreUtils.NO_ID);
-        this.defineRead(namespace, global, "getUpgrade",
-                        unit -> unit.getUpgradeType() < ScrUpgradeIds.NONE ? unit.getUpgradeType() : ScriptCoreUtils.NO_ID);
-        this.defineRead(namespace, global, "getAddon", unit -> this.toId(unit.getAddon()));
+        this.defineFieldWrite(namespace, "RemainingBuildTime", Unit::getRemainingBuildTime, Unit::setRemainingBuildTime, WORD_MAXIMUM);
+        this.defineFieldWrite(namespace, "RemainingResearchTime", Unit::getUpgradeResearchTime, Unit::setUpgradeResearchTime, WORD_MAXIMUM);
+        this.defineRead(namespace, "getResearch", unit -> unit.getResearchType() < ScrTechIds.NONE ? unit.getResearchType() : ScriptCoreUtils.NO_ID);
+        this.defineRead(namespace, "getUpgrade", unit -> unit.getUpgradeType() < ScrUpgradeIds.NONE ? unit.getUpgradeType() : ScriptCoreUtils.NO_ID);
+        this.defineRead(namespace, "getAddon", unit -> this.toId(unit.getAddon()));
 
-        this.defineRead(namespace, global, "getRallyX", Unit::getRallyPositionX);
-        this.defineRead(namespace, global, "getRallyY", Unit::getRallyPositionY);
-        this.defineRead(namespace, global, "getRallyUnit", unit -> this.toId(unit.getRallyTargetUnit()));
-        ScriptCoreUtils.defineFunction(global, namespace, "setRallyPosition", 3, (context, scope, thisObject, arguments) -> {
+        this.defineRead(namespace, "getRallyX", Unit::getRallyPositionX);
+        this.defineRead(namespace, "getRallyY", Unit::getRallyPositionY);
+        this.defineRead(namespace, "getRallyUnit", unit -> this.toId(unit.getRallyTargetUnit()));
+        namespace.define("setRallyPosition", 3, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
-            int positionX = this.readValue(arguments, 1, WORD_MAXIMUM);
-            int positionY = this.readValue(arguments, 2, WORD_MAXIMUM);
+            Unit unit = this.readUnit(call, 0);
+            int positionX = this.readValue(call, 1, WORD_MAXIMUM);
+            int positionY = this.readValue(call, 2, WORD_MAXIMUM);
 
             if (!this.getUnitTypes().isRallyProducer(unit.getUnitId())) {
                 return false;
@@ -634,11 +625,11 @@ final class ScriptUnitCore {
 
             return true;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setRallyUnit", 2, (context, scope, thisObject, arguments) -> {
+        namespace.define("setRallyUnit", 2, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
-            Unit target = ScriptCoreUtils.readInteger(arguments, 1) == ScriptCoreUtils.NO_ID ? null : this.readUnit(arguments, 1);
+            Unit unit = this.readUnit(call, 0);
+            Unit target = call.getInt(1) == ScriptCoreUtils.NO_ID ? null : this.readUnit(call, 1);
 
             if (!this.getUnitTypes().isRallyProducer(unit.getUnitId())) {
                 return false;
@@ -649,11 +640,11 @@ final class ScriptUnitCore {
             return true;
         });
 
-        ScriptCoreUtils.defineFunction(global, namespace, "setType", 2, (context, scope, thisObject, arguments) -> {
+        namespace.define("setType", 2, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
-            int type = ScriptCoreUtils.requireId("unit type", ScriptCoreUtils.readInteger(arguments, 1), ScrUnitIds.NONE);
+            Unit unit = this.readUnit(call, 0);
+            int type = ScriptCoreUtils.requireId("unit type", call.getInt(1), ScrUnitIds.NONE);
 
             return this.changeType(unit, type);
         });
@@ -662,33 +653,33 @@ final class ScriptUnitCore {
     /**
      * Defines the direction, the speeds and the movement target.
      */
-    private void defineMovementFunctions(@NotNull Scriptable namespace, @NotNull Scriptable global) {
-        this.defineRead(namespace, global, "getDirection", Unit::getHeading);
-        ScriptCoreUtils.defineFunction(global, namespace, "setDirection", 2, (context, scope, thisObject, arguments) -> {
+    private void defineMovementFunctions(@NotNull ScriptCoreNamespace namespace) {
+        this.defineRead(namespace, "getDirection", Unit::getHeading);
+        namespace.define("setDirection", 2, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
-            int direction = this.readValue(arguments, 1, BYTE_MAXIMUM);
+            Unit unit = this.readUnit(call, 0);
+            int direction = this.readValue(call, 1, BYTE_MAXIMUM);
 
             unit.resetDirection(this.getGame(), direction);
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        this.defineRead(namespace, global, "getCurrentSpeed", Unit::getCurrentSpeed);
-        this.defineRead(namespace, global, "getTopSpeed", Unit::getTopSpeed);
-        this.defineRead(namespace, global, "getMoveTargetX", Unit::getMovementDestinationX);
-        this.defineRead(namespace, global, "getMoveTargetY", Unit::getMovementDestinationY);
-        ScriptCoreUtils.defineFunction(global, namespace, "setMoveTarget", 3, (context, scope, thisObject, arguments) -> {
+        this.defineRead(namespace, "getCurrentSpeed", Unit::getCurrentSpeed);
+        this.defineRead(namespace, "getTopSpeed", Unit::getTopSpeed);
+        this.defineRead(namespace, "getMoveTargetX", Unit::getMovementDestinationX);
+        this.defineRead(namespace, "getMoveTargetY", Unit::getMovementDestinationY);
+        namespace.define("setMoveTarget", 3, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
-            int positionX = this.readValue(arguments, 1, WORD_MAXIMUM);
-            int positionY = this.readValue(arguments, 2, WORD_MAXIMUM);
+            Unit unit = this.readUnit(call, 0);
+            int positionX = this.readValue(call, 1, WORD_MAXIMUM);
+            int positionY = this.readValue(call, 2, WORD_MAXIMUM);
 
             unit.setMovementDestinationX(positionX);
             unit.setMovementDestinationY(positionY);
 
-            return Context.getUndefinedValue();
+            return null;
         });
     }
 
@@ -697,14 +688,15 @@ final class ScriptUnitCore {
      * routine (overlay, disabling, speed) and then takes the value, a timer set to {@code 0} runs the effect's end routine, any other value
      * replaces the timer.
      */
-    private void defineStatusTimer(@NotNull Scriptable namespace, @NotNull Scriptable global, @NotNull String name, @NotNull ToIntFunction<Unit> read,
-                                   @NotNull ObjIntConsumer<Unit> write, @NotNull ObjIntConsumer<Unit> apply, @NotNull ObjIntConsumer<Unit> remove) {
-        this.defineRead(namespace, global, "get" + name, read);
-        ScriptCoreUtils.defineFunction(global, namespace, "set" + name, 2, (context, scope, thisObject, arguments) -> {
+    private void defineStatusTimer(@NotNull ScriptCoreNamespace namespace, @NotNull String name,
+                                   @NotNull ToIntFunction<Unit> read, @NotNull ObjIntConsumer<Unit> write,
+                                   @NotNull ObjIntConsumer<Unit> apply, @NotNull ObjIntConsumer<Unit> remove) {
+        this.defineRead(namespace, "get" + name, read);
+        namespace.define("set" + name, 2, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
-            int timer = this.readValue(arguments, 1, BYTE_MAXIMUM);
+            Unit unit = this.readUnit(call, 0);
+            int timer = this.readValue(call, 1, BYTE_MAXIMUM);
             int previous = read.applyAsInt(unit);
 
             if (timer == 0) {
@@ -712,7 +704,7 @@ final class ScriptUnitCore {
                     remove.accept(unit, this.scriptGame.getInstructionLimit());
                 }
 
-                return Context.getUndefinedValue();
+                return null;
             }
 
             if (previous == 0) {
@@ -721,33 +713,33 @@ final class ScriptUnitCore {
 
             write.accept(unit, timer);
 
-            return Context.getUndefinedValue();
+            return null;
         });
     }
 
     /**
      * Defines the read and the write of a field that no routine keeps, which the write stores as an EUD write does.
      */
-    private void defineFieldWrite(@NotNull Scriptable namespace, @NotNull Scriptable global, @NotNull String name, @NotNull ToIntFunction<Unit> read,
-                                  @NotNull ObjIntConsumer<Unit> write, int maximum) {
-        this.defineRead(namespace, global, "get" + name, read);
-        ScriptCoreUtils.defineFunction(global, namespace, "set" + name, 2, (context, scope, thisObject, arguments) -> {
+    private void defineFieldWrite(@NotNull ScriptCoreNamespace namespace, @NotNull String name,
+                                  @NotNull ToIntFunction<Unit> read, @NotNull ObjIntConsumer<Unit> write, int maximum) {
+        this.defineRead(namespace, "get" + name, read);
+        namespace.define("set" + name, 2, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
-            int value = this.readValue(arguments, 1, maximum);
+            Unit unit = this.readUnit(call, 0);
+            int value = this.readValue(call, 1, maximum);
 
             write.accept(unit, value);
 
-            return Context.getUndefinedValue();
+            return null;
         });
     }
 
     /**
      * Defines the read and the write of a cooldown byte of the timer DWORD.
      */
-    private void defineCooldown(@NotNull Scriptable namespace, @NotNull Scriptable global, @NotNull String name, int shift) {
-        this.defineFieldWrite(namespace, global, name, unit -> unit.getCooldownTimers() >>> shift & BYTE_MAXIMUM,
+    private void defineCooldown(@NotNull ScriptCoreNamespace namespace, @NotNull String name, int shift) {
+        this.defineFieldWrite(namespace, name, unit -> unit.getCooldownTimers() >>> shift & BYTE_MAXIMUM,
                               (unit, value) -> unit.setCooldownTimers(unit.getCooldownTimers() & ~(BYTE_MAXIMUM << shift) | value << shift),
                               BYTE_MAXIMUM);
     }
@@ -755,18 +747,15 @@ final class ScriptUnitCore {
     /**
      * Defines a read of a live unit that returns an integer.
      */
-    private void defineRead(@NotNull Scriptable namespace, @NotNull Scriptable global, @NotNull String name,
-                            @NotNull ToIntFunction<Unit> read) {
-        ScriptCoreUtils.defineFunction(global, namespace, name, 1,
-                                       (context, scope, thisObject, arguments) -> (double) read.applyAsInt(this.readUnit(arguments, 0)));
+    private void defineRead(@NotNull ScriptCoreNamespace namespace, @NotNull String name, @NotNull ToIntFunction<Unit> read) {
+        namespace.define(name, 1, call -> (double) read.applyAsInt(this.readUnit(call, 0)));
     }
 
     /**
      * Defines a read of a live unit that tests status flags.
      */
-    private void defineStatusRead(@NotNull Scriptable namespace, @NotNull Scriptable global, @NotNull String name, int flags) {
-        ScriptCoreUtils.defineFunction(global, namespace, name, 1,
-                                       (context, scope, thisObject, arguments) -> (this.readUnit(arguments, 0).getStatus() & flags) != 0);
+    private void defineStatusRead(@NotNull ScriptCoreNamespace namespace, @NotNull String name, int flags) {
+        namespace.define(name, 1, call -> (this.readUnit(call, 0).getStatus() & flags) != 0);
     }
 
     private @NotNull Game getGame() {
@@ -784,17 +773,18 @@ final class ScriptUnitCore {
     /**
      * Reads a unit argument.
      *
-     * @param arguments the call arguments
-     * @param index     the argument index
+     * @param call  the call
+     * @param index the argument index
      * @return the live unit the argument names
-     * @throws EcmaError if the argument is not an integer or names no live unit
+     * @throws ScriptException     if the argument is not an integer
+     * @throws ScriptCoreException if the argument names no live unit
      */
-    @NotNull Unit readUnit(@NotNull Object @NotNull [] arguments, int index) {
-        int id = ScriptCoreUtils.readInteger(arguments, index);
+    @NotNull Unit readUnit(@NotNull ScriptCall call, int index) throws ScriptException {
+        int id = call.getInt(index);
         UnitPool pool = this.getPool();
 
         if (!isLive(pool, id)) {
-            throw ScriptRuntime.rangeError(Exceptions.format("The unit {0} does not exist.", id));
+            throw ScriptCoreException.newRangeError("The unit {0} does not exist.", id);
         }
 
         return pool.getUnit(id);
@@ -803,13 +793,14 @@ final class ScriptUnitCore {
     /**
      * Reads a raw amount of hit points, shields or energy.
      *
-     * @throws EcmaError if the argument is not an integer or is negative
+     * @throws ScriptException     if the argument is not an integer
+     * @throws ScriptCoreException if the argument is negative
      */
-    private int readAmount(@NotNull Object @NotNull [] arguments, int index) {
-        int amount = ScriptCoreUtils.readInteger(arguments, index);
+    private int readAmount(@NotNull ScriptCall call, int index) throws ScriptException {
+        int amount = call.getInt(index);
 
         if (amount < 0) {
-            throw ScriptRuntime.rangeError(Exceptions.format("The amount {0} is negative.", amount));
+            throw ScriptCoreException.newRangeError("The amount {0} is negative.", amount);
         }
 
         return amount;
@@ -818,13 +809,14 @@ final class ScriptUnitCore {
     /**
      * Reads a value of a unit field.
      *
-     * @throws EcmaError if the argument is not an integer or is outside {@code 0} to the maximum
+     * @throws ScriptException     if the argument is not an integer
+     * @throws ScriptCoreException if the argument is outside {@code 0} to the maximum
      */
-    private int readValue(@NotNull Object @NotNull [] arguments, int index, int maximum) {
-        int value = ScriptCoreUtils.readInteger(arguments, index);
+    private int readValue(@NotNull ScriptCall call, int index, int maximum) throws ScriptException {
+        int value = call.getInt(index);
 
         if (value < 0 || value > maximum) {
-            throw ScriptRuntime.rangeError(Exceptions.format("The value {0} is not from 0 to {1}.", value, maximum));
+            throw ScriptCoreException.newRangeError("The value {0} is not from 0 to {1}.", value, maximum);
         }
 
         return value;
@@ -875,11 +867,11 @@ final class ScriptUnitCore {
      *
      * @return the id of the created unit, or {@code -1} if the routine creates none
      */
-    private int createUnit(@NotNull Object @NotNull [] arguments) {
-        int type = ScriptCoreUtils.requireId("unit type", ScriptCoreUtils.readInteger(arguments, 0), ScrUnitIds.NONE);
-        int owner = ScriptCoreUtils.requireId("player", ScriptCoreUtils.readInteger(arguments, 1), PlayerTable.PLAYER_SLOTS);
-        int positionX = ScriptCoreUtils.readInteger(arguments, 2);
-        int positionY = ScriptCoreUtils.readInteger(arguments, 3);
+    private int createUnit(@NotNull ScriptCall call) throws ScriptException {
+        int type = ScriptCoreUtils.requireId("unit type", call.getInt(0), ScrUnitIds.NONE);
+        int owner = ScriptCoreUtils.requireId("player", call.getInt(1), PlayerTable.PLAYER_SLOTS);
+        int positionX = call.getInt(2);
+        int positionY = call.getInt(3);
 
         if (this.getUnitTypes().isMineralField(type) || type == ScrUnitIds.RESOURCE_VESPENE_GEYSER) {
             owner = PlayerTable.NEUTRAL_PLAYER_ID;
@@ -894,13 +886,13 @@ final class ScriptUnitCore {
     /**
      * Finds the position at which {@link #createUnit} places a unit, without creating it.
      *
-     * @return the array {@code [x, y]}, or {@code null} if the routine finds none
+     * @return the array {@code [x, y]}, or {@link ScriptNull#INSTANCE} if the routine finds none
      */
-    private @Nullable Scriptable findPlacement(@NotNull Context context, @NotNull Scriptable global, @NotNull Object @NotNull [] arguments) {
-        int type = ScriptCoreUtils.requireId("unit type", ScriptCoreUtils.readInteger(arguments, 0), ScrUnitIds.NONE);
-        int owner = ScriptCoreUtils.requireId("player", ScriptCoreUtils.readInteger(arguments, 1), PlayerTable.PLAYER_SLOTS);
-        int positionX = ScriptCoreUtils.readInteger(arguments, 2);
-        int positionY = ScriptCoreUtils.readInteger(arguments, 3);
+    private @NotNull Object findPlacement(@NotNull ScriptCall call) throws ScriptException {
+        int type = ScriptCoreUtils.requireId("unit type", call.getInt(0), ScrUnitIds.NONE);
+        int owner = ScriptCoreUtils.requireId("player", call.getInt(1), PlayerTable.PLAYER_SLOTS);
+        int positionX = call.getInt(2);
+        int positionY = call.getInt(3);
         int[] position = new int[UnitPositioning.POSITION_COORDINATES];
 
         if (this.getUnitTypes().isMineralField(type) || type == ScrUnitIds.RESOURCE_VESPENE_GEYSER) {
@@ -908,10 +900,10 @@ final class ScriptUnitCore {
         }
 
         if (!this.getGame().getTriggerUnitActions().findCreatePosition(type, positionX, positionY, owner, position)) {
-            return null;
+            return ScriptNull.INSTANCE;
         }
 
-        return context.newArray(global, new Object[]{(double) position[UnitPositioning.X_INDEX], (double) position[UnitPositioning.Y_INDEX]});
+        return List.of(position[UnitPositioning.X_INDEX], position[UnitPositioning.Y_INDEX]);
     }
 
     /**
@@ -950,16 +942,16 @@ final class ScriptUnitCore {
      * Issues an order: an order that replaces the queue to a position as the Order action gives it; a queued order, and an order to a target
      * unit, through the order system after the order requirement test for the unit's owner.
      */
-    private void issueOrder(@NotNull Object @NotNull [] arguments) {
-        Unit unit = this.readUnit(arguments, 0);
-        int order = ScriptCoreUtils.requireId("order", ScriptCoreUtils.readInteger(arguments, 1), ScrOrderIds.NONE);
-        Unit target = ScriptCoreUtils.readInteger(arguments, 2) == ScriptCoreUtils.NO_ID ? null : this.readUnit(arguments, 2);
-        int positionX = ScriptCoreUtils.readInteger(arguments, 3);
-        int positionY = ScriptCoreUtils.readInteger(arguments, 4);
-        boolean queued = ScriptCoreUtils.readBoolean(arguments, 5);
+    private void issueOrder(@NotNull ScriptCall call) throws ScriptException {
+        Unit unit = this.readUnit(call, 0);
+        int order = ScriptCoreUtils.requireId("order", call.getInt(1), ScrOrderIds.NONE);
+        Unit target = call.getInt(2) == ScriptCoreUtils.NO_ID ? null : this.readUnit(call, 2);
+        int positionX = call.getInt(3);
+        int positionY = call.getInt(4);
+        boolean queued = call.getBoolean(5);
 
         if (order == ScrOrderIds.CLOAK) {
-            throw ScriptRuntime.rangeError(Exceptions.format("The order {0} cannot be issued.", order));
+            throw ScriptCoreException.newRangeError("The order {0} cannot be issued.", order);
         }
 
         int instructionLimit = this.scriptGame.getInstructionLimit();
@@ -974,143 +966,141 @@ final class ScriptUnitCore {
     /**
      * Defines the sight and detection of a unit and its strengths for the computer players.
      */
-    private void defineVisionFunctions(@NotNull Scriptable namespace, @NotNull Scriptable global) {
-        ScriptCoreUtils.defineFunction(global, namespace, "getVisibilityFlags", 1, (context, scope, thisObject, arguments) -> {
-            Unit unit = this.readUnit(arguments, 0);
+    private void defineVisionFunctions(@NotNull ScriptCoreNamespace namespace) {
+        namespace.define("getVisibilityFlags", 1, call -> {
+            Unit unit = this.readUnit(call, 0);
 
             return (double) Integer.toUnsignedLong(unit.requireSprite().getVisibilityFlags());
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "getDetectionFlags", 1, (context, scope, thisObject, arguments) -> {
-            Unit unit = this.readUnit(arguments, 0);
+        namespace.define("getDetectionFlags", 1, call -> {
+            Unit unit = this.readUnit(call, 0);
 
             return (double) Integer.toUnsignedLong(unit.getDetectionFlags());
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "isVisibleTo", 2, (context, scope, thisObject, arguments) -> {
-            Unit unit = this.readUnit(arguments, 0);
-            int player = ScriptCoreUtils.requireId("player", ScriptCoreUtils.readInteger(arguments, 1), PlayerTable.PLAYER_SLOTS);
+        namespace.define("isVisibleTo", 2, call -> {
+            Unit unit = this.readUnit(call, 0);
+            int player = ScriptCoreUtils.requireId("player", call.getInt(1), PlayerTable.PLAYER_SLOTS);
             org.fogofwarlabs.sc4j.engine.game.Game engine = this.getGame().getEngineGame();
 
             return engine.getSystem(VisibilitySystem.KEY).isUnitVisible(engine.getPlayer(player), unit);
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "isDetectedBy", 2, (context, scope, thisObject, arguments) -> {
-            Unit unit = this.readUnit(arguments, 0);
-            int player = ScriptCoreUtils.requireId("player", ScriptCoreUtils.readInteger(arguments, 1), PlayerTable.PLAYER_SLOTS);
+        namespace.define("isDetectedBy", 2, call -> {
+            Unit unit = this.readUnit(call, 0);
+            int player = ScriptCoreUtils.requireId("player", call.getInt(1), PlayerTable.PLAYER_SLOTS);
             org.fogofwarlabs.sc4j.engine.game.Game engine = this.getGame().getEngineGame();
 
             return engine.getSystem(VisibilitySystem.KEY).isDetected(engine.getPlayer(player), unit);
         });
-        this.defineRead(namespace, global, "getAirStrength", Unit::getAirStrength);
-        this.defineRead(namespace, global, "getGroundStrength", Unit::getGroundStrength);
+        this.defineRead(namespace, "getAirStrength", Unit::getAirStrength);
+        this.defineRead(namespace, "getGroundStrength", Unit::getGroundStrength);
     }
 
     /**
      * Defines the order queue, the secondary order and the construction gains of a unit.
      */
-    private void defineOrderFunctions(@NotNull Scriptable namespace, @NotNull Scriptable global) {
-        ScriptCoreUtils.defineFunction(global, namespace, "useWeapon", 2, (context, scope, thisObject, arguments) -> {
+    private void defineOrderFunctions(@NotNull ScriptCoreNamespace namespace) {
+        namespace.define("useWeapon", 2, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
-            int weapon = ScriptBulletCore.readWeapon(arguments, 1);
+            Unit unit = this.readUnit(call, 0);
+            int weapon = ScriptBulletCore.readWeapon(call, 1);
 
             this.getGame().getProjectilePhase().useWeapon(unit, weapon, this.scriptGame.getInstructionLimit());
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "playAnimation", 2, (context, scope, thisObject, arguments) -> {
+        namespace.define("playAnimation", 2, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
-            int animation = ScriptCoreUtils.readInteger(arguments, 1);
+            Unit unit = this.readUnit(call, 0);
+            int animation = call.getInt(1);
 
             if (animation <= IscriptExecutor.ANIMATION_DEATH || animation > IscriptExecutor.ANIMATION_ENABLE) {
-                throw ScriptRuntime.rangeError(Exceptions.format("The animation {0} is not from {1} to {2}.", animation,
-                                                                 IscriptExecutor.ANIMATION_DEATH + 1, IscriptExecutor.ANIMATION_ENABLE));
+                throw ScriptCoreException.newRangeError("The animation {0} is not from {1} to {2}.",
+                                                        animation, IscriptExecutor.ANIMATION_DEATH + 1, IscriptExecutor.ANIMATION_ENABLE);
             }
 
             this.getGame().getIscriptExecutor().runSpriteAnimation(unit.requireSprite(), unit, animation, 0, this.scriptGame.getInstructionLimit());
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "getOrderQueue", 1, (context, scope, thisObject, arguments) -> {
-            Unit unit = this.readUnit(arguments, 0);
+        namespace.define("getOrderQueue", 1, call -> {
+            Unit unit = this.readUnit(call, 0);
             UnitPool pool = this.getPool();
-            List<Object> records = new ArrayList<>();
+            List<Map<String, Object>> records = new ArrayList<>();
 
             for (OrderPool.Order order = unit.getFirstOrder(); order != null; order = order.getNext()) {
-                ScriptableObject record = (ScriptableObject) context.newObject(global);
+                Map<String, Object> record = new LinkedHashMap<>();
                 Unit target = order.getTargetUnit();
                 boolean live = target != null && isLive(pool, target.getIndex());
 
-                record.put("order", record, (double) order.getOrderId());
-                record.put("target", record, (double) (live ? target.getIndex() : ScriptCoreUtils.NO_ID));
-                record.put("targetGeneration", record, (double) (live ? pool.getGeneration(target.getIndex()) : ScriptCoreUtils.NO_ID));
-                record.put("x", record, (double) order.getTargetX());
-                record.put("y", record, (double) order.getTargetY());
-                record.put("unitType", record, (double) (order.getUnitType() < ScrUnitIds.NONE ? order.getUnitType() : ScriptCoreUtils.NO_ID));
+                record.put("order", order.getOrderId());
+                record.put("target", live ? target.getIndex() : ScriptCoreUtils.NO_ID);
+                record.put("targetGeneration", live ? pool.getGeneration(target.getIndex()) : ScriptCoreUtils.NO_ID);
+                record.put("x", order.getTargetX());
+                record.put("y", order.getTargetY());
+                record.put("unitType", order.getUnitType() < ScrUnitIds.NONE ? order.getUnitType() : ScriptCoreUtils.NO_ID);
                 records.add(ScriptCoreUtils.freeze(record));
             }
 
-            return context.newArray(global, records.toArray());
+            return records;
         });
 
-        this.defineRead(namespace, global, "getSecondaryOrder", Unit::getSecondaryOrder);
-        this.defineRead(namespace, global, "getSecondaryOrderState", Unit::getSecondaryOrderState);
-        ScriptCoreUtils.defineFunction(global, namespace, "setSecondaryOrder", 2, (context, scope, thisObject, arguments) -> {
+        this.defineRead(namespace, "getSecondaryOrder", Unit::getSecondaryOrder);
+        this.defineRead(namespace, "getSecondaryOrderState", Unit::getSecondaryOrderState);
+        namespace.define("setSecondaryOrder", 2, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
-            int order = ScriptCoreUtils.requireId("order", ScriptCoreUtils.readInteger(arguments, 1), ScrOrderIds.NONE);
+            Unit unit = this.readUnit(call, 0);
+            int order = ScriptCoreUtils.requireId("order", call.getInt(1), ScrOrderIds.NONE);
 
             ScrOrderSystem.setSecondaryOrder(unit, order);
 
-            return Context.getUndefinedValue();
+            return null;
         });
 
-        this.defineFieldWrite(namespace, global, "ButtonSet", Unit::getCurrentButtonSet, Unit::setCurrentButtonSet, WORD_MAXIMUM);
-        this.defineFieldWrite(namespace, global, "HpGain", Unit::getConstructionHitPointIncrement, Unit::setConstructionHitPointIncrement,
-                              WORD_MAXIMUM);
-        this.defineFieldWrite(namespace, global, "ShieldGain", Unit::getConstructionShieldIncrement, Unit::setConstructionShieldIncrement,
-                              WORD_MAXIMUM);
-        this.defineRead(namespace, global, "getPreviousHp", Unit::getPreviousVisibleHitPoints);
+        this.defineFieldWrite(namespace, "ButtonSet", Unit::getCurrentButtonSet, Unit::setCurrentButtonSet, WORD_MAXIMUM);
+        this.defineFieldWrite(namespace, "HpGain", Unit::getConstructionHitPointIncrement, Unit::setConstructionHitPointIncrement, WORD_MAXIMUM);
+        this.defineFieldWrite(namespace, "ShieldGain", Unit::getConstructionShieldIncrement, Unit::setConstructionShieldIncrement, WORD_MAXIMUM);
+        this.defineRead(namespace, "getPreviousHp", Unit::getPreviousVisibleHitPoints);
     }
 
     /**
      * Defines the searches of the unit finder, which share the finder's working state with the simulation and so run in shared code only.
      */
-    private void defineFinderFunctions(@NotNull Scriptable namespace, @NotNull Scriptable global) {
-        ScriptCoreUtils.defineFunction(global, namespace, "findInRectangle", 4, (context, scope, thisObject, arguments) -> {
+    private void defineFinderFunctions(@NotNull ScriptCoreNamespace namespace) {
+        namespace.define("findInRectangle", 4, call -> {
             this.scriptGame.checkShared();
 
-            int left = ScriptCoreUtils.readInteger(arguments, 0);
-            int top = ScriptCoreUtils.readInteger(arguments, 1);
-            int right = ScriptCoreUtils.readInteger(arguments, 2);
-            int bottom = ScriptCoreUtils.readInteger(arguments, 3);
+            int left = call.getInt(0);
+            int top = call.getInt(1);
+            int right = call.getInt(2);
+            int bottom = call.getInt(3);
             UnitSpatialIndex finder = this.requireFinder();
 
             if (!finder.hasQueryBounds()) {
-                throw ScriptRuntime.typeError("The unit finder has no query bounds.");
+                throw ScriptCoreException.newTypeError("The unit finder has no query bounds.");
             }
 
-            return this.createLiveIds(context, global, finder.findAllInRectangle(this.getUnitTypes(), left, top, right, bottom));
+            return this.createLiveIds(finder.findAllInRectangle(this.getUnitTypes(), left, top, right, bottom));
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "findAtPoint", 2, (context, scope, thisObject, arguments) -> {
+        namespace.define("findAtPoint", 2, call -> {
             this.scriptGame.checkShared();
 
-            int x = ScriptCoreUtils.readInteger(arguments, 0);
-            int y = ScriptCoreUtils.readInteger(arguments, 1);
+            int x = call.getInt(0);
+            int y = call.getInt(1);
 
-            return this.createLiveIds(context, global, this.requireFinder().findAllAtPoint(x, y));
+            return this.createLiveIds(this.requireFinder().findAllAtPoint(x, y));
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "canReach", 3, (context, scope, thisObject, arguments) -> {
-            Unit unit = this.readUnit(arguments, 0);
+        namespace.define("canReach", 3, call -> {
+            Unit unit = this.readUnit(call, 0);
             int width = this.getGame().getMap().getWidth() * TerrainTileset.TILE_SIZE;
             int height = this.getGame().getMap().getHeight() * TerrainTileset.TILE_SIZE;
-            int x = ScriptCoreUtils.requireId("x", ScriptCoreUtils.readInteger(arguments, 1), width);
-            int y = ScriptCoreUtils.requireId("y", ScriptCoreUtils.readInteger(arguments, 2), height);
+            int x = ScriptCoreUtils.requireId("x", call.getInt(1), width);
+            int y = ScriptCoreUtils.requireId("y", call.getInt(2), height);
 
             if (this.getGame().getPathSystem().getTerrainContours() == null) {
-                throw ScriptRuntime.typeError("The game has no pathing regions.");
+                throw ScriptCoreException.newTypeError("The game has no pathing regions.");
             }
 
             return this.getGame().getUnitPositioning().isGroundReachable(unit, x, y);
@@ -1120,21 +1110,21 @@ final class ScriptUnitCore {
     /**
      * Defines the stats of single units ({@link ScriptUnitStats}) and the placement search of {@code create}.
      */
-    private void defineStatFunctions(@NotNull Scriptable namespace, @NotNull Scriptable global) {
+    private void defineStatFunctions(@NotNull ScriptCoreNamespace namespace) {
         ScriptUnitStats stats = this.scriptGame.getUnitStats();
 
-        ScriptCoreUtils.defineFunction(global, namespace, "getWeaponRange", 2, (context, scope, thisObject, arguments) -> {
-            Unit unit = this.readUnit(arguments, 0);
-            int weapon = ScriptBulletCore.readWeapon(arguments, 1);
+        namespace.define("getWeaponRange", 2, call -> {
+            Unit unit = this.readUnit(call, 0);
+            int weapon = ScriptBulletCore.readWeapon(call, 1);
 
             return (double) this.getGame().getUnitTargeting().getWeaponMaximumRange(unit, weapon);
         });
-        this.defineRead(namespace, global, "getWeaponRangeBonus", stats::getWeaponRangeBonus);
-        ScriptCoreUtils.defineFunction(global, namespace, "setWeaponRangeBonus", 2, (context, scope, thisObject, arguments) -> {
+        this.defineRead(namespace, "getWeaponRangeBonus", stats::getWeaponRangeBonus);
+        namespace.define("setWeaponRangeBonus", 2, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
-            int bonus = ScriptCoreUtils.readInteger(arguments, 1);
+            Unit unit = this.readUnit(call, 0);
+            int bonus = call.getInt(1);
             Unit turret = unit.getSubunit();
 
             stats.setWeaponRangeBonus(unit, bonus);
@@ -1143,52 +1133,52 @@ final class ScriptUnitCore {
                 stats.setWeaponRangeBonus(turret, bonus);
             }
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        this.defineRead(namespace, global, "getSpeedPercent", stats::getSpeedPercent);
-        ScriptCoreUtils.defineFunction(global, namespace, "setSpeedPercent", 2, (context, scope, thisObject, arguments) -> {
+        this.defineRead(namespace, "getSpeedPercent", stats::getSpeedPercent);
+        namespace.define("setSpeedPercent", 2, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
-            int percent = this.readValue(arguments, 1, MAXIMUM_SPEED_PERCENT);
+            Unit unit = this.readUnit(call, 0);
+            int percent = this.readValue(call, 1, MAXIMUM_SPEED_PERCENT);
 
             stats.setSpeedPercent(unit, percent);
             this.getGame().getEngineGame().getSystem(MovementSystem.KEY).recalculateSpeed(unit);
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        this.defineRead(namespace, global, "getMaxHp", unit -> this.getGame().getUnitHealth().getMaximumHitPoints(unit));
-        ScriptCoreUtils.defineFunction(global, namespace, "setMaxHp", 2, (context, scope, thisObject, arguments) -> {
+        this.defineRead(namespace, "getMaxHp", unit -> this.getGame().getUnitHealth().getMaximumHitPoints(unit));
+        namespace.define("setMaxHp", 2, call -> {
             this.scriptGame.checkWritable();
 
-            Unit unit = this.readUnit(arguments, 0);
-            int hitPoints = ScriptCoreUtils.readInteger(arguments, 1);
+            Unit unit = this.readUnit(call, 0);
+            int hitPoints = call.getInt(1);
 
             if (hitPoints < 1 && hitPoints != ScriptCoreUtils.NO_ID) {
-                throw ScriptRuntime.rangeError(Exceptions.format("The maximum hit points {0} are below 1.", hitPoints));
+                throw ScriptCoreException.newRangeError("The maximum hit points {0} are below 1.", hitPoints);
             }
 
             stats.setMaximumHitPoints(unit, hitPoints == ScriptCoreUtils.NO_ID ? ScriptUnitStats.TYPE_MAXIMUM_HIT_POINTS : hitPoints);
             this.getGame().getUnitHealth().setHitPoints(unit, unit.getHitPoints(), this.scriptGame.getInstructionLimit());
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "findPlacement", 4, (context, scope, thisObject, arguments) -> {
+        namespace.define("findPlacement", 4, call -> {
             this.scriptGame.checkShared();
 
-            return this.findPlacement(context, global, arguments);
+            return this.findPlacement(call);
         });
     }
 
     /**
      * @return the unit finder of the game
-     * @throws EcmaError if the game has none
+     * @throws ScriptCoreException if the game has none
      */
     private @NotNull UnitSpatialIndex requireFinder() {
         UnitSpatialIndex finder = this.getGame().getUnitSystem().getUnitSpatialIndex();
 
         if (finder == null) {
-            throw ScriptRuntime.typeError("The game has no unit finder.");
+            throw ScriptCoreException.newTypeError("The game has no unit finder.");
         }
 
         return finder;
@@ -1197,16 +1187,16 @@ final class ScriptUnitCore {
     /**
      * Creates the array of the live units among the pool indices of a search, in search order.
      */
-    private @NotNull Scriptable createLiveIds(@NotNull Context context, @NotNull Scriptable global, int @NotNull [] indices) {
+    private @NotNull List<Integer> createLiveIds(int @NotNull [] indices) {
         UnitPool pool = this.getPool();
-        List<Object> ids = new ArrayList<>();
+        List<Integer> ids = new ArrayList<>();
 
         for (int id : indices) {
             if (isLive(pool, id)) {
-                ids.add((double) id);
+                ids.add(id);
             }
         }
 
-        return context.newArray(global, ids.toArray());
+        return ids;
     }
 }

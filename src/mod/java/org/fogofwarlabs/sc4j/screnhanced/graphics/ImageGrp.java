@@ -8,7 +8,7 @@ import org.jetbrains.annotations.NotNull;
 import java.io.IOException;
 
 /**
- * A classic GRP file that an image draws in the classic graphics instead of its installed GRP ({@link ImageGraphics}): the bytes of a GRP file in a
+ * A GRP file that an image draws in the SD graphics instead of its installed GRP ({@link ImageGraphics}): the bytes of a GRP file in a
  * byte range whose frame table offsets count from the file's first byte. The frames are read as {@link EmbeddedGrp} reads a GRP in game memory,
  * each decoded when it is drawn; the range is not copied and never changes.
  */
@@ -73,8 +73,7 @@ public final class ImageGrp implements ScrImageSheet {
     }
 
     /**
-     * Returns one frame as a one-frame indexed sheet. The same instance is returned while the frame is kept among the frames decoded last, so
-     * what a renderer makes of a frame can be kept under that instance.
+     * Returns one frame as a one-frame indexed sheet. The same instance is returned while the frame is kept among the frames decoded last.
      *
      * @param frameIndex the frame index, {@code 0} up to {@link #getFrameCount()} minus one
      * @return the one-frame sheet

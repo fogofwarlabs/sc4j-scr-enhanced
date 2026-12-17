@@ -4,7 +4,6 @@ import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.scr.content.table.ScrDatKind;
 import org.fogofwarlabs.sc4j.scr.data.format.dat.*;
 import org.jetbrains.annotations.NotNull;
-import org.mozilla.javascript.*;
 
 /**
  * Defines {@code core.dat}: one namespace per table of {@link ScriptDatTables} ({@code core.dat.units} and the others) with
@@ -34,38 +33,34 @@ final class ScriptDatCore {
     }
 
     /**
-     * Defines the table namespaces of {@code core.dat}, each closed to new properties.
+     * Defines the table namespaces of {@code core.dat}.
      *
-     * @param context   the current context
-     * @param namespace the {@code core.dat} object
-     * @param global    the global scope
+     * @param namespace the {@code core.dat} namespace
      */
-    void define(@NotNull Context context, @NotNull Scriptable namespace, @NotNull Scriptable global) {
+    void define(@NotNull ScriptCoreNamespace namespace) {
         for (ScriptDatTables.Table table : ScriptDatTables.getTables()) {
-            ScriptableObject tableNamespace = ScriptCoreUtils.createNamespace(context, global, namespace, table.getName());
+            ScriptCoreNamespace tableNamespace = namespace.createNamespace(table.getName());
 
             for (ScriptDatTables.Column column : table.getColumns()) {
-                ScriptCoreUtils.defineFunction(global, tableNamespace, "get" + column.getName(), 1, (callContext, scope, thisObject, arguments) -> {
-                    int id = ScriptCoreUtils.requireId(table.getKind(), ScriptCoreUtils.readInteger(arguments, 0), this.getCount(table));
+                tableNamespace.define("get" + column.getName(), 1, call -> {
+                    int id = ScriptCoreUtils.requireId(table.getKind(), call.getInt(0), this.getCount(table));
 
                     return (double) this.read(table, column, id);
                 });
 
                 if (column.isWritable()) {
-                    ScriptCoreUtils.defineFunction(global, tableNamespace, "set" + column.getName(), 2, (callContext, scope, thisObject, arguments) -> {
+                    tableNamespace.define("set" + column.getName(), 2, call -> {
                         this.scriptGame.checkWritable();
 
-                        int id = ScriptCoreUtils.requireId(table.getKind(), ScriptCoreUtils.readInteger(arguments, 0), this.getCount(table));
-                        long value = ScriptCoreUtils.readLong(arguments, 1);
+                        int id = ScriptCoreUtils.requireId(table.getKind(), call.getInt(0), this.getCount(table));
+                        long value = ScriptCoreUtils.readLong(call, 1);
 
                         this.write(table, column, id, value);
 
-                        return Context.getUndefinedValue();
+                        return null;
                     });
                 }
             }
-
-            tableNamespace.preventExtensions();
         }
     }
 
@@ -73,7 +68,7 @@ final class ScriptDatCore {
      * Reads a column of an entry: the element of the column, or outside the entries it holds the value the game reads there.
      *
      * @return the raw value, unsigned for an unsigned column
-     * @throws EcmaError if the game reads no table for the entry
+     * @throws ScriptCoreException if the game reads no table for the entry
      */
     private long read(ScriptDatTables.@NotNull Table table, ScriptDatTables.@NotNull Column column, int id) {
         if (id >= table.getCount()) {
@@ -92,7 +87,7 @@ final class ScriptDatCore {
             try {
                 value = values.readNativeElement(column.getFieldName(), element);
             } catch (UnsupportedOperationException | ArrayIndexOutOfBoundsException exception) {
-                throw ScriptRuntime.rangeError(Exceptions.format("The {0} {1} has no {2} value.", table.getKind(), id, column.getName()));
+                throw ScriptCoreException.newRangeError("The {0} {1} has no {2} value.", table.getKind(), id, column.getName());
             }
         }
 
@@ -102,26 +97,26 @@ final class ScriptDatCore {
     /**
      * Writes a column of an entry the column holds.
      *
-     * @throws EcmaError if the column does not hold the entry, or the value is outside the column's type or not below its limit
+     * @throws ScriptCoreException if the column does not hold the entry, or the value is outside the column's type or not below its limit
      */
     private void write(ScriptDatTables.@NotNull Table table, ScriptDatTables.@NotNull Column column, int id, long value) {
         int element = id - column.getFirstId();
         boolean registered = id >= table.getCount();
 
         if (!registered && (element < 0 || element >= column.getCount())) {
-            throw ScriptRuntime.rangeError(Exceptions.format("{0} holds the {1}s {2} to {3}, not {4}.", column.getName(), table.getKind(),
-                                                             column.getFirstId(), column.getFirstId() + column.getCount() - 1, id));
+            throw ScriptCoreException.newRangeError("{0} holds the {1}s {2} to {3}, not {4}.", column.getName(), table.getKind(),
+                                                    column.getFirstId(), column.getFirstId() + column.getCount() - 1, id);
         }
 
         if (value < column.getMinimumValue() || value > column.getMaximumValue()) {
-            throw ScriptRuntime.rangeError(Exceptions.format("The {0} value {1} is not from {2} to {3}.", column.getName(), value,
-                                                             column.getMinimumValue(), column.getMaximumValue()));
+            throw ScriptCoreException.newRangeError("The {0} value {1} is not from {2} to {3}.", column.getName(), value,
+                                                    column.getMinimumValue(), column.getMaximumValue());
         }
 
         int limit = this.getLimit(column);
 
         if (limit != ScriptDatTables.NO_LIMIT && value >= limit) {
-            throw ScriptRuntime.rangeError(Exceptions.format("The {0} value {1} is not below {2}.", column.getName(), value, limit));
+            throw ScriptCoreException.newRangeError("The {0} value {1} is not below {2}.", column.getName(), value, limit);
         }
 
         if (registered) {
@@ -146,8 +141,11 @@ final class ScriptDatCore {
     }
 
     /**
-     * @return the limit of a write: that of the column, or the count of the flingy, sprite or image types, registered ones included, for a
-     *         reference column whose limit is the native count of its types
+     * Computes the limit of a write to a column: that of the column, or the count of the flingy, sprite or image types, registered ones
+     * included, for a reference column whose limit is the native count of its types.
+     *
+     * @param column the column
+     * @return the limit
      */
     private int getLimit(ScriptDatTables.@NotNull Column column) {
         ScriptDatTables.Reference reference = column.getReference();

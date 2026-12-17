@@ -34,6 +34,8 @@ public final class ClassicBitmapStructure implements ClassicStructure {
     }
 
     /**
+     * Adds the structure's regions to a game's address space.
+     * <p>
      * Adds the header and the pixel buffer.
      *
      * @param sink the sink that adds the regions

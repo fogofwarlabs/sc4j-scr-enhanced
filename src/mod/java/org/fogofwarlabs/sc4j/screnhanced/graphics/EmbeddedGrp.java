@@ -14,7 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.SequencedMap;
 
 /**
- * A classic GRP in game memory at a pointer: the header, the frame table with absolute line table addresses, the line tables and the scanlines.
+ * A GRP in game memory at a pointer: the header, the frame table with absolute line table addresses, the line tables and the scanlines.
  * The header and the frame table are read on first use; a frame is read and decoded when it is asked for and kept among the frames asked for last.
  * The writes to the bytes read are observed through the memory view: a header write reads the GRP again, a frame table write changes the frame's
  * entry, and a write to a frame's bytes decodes the frame again on its next use.
@@ -23,10 +23,12 @@ final class EmbeddedGrp implements ScrImageSheet {
     private static final int HEADER_SIZE = 6;
     private static final int WIDTH_OFFSET = 2;
     private static final int HEIGHT_OFFSET = 4;
+
     private static final int FRAME_HEADER_SIZE = 8;
     private static final int FRAME_WIDTH_OFFSET = 2;
     private static final int FRAME_HEIGHT_OFFSET = 3;
     private static final int FRAME_DATA_OFFSET = 4;
+
     private static final int LINE_OFFSET_SIZE = 2;
     /**
      * The offset of the line table in the one-frame GRP a frame is decoded from: after the header and one frame table entry.
@@ -40,6 +42,7 @@ final class EmbeddedGrp implements ScrImageSheet {
      * The number of decoded frames kept; the frame asked for least recently is decoded again on its next use.
      */
     private static final int MAXIMUM_DECODED_FRAMES = 64;
+
     private static final int BYTE_MASK = 0xFF;
     private static final long DWORD_MASK = 0xFFFFFFFFL;
 
@@ -150,6 +153,13 @@ final class EmbeddedGrp implements ScrImageSheet {
     }
 
     /**
+     * Reads the header and the frame table again at the next use, which decodes the frames again, as after a header write.
+     */
+    void invalidate() {
+        this.headerChanged = true;
+    }
+
+    /**
      * Returns the header and the frame table, reading them again after a header write.
      *
      * @return the bytes, or {@code null} if the bytes at the pointer are no GRP header with a readable frame table
@@ -180,6 +190,7 @@ final class EmbeddedGrp implements ScrImageSheet {
         }
 
         this.table = current;
+
         this.observe(current == null ? HEADER_SIZE : current.length);
 
         return current;
@@ -243,6 +254,7 @@ final class EmbeddedGrp implements ScrImageSheet {
     private void observe(long end) {
         if (end > this.observedEnd) {
             this.memory.observeWrites(this.pointer + (int) this.observedEnd, (int) (end - this.observedEnd), this::onWrite);
+
             this.observedEnd = end;
         }
     }

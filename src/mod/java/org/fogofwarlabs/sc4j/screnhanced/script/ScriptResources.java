@@ -119,6 +119,31 @@ public final class ScriptResources {
     }
 
     /**
+     * Creates a {@link MessageDigest} instance of SHA-256, the digest algorithm of the stored files.
+     *
+     * @return the created {@link MessageDigest} instance
+     * @throws IllegalStateException if the Java runtime has no such algorithm
+     */
+    public static @NotNull MessageDigest createDigest() {
+        try {
+            return MessageDigest.getInstance(DIGEST_ALGORITHM);
+        } catch (NoSuchAlgorithmException exception) {
+            throw Exceptions.newIllegalStateException(exception, "The Java runtime has no {0}.", DIGEST_ALGORITHM);
+        }
+    }
+
+    /**
+     * Computes the SHA-256 digest of bytes.
+     *
+     * @param content the bytes
+     * @return the digest
+     * @throws IllegalStateException if the Java runtime has no such algorithm
+     */
+    public static byte @NotNull [] digest(byte @NotNull [] content) {
+        return createDigest().digest(content);
+    }
+
+    /**
      * Reads the original bytes of a stored file: copies them, or inflates them when the stored size is below the original size, then checks the
      * size and the digest.
      *
@@ -193,20 +218,6 @@ public final class ScriptResources {
         }
 
         return content;
-    }
-
-    /**
-     * Computes the SHA-256 digest of bytes.
-     *
-     * @param content the bytes
-     * @return the digest
-     */
-    static byte @NotNull [] digest(byte @NotNull [] content) {
-        try {
-            return MessageDigest.getInstance(DIGEST_ALGORITHM).digest(content);
-        } catch (NoSuchAlgorithmException exception) {
-            throw Exceptions.newIllegalStateException(exception, "The Java runtime has no {0}.", DIGEST_ALGORITHM);
-        }
     }
 
 

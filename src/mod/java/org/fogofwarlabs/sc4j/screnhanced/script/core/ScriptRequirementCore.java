@@ -1,11 +1,11 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
+import org.fogofwarlabs.sc4j.engine.script.ScriptCall;
+import org.fogofwarlabs.sc4j.engine.script.ScriptException;
 import org.fogofwarlabs.sc4j.scr.game.player.PlayerTable;
 import org.fogofwarlabs.sc4j.scr.game.production.ScrRequirementSystem;
 import org.fogofwarlabs.sc4j.scr.game.unit.Unit;
 import org.jetbrains.annotations.NotNull;
-import org.mozilla.javascript.Context;
-import org.mozilla.javascript.Scriptable;
 
 /**
  * Defines {@code core.requirements}: the requirement scripts of the game and the native requirement tests that read them, which the command
@@ -57,51 +57,49 @@ final class ScriptRequirementCore {
     /**
      * Defines the functions of {@code core.requirements}.
      *
-     * @param namespace the namespace object
-     * @param global    the global scope
+     * @param namespace the namespace
      */
-    void define(@NotNull Scriptable namespace, @NotNull Scriptable global) {
-        ScriptCoreUtils.defineFunction(global, namespace, "getScriptLength", 1,
-                                       (context, scope, thisObject, arguments) -> (double) this.readScript(arguments).length);
-        ScriptCoreUtils.defineFunction(global, namespace, "getScriptWord", 2, (context, scope, thisObject, arguments) -> {
-            int[] script = this.readScript(arguments);
+    void define(@NotNull ScriptCoreNamespace namespace) {
+        namespace.define("getScriptLength", 1, call -> (double) this.readScript(call).length);
+        namespace.define("getScriptWord", 2, call -> {
+            int[] script = this.readScript(call);
 
-            return (double) script[ScriptCoreUtils.requireId("script position", ScriptCoreUtils.readInteger(arguments, 1), script.length)];
+            return (double) script[ScriptCoreUtils.requireId("script position", call.getInt(1), script.length)];
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setScriptWord", 3, (context, scope, thisObject, arguments) -> {
+        namespace.define("setScriptWord", 3, call -> {
             this.scriptGame.checkWritable();
 
-            int[] script = this.readScript(arguments);
-            int position = ScriptCoreUtils.requireId("script position", ScriptCoreUtils.readInteger(arguments, 1), script.length);
-            int word = ScriptCoreUtils.requireId("script word", ScriptCoreUtils.readInteger(arguments, 2), WORD_MAXIMUM + 1);
+            int[] script = this.readScript(call);
+            int position = ScriptCoreUtils.requireId("script position", call.getInt(1), script.length);
+            int word = ScriptCoreUtils.requireId("script word", call.getInt(2), WORD_MAXIMUM + 1);
 
             script[position] = word;
 
-            return Context.getUndefinedValue();
+            return null;
         });
 
-        this.defineTest(namespace, global, "checkOrder", ScrRequirementSystem::checkOrder);
-        this.defineTest(namespace, global, "checkTechnologyUse", ScrRequirementSystem::checkTechnologyUse);
-        this.defineTest(namespace, global, "checkResearch", ScrRequirementSystem::checkResearch);
-        this.defineTest(namespace, global, "checkUpgrade", ScrRequirementSystem::checkUpgrade);
-        this.defineTest(namespace, global, "checkBuild", ScrRequirementSystem::checkBuild);
+        this.defineTest(namespace, "checkOrder", ScrRequirementSystem::checkOrder);
+        this.defineTest(namespace, "checkTechnologyUse", ScrRequirementSystem::checkTechnologyUse);
+        this.defineTest(namespace, "checkResearch", ScrRequirementSystem::checkResearch);
+        this.defineTest(namespace, "checkUpgrade", ScrRequirementSystem::checkUpgrade);
+        this.defineTest(namespace, "checkBuild", ScrRequirementSystem::checkBuild);
     }
 
     /**
      * Defines a test {@code name(unit, id, player)}.
      */
-    private void defineTest(@NotNull Scriptable namespace, @NotNull Scriptable global, @NotNull String name, @NotNull RequirementTest test) {
-        ScriptCoreUtils.defineFunction(global, namespace, name, 3, (context, scope, thisObject, arguments) -> {
-            Unit unit = this.unitCore.readUnit(arguments, 0);
-            int id = ScriptCoreUtils.readInteger(arguments, 1);
-            int player = ScriptCoreUtils.requireId("player", ScriptCoreUtils.readInteger(arguments, 2), PlayerTable.PLAYER_SLOTS);
+    private void defineTest(@NotNull ScriptCoreNamespace namespace, @NotNull String name, @NotNull RequirementTest test) {
+        namespace.define(name, 3, call -> {
+            Unit unit = this.unitCore.readUnit(call, 0);
+            int id = call.getInt(1);
+            int player = ScriptCoreUtils.requireId("player", call.getInt(2), PlayerTable.PLAYER_SLOTS);
 
             return (double) test.check(this.scriptGame.getGame().getRequirements(), unit, id, player);
         });
     }
 
-    private int @NotNull [] readScript(@NotNull Object @NotNull [] arguments) {
-        int kind = ScriptCoreUtils.requireId("requirement script", ScriptCoreUtils.readInteger(arguments, 0), SCRIPT_COUNT);
+    private int @NotNull [] readScript(@NotNull ScriptCall call) throws ScriptException {
+        int kind = ScriptCoreUtils.requireId("requirement script", call.getInt(0), SCRIPT_COUNT);
 
         return this.scriptGame.getGame().getRequirements().getScripts()[kind];
     }

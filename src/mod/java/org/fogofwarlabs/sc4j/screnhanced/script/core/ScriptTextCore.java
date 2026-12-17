@@ -1,20 +1,17 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
-import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.engine.script.ScriptCall;
+import org.fogofwarlabs.sc4j.engine.script.ScriptException;
 import org.fogofwarlabs.sc4j.scr.data.format.text.LegacyTextUtils;
 import org.fogofwarlabs.sc4j.scr.game.presentation.MessageLines;
 import org.fogofwarlabs.sc4j.scr.game.presentation.StatTextOverrides;
 import org.jetbrains.annotations.NotNull;
-import org.mozilla.javascript.Context;
-import org.mozilla.javascript.ScriptRuntime;
-import org.mozilla.javascript.Scriptable;
-import org.mozilla.javascript.Undefined;
 
 import java.nio.charset.StandardCharsets;
 
 /**
  * Defines {@code core.strings} and {@code core.messages}: the game texts a map script shows. The functions run in shared and local code; shared
- * code changes the texts of every peer, local code only the local ones. They change no game state.
+ * code changes the texts of every machine, local code only the local ones. They change no game state.
  * <p>
  * {@code core.strings.setStatText(id, text)} shows a text instead of a {@code stat_txt} string ({@link StatTextOverrides}), the one-based string
  * ID of the game's table, from {@code 1} to {@value #MAXIMUM_STRING_ID}; {@code null} shows the game's string again. A script text wins
@@ -25,14 +22,15 @@ import java.nio.charset.StandardCharsets;
  * turn, from the next line ({@code getNextLine()}, a byte; a value of {@value MessageLines#ROTATING_LINES} or more writes line {@code 0}), and
  * the status texts line {@value MessageLines#SYSTEM_LINE}. {@code getLine(line)} reads the text of a line up to its first zero byte;
  * {@code setLine(line, text)} stores the text's UTF-8 bytes, at most {@value MessageLines#LINE_SIZE} minus one and a zero byte, and
- * {@code setNextLine(value)} the next line, as EUD writes of the lines do: the line keeps the expiry time and the style of the message it held,
- * so a line whose message expired is cleared at the next expiry, which the client runs every drawn frame.
+ * {@code setNextLine(value)} the next line, as EUD writes of the lines do: the line keeps the expiry time and the style of the message it held;
+ * a line whose message expired is cleared at the next expiry, which runs every client frame.
  */
 final class ScriptTextCore {
     /**
      * The largest {@code stat_txt} string ID: the table counts its strings in a WORD.
      */
     private static final int MAXIMUM_STRING_ID = 0xFFFF;
+
     /**
      * The largest next-line value, a byte.
      */
@@ -52,50 +50,46 @@ final class ScriptTextCore {
     /**
      * Defines the functions of {@code core.strings}.
      *
-     * @param namespace the namespace object
-     * @param global    the global scope
+     * @param namespace the namespace
      */
-    void defineStrings(@NotNull Scriptable namespace, @NotNull Scriptable global) {
-        ScriptCoreUtils.defineFunction(global, namespace, "setStatText", 2, (context, scope, thisObject, arguments) -> {
-            int id = ScriptCoreUtils.readInteger(arguments, 0);
-            Object text = arguments.length > 1 ? arguments[1] : null;
+    void defineStrings(@NotNull ScriptCoreNamespace namespace) {
+        namespace.define("setStatText", 2, call -> {
+            int id = call.getInt(0);
 
             if (id < 1 || id > MAXIMUM_STRING_ID) {
-                throw ScriptRuntime.rangeError(Exceptions.format("The stat_txt string id {0} is not from 1 to {1}.", id, MAXIMUM_STRING_ID));
+                throw ScriptCoreException.newRangeError("The stat_txt string id {0} is not from 1 to {1}.", id, MAXIMUM_STRING_ID);
             }
 
-            this.getOverrides().set(id, text == null || text instanceof Undefined ? null : ScriptCoreUtils.readString(arguments, 1));
+            this.getOverrides().set(id, call.isNull(1) || call.isUndefined(1) ? null : call.getString(1));
 
-            return Context.getUndefinedValue();
+            return null;
         });
     }
 
     /**
      * Defines the functions of {@code core.messages}.
      *
-     * @param namespace the namespace object
-     * @param global    the global scope
+     * @param namespace the namespace
      */
-    void defineMessages(@NotNull Scriptable namespace, @NotNull Scriptable global) {
-        ScriptCoreUtils.defineFunction(global, namespace, "clear", 0, (context, scope, thisObject, arguments) -> {
+    void defineMessages(@NotNull ScriptCoreNamespace namespace) {
+        namespace.define("clear", 0, call -> {
             MessageLines lines = this.getMessageLines();
 
             for (int line = 0; line < MessageLines.LINE_COUNT; line++) {
                 lines.writeByte(line * MessageLines.LINE_SIZE, 0);
             }
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "getLineCount", 0,
-                                       (context, scope, thisObject, arguments) -> (double) MessageLines.LINE_COUNT);
-        ScriptCoreUtils.defineFunction(global, namespace, "getLine", 1, (context, scope, thisObject, arguments) -> {
-            byte[] text = this.getMessageLines().getLine(readLine(arguments));
+        namespace.define("getLineCount", 0, call -> (double) MessageLines.LINE_COUNT);
+        namespace.define("getLine", 1, call -> {
+            byte[] text = this.getMessageLines().getLine(readLine(call));
 
             return LegacyTextUtils.decode(text, 0, text.length);
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setLine", 2, (context, scope, thisObject, arguments) -> {
-            int line = readLine(arguments);
-            byte[] text = ScriptCoreUtils.readString(arguments, 1).getBytes(StandardCharsets.UTF_8);
+        namespace.define("setLine", 2, call -> {
+            int line = readLine(call);
+            byte[] text = call.getString(1).getBytes(StandardCharsets.UTF_8);
             int length = Math.min(text.length, MessageLines.LINE_SIZE - 1);
             MessageLines lines = this.getMessageLines();
 
@@ -105,25 +99,24 @@ final class ScriptTextCore {
 
             lines.writeByte(line * MessageLines.LINE_SIZE + length, 0);
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "getNextLine", 0,
-                                       (context, scope, thisObject, arguments) -> (double) this.getMessageLines().getNextLine());
-        ScriptCoreUtils.defineFunction(global, namespace, "setNextLine", 1, (context, scope, thisObject, arguments) -> {
-            int value = ScriptCoreUtils.readInteger(arguments, 0);
+        namespace.define("getNextLine", 0, call -> (double) this.getMessageLines().getNextLine());
+        namespace.define("setNextLine", 1, call -> {
+            int value = call.getInt(0);
 
             if (value < 0 || value > MAXIMUM_NEXT_LINE) {
-                throw ScriptRuntime.rangeError(Exceptions.format("The next line {0} is not from 0 to {1}.", value, MAXIMUM_NEXT_LINE));
+                throw ScriptCoreException.newRangeError("The next line {0} is not from 0 to {1}.", value, MAXIMUM_NEXT_LINE);
             }
 
             this.getMessageLines().setNextLine(value);
 
-            return Context.getUndefinedValue();
+            return null;
         });
     }
 
-    private static int readLine(@NotNull Object @NotNull [] arguments) {
-        return ScriptCoreUtils.requireId("message line", ScriptCoreUtils.readInteger(arguments, 0), MessageLines.LINE_COUNT);
+    private static int readLine(@NotNull ScriptCall call) throws ScriptException {
+        return ScriptCoreUtils.requireId("message line", call.getInt(0), MessageLines.LINE_COUNT);
     }
 
     private @NotNull MessageLines getMessageLines() {

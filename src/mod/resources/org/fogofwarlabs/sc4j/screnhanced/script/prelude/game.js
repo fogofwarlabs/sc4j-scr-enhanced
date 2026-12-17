@@ -1,4 +1,4 @@
-// The game of the upper layer: the global game with its groups (game.map with the tileset, the terrain with its creep, the locations and the
+// The game of the upper API: the global game with its groups (game.map with the tileset, the terrain with its creep, the locations and the
 // resources, game.players, game.units, game.switches, game.countdown, game.leaderboard, game.settings, game.vision, game.combat), and the Unit,
 // Player, Location, Tile, Timer, Grp, Anim, Image, Sound, Sprite, SpriteImage and Bullet objects they return. One unit, player, location, tile,
 // resource, sprite, sprite image or bullet is always the same object, and one object always has the same groups (player.upgrades, player.vision,
@@ -11,7 +11,7 @@
 // function they call throws a TypeError in local code and while a decision hook runs. The presentation methods (colors, image frames, draw
 // functions and graphics, the fog brightness) work anywhere. A method of a gone unit, sprite, sprite image or bullet throws an Error that it
 // does not exist.
-(function (core, prelude) {
+definePreludeArea(function (core, prelude) {
     'use strict';
 
     var RAW_SCALE = prelude.RAW_SCALE;
@@ -21,12 +21,14 @@
     var VictoryState = prelude.VictoryState;
     var requireShared = prelude.requireShared;
     var createObject = prelude.createObject;
+    var createObjectCache = prelude.createObjectCache;
     var defineGroup = prelude.defineGroup;
     var isObjectOf = prelude.isObjectOf;
     var requireObject = prelude.requireObject;
     var readOptions = prelude.readOptions;
     var positionPrototype = prelude.positionPrototype;
     var createPosition = prelude.createPosition;
+    var nameCallback = prelude.nameCallback;
     var UnitType = prelude.UnitType;
     var TechType = prelude.TechType;
     var UpgradeType = prelude.UpgradeType;
@@ -106,9 +108,9 @@
     // The cheat bits game.setCheatEnabled turned on and off, which the frame entry point writes again every frame.
     var keptCheatsOn = 0;
     var keptCheatsOff = 0;
-    var playerObjects = [];
-    var unitObjects = [];
-    var locationObjects = [];
+    var playerObjects = createObjectCache();
+    var unitObjects = createObjectCache();
+    var locationObjects = createObjectCache();
 
     // Returns the object of a player id, null outside the player slots.
     function getPlayer(id) {
@@ -116,14 +118,9 @@
             return null;
         }
 
-        var player = playerObjects[id];
+        var player = playerObjects.find(id);
 
-        if (player === undefined) {
-            player = createObject(playerPrototype, {id: id});
-            playerObjects[id] = player;
-        }
-
-        return player;
+        return player !== undefined ? player : playerObjects.add(id, createObject(playerPrototype, {id: id}));
     }
 
     // Returns the object of the unit in a slot: the cached one while the slot holds the same unit.
@@ -133,14 +130,9 @@
         }
 
         var generation = core.unit.getGeneration(id);
-        var unit = unitObjects[id];
+        var unit = unitObjects.find(id, generation);
 
-        if (unit === undefined || unit.generation !== generation) {
-            unit = createObject(unitPrototype, {id: id, generation: generation});
-            unitObjects[id] = unit;
-        }
-
-        return unit;
+        return unit !== undefined ? unit : unitObjects.add(id, createObject(unitPrototype, {id: id, generation: generation}));
     }
 
     // Returns the object of a unit that a record captured: the unit's own object while its slot holds the same unit, otherwise an object of
@@ -150,9 +142,9 @@
             return null;
         }
 
-        var unit = unitObjects[id];
+        var unit = unitObjects.find(id, generation);
 
-        if (unit !== undefined && unit.generation === generation) {
+        if (unit !== undefined) {
             return unit;
         }
 
@@ -167,7 +159,7 @@
     // core.bullet): get(id) the cached object of the tenant of a slot, getCaptured(id, generation) that of a tenant a record captured and
     // requireId(object) the slot of an object whose tenant still holds it.
     function createSlotObjects(pool, prototype, kind) {
-        var objects = [];
+        var objects = createObjectCache();
 
         function get(id) {
             if (id === NONE || !pool.exists(id)) {
@@ -175,14 +167,9 @@
             }
 
             var generation = pool.getGeneration(id);
-            var object = objects[id];
+            var object = objects.find(id, generation);
 
-            if (object === undefined || object.generation !== generation) {
-                object = createObject(prototype, {id: id, generation: generation});
-                objects[id] = object;
-            }
-
-            return object;
+            return object !== undefined ? object : objects.add(id, createObject(prototype, {id: id, generation: generation}));
         }
 
         return {
@@ -192,9 +179,9 @@
                     return null;
                 }
 
-                var object = objects[id];
+                var object = objects.find(id, generation);
 
-                if (object !== undefined && object.generation === generation) {
+                if (object !== undefined) {
                     return object;
                 }
 
@@ -223,14 +210,9 @@
             return null;
         }
 
-        var location = locationObjects[id];
+        var location = locationObjects.find(id);
 
-        if (location === undefined) {
-            location = createObject(locationPrototype, {id: id});
-            locationObjects[id] = location;
-        }
-
-        return location;
+        return location !== undefined ? location : locationObjects.add(id, createObject(locationPrototype, {id: id}));
     }
 
     // Returns the objects of the units of ids.
@@ -1263,18 +1245,18 @@
             return 'Tile ' + this.getGroup() + ':' + this.getIndex();
         }
     };
-    var tiles = [];
+    var tiles = createObjectCache();
 
     // Returns the object of a tile value: one object per value.
     function getTileObject(id) {
-        var tile = tiles[id];
+        var tile = tiles.find(id);
 
-        if (tile === undefined) {
-            tile = freeze(createObject(tilePrototype, {id: id}));
-            tiles[id] = tile;
-        }
+        return tile !== undefined ? tile : tiles.add(id, freeze(createObject(tilePrototype, {id: id})));
+    }
 
-        return tile;
+    // Returns the tile value of an element of a tile array: the id of an object, such as a Tile, or the element itself.
+    function toTileValue(tile) {
+        return (typeof tile === 'object' && tile !== null) || typeof tile === 'function' ? tile.id : tile;
     }
 
     // The tiles a location covers, clipped to the map: {left, top, right, bottom}, right and bottom exclusive.
@@ -1609,7 +1591,7 @@
                              },
                              // Sets every tile of a rectangle of tiles from an array of Tiles or tile ids, row by row from the top left tile.
                              setTiles: function (left, top, width, height, tiles) {
-                                 core.terrain.setTiles(left, top, width, height, tiles);
+                                 core.terrain.setTiles(left, top, width, height, Array.isArray(tiles) ? tiles.map(toTileValue) : tiles);
                              },
                              // Replaces the picture of the tile's megatile with an Image, for every tile that shows the megatile, as
                              // presentation. Shared code only, at the module top level or in onStart.
@@ -1684,7 +1666,7 @@
                 readResourceId(images.hd2, animPrototype, 'An anim')];
     }
 
-    var resourceObjects = [];
+    var resourceObjects = createObjectCache();
 
     // The pixel size of an image.
     imagePrototype.getWidth = function () {
@@ -1701,14 +1683,9 @@
 
     // Returns the object of a resource handle: one object per handle id.
     function getResource(id, name, prototype) {
-        var resource = resourceObjects[id];
+        var resource = resourceObjects.find(id);
 
-        if (resource === undefined) {
-            resource = freeze(createObject(prototype, {id: id, name: name}));
-            resourceObjects[id] = resource;
-        }
-
-        return resource;
+        return resource !== undefined ? resource : resourceObjects.add(id, freeze(createObject(prototype, {id: id, name: name})));
     }
 
     var resources = freeze({
@@ -1986,6 +1963,8 @@
     // code adds and cancels timers.
     var timers = [];
     var nextTimerId = 1;
+    var TIMER_CALL = 'Timer';
+    var TIMER_USAGE_PREFIX = 'timer ';
 
     var timerPrototype = {
         getId: function () {
@@ -2022,7 +2001,10 @@
             throw new RangeError('The timer interval ' + frames + ' is not positive.');
         }
 
-        var timer = {id: nextTimerId++, interval: frames, callback: callback, dueFrame: core.game.getFrame() + frames, once: once};
+        var timer = {
+            id: nextTimerId++, interval: frames, callback: callback, usageName: nameCallback(TIMER_CALL, TIMER_USAGE_PREFIX, callback),
+            dueFrame: core.game.getFrame() + frames, once: once
+        };
 
         timers.push(timer);
 
@@ -2030,7 +2012,8 @@
     }
 
     // Takes the next due timer of a frame: the timer with the earliest due frame up to the frame, the earliest added on a tie. A repeating
-    // timer becomes due again its interval after the frame, a one-shot timer is removed. Returns its function, or null when no timer is due.
+    // timer becomes due again its interval after the frame, a one-shot timer is removed. Returns the timer (its callback and usageName), or
+    // null when no timer is due.
     function pollDueTimer(frame) {
         var due = null;
         var dueIndex = NONE;
@@ -2054,7 +2037,7 @@
             due.dueFrame = frame + due.interval;
         }
 
-        return due.callback;
+        return due;
     }
 
     // The game settings the game started with, and the expansion byte.
@@ -2301,6 +2284,7 @@
             getCapturedUnit: getCapturedUnit,
             toUnits: toUnits,
             requireUnitId: requireUnitId,
+            TIMER_CALL: TIMER_CALL,
             pollDueTimer: pollDueTimer,
             getCapturedBullet: bullets.getCaptured,
             readGraphicsIds: readGraphicsIds,

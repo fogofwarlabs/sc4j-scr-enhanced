@@ -4,17 +4,18 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The compatibility mark of a map with a script package: whether the map needs SC:R Enhanced to play correctly or plays the same in regular
- * SC:R, which does not run its scripts. The mark decides the extension of the packed map ({@link ScriptTool}).
+ * The compatibility mark of a map with a script package: whether the map needs SC:R Enhanced to play correctly or plays the same in
+ * StarCraft: Remastered and the SC:R mod, which do not run its scripts. The mark decides the extension of the packed map ({@link ScriptTool}).
  */
 public enum ScriptCompatibility {
     /**
-     * The scripts change the game: the map needs SC:R Enhanced and is written with {@link #ENHANCED_MAP_EXTENSION}, which regular SC:R does
-     * not list.
+     * The scripts change the game: the map needs SC:R Enhanced and is written with {@link #ENHANCED_MAP_EXTENSION}, which StarCraft: Remastered
+     * and the SC:R mod do not list.
      */
     ENHANCED_ONLY("enhanced-only"),
     /**
-     * The scripts only add graphics and conveniences: the map plays the same in regular SC:R and keeps {@code .scm} or {@code .scx}.
+     * The scripts only add graphics and conveniences: the map plays the same in StarCraft: Remastered and the SC:R mod and keeps {@code .scm} or
+     * {@code .scx}.
      */
     COMPATIBLE("compatible"),
     /**

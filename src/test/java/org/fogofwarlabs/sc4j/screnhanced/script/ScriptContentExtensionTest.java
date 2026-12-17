@@ -3,6 +3,7 @@ package org.fogofwarlabs.sc4j.screnhanced.script;
 import org.fogofwarlabs.sc4j.scr.content.ScrAddedGraphics;
 import org.fogofwarlabs.sc4j.scr.core.test.ExternalInput;
 import org.fogofwarlabs.sc4j.scr.core.test.RequiresInstallation;
+import org.fogofwarlabs.sc4j.scr.core.test.TestWorkUtils;
 import org.fogofwarlabs.sc4j.scr.data.format.dat.ImagesDat;
 import org.fogofwarlabs.sc4j.scr.data.format.dat.SpritesDat;
 import org.fogofwarlabs.sc4j.scr.data.format.iscript.IscriptFile;
@@ -88,15 +89,16 @@ final class ScriptContentExtensionTest {
         return opcodes;
     }
 
+
     @Test
     void reserved_entries_follow_the_native_entries_and_leave_games_unchanged() throws IOException {
         List<Long> nativeHashes;
 
-        try (GameData plain = GameData.loadFrom(ExternalInput.INSTALLATION.getPath())) {
+        try (GameData plain = GameData.loadFrom(ExternalInput.INSTALLATION.getPath(), TestWorkUtils.getCompute())) {
             nativeHashes = playGame(plain);
         }
 
-        try (GameData extended = GameData.loadFrom(ExternalInput.INSTALLATION.getPath())) {
+        try (GameData extended = GameData.loadFrom(ExternalInput.INSTALLATION.getPath(), TestWorkUtils.getCompute())) {
             ScriptContentExtension extension = new ScriptContentExtension();
 
             extension.extendInstalledData(extended);
@@ -127,7 +129,7 @@ final class ScriptContentExtensionTest {
 
     @Test
     void unit_scripts_walk_attack_and_die_through_their_frame_sets_without_sounds() throws IOException {
-        try (GameData extended = GameData.loadFrom(ExternalInput.INSTALLATION.getPath())) {
+        try (GameData extended = GameData.loadFrom(ExternalInput.INSTALLATION.getPath(), TestWorkUtils.getCompute())) {
             new ScriptContentExtension().extendInstalledData(extended);
 
             ScriptContentExtension.Entries entries = ScriptContentExtension.findEntries(extended.getAddedGraphics());

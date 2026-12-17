@@ -51,6 +51,41 @@ jobs:
         with:
           cache-provider: basic
 
+      # The script runtime runs on the engine's script host, which needs the wasmtime C API library of the runner's system: the official
+      # release archive, checked against its pinned SHA-256 (the same archives as the engine's CI).
+      - name: Fetch the wasmtime C API
+        run: |
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Windows-X64)
+              folder=wasmtime-v50.0.3-x86_64-windows-c-api; archive=$folder.zip
+              sha256=b00badf321957e9f0031bbc91980c93a2fda1fc59da17b314f09dd71b5b095df ;;
+            Linux-X64)
+              folder=wasmtime-v50.0.3-x86_64-linux-c-api; archive=$folder.tar.xz
+              sha256=e46e022c3bf91494510199ed897639681cc02929636b8d690bc67612f52b344c ;;
+            Linux-ARM64)
+              folder=wasmtime-v50.0.3-aarch64-linux-c-api; archive=$folder.tar.xz
+              sha256=9e4c3efb75ffc85939bbe13bd2d901f278624d7dc25bce08d8ffd9ce73c497e4 ;;
+            macOS-ARM64)
+              folder=wasmtime-v50.0.3-aarch64-macos-c-api; archive=$folder.tar.xz
+              sha256=17d1bbcb9679cf22a5c948857e1b72e69da8b5360bf7dcbaffdc1e730f615226 ;;
+            *)
+              echo "::error::No pinned wasmtime C API archive for $RUNNER_OS-$RUNNER_ARCH."
+              exit 1 ;;
+          esac
+          cd "$RUNNER_TEMP"
+          url=https://github.com/bytecodealliance/wasmtime/releases/download/v50.0.3/$archive
+          curl --fail --location --silent --show-error --output "$archive" "$url"
+          actual=$( (sha256sum "$archive" 2>/dev/null || shasum -a 256 "$archive") | cut -d ' ' -f 1)
+          if [ "$actual" != "$sha256" ]; then
+            echo "::error::$archive has the SHA-256 $actual, not $sha256."
+            exit 1
+          fi
+          case "$archive" in
+            *.zip) 7z x -y "$archive" > /dev/null ;;
+            *) tar -xJf "$archive" ;;
+          esac
+          echo "SC4J_WASMTIME_DIR=$RUNNER_TEMP/$folder" >> "$GITHUB_ENV"
+
       - name: Test
         run: ./gradlew test
 

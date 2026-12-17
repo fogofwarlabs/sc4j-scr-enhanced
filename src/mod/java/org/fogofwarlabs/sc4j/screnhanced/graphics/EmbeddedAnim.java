@@ -1,6 +1,8 @@
 package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.base.work.WorkLane;
+import org.fogofwarlabs.sc4j.base.work.WorkScope;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.TextureSheet;
 import org.fogofwarlabs.sc4j.scr.data.format.image.AnimFile;
 import org.fogofwarlabs.sc4j.scr.data.resource.importer.AnimTextureUtils;
@@ -11,16 +13,19 @@ import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.SequencedMap;
-import java.util.concurrent.*;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
 
 /**
- * An SC:R anim in game memory at an address: a single-entry anim of asset scale {@code 4} or {@code 2} with a canvas and a block-compressed
- * {@code diffuse} layer. Its bytes are read through the memory view when its sheet is first asked for and parsed into a texture sheet on a worker
- * thread; a write to the bytes read reads them again on the next use, and the sheet parsed last stays the result until the new one is ready. Bytes
- * that are no such anim give no sheet until they are written again.
+ * An anim in game memory at an address: a single-entry anim of asset scale {@code 4} or {@code 2} with a canvas and a block-compressed
+ * {@code diffuse} layer. Its bytes are read through the memory view when its sheet is first asked for and parsed into a texture sheet by the
+ * parser of its cache; a write to the bytes read reads them again on the next use, and the sheet parsed last stays the result until the new one
+ * is ready. Bytes that are no such anim give no sheet until they are written again.
  * <p>
- * An anim made by a builder instead ({@link #EmbeddedAnim(Callable, Cache)}) is built on the worker thread when its sheet is first asked for; the
- * built bytes are kept, and a dropped sheet is parsed from them again.
+ * An anim made by a builder instead ({@link #EmbeddedAnim(Callable, Cache)}) is built by the parser when its sheet is first asked for; the built
+ * bytes are kept, and a dropped sheet is parsed from them again.
  */
 final class EmbeddedAnim {
     /**
@@ -45,32 +50,42 @@ final class EmbeddedAnim {
      */
     private static final int MAXIMUM_SIZE = 0x10000000;
     private static final @NotNull String DIFFUSE_LAYER_NAME = "diffuse";
-
-    /**
-     * The worker thread that parses anims, shared by every game.
-     */
-    private static final @NotNull ExecutorService PARSER;
+    private static final @NotNull String PARSER_NAME = "embedded-anim-parser";
 
     /**
      * The parsed sheets of one game, bounded by their bytes: past the budget, the anim used least recently drops its sheet and reads its bytes
-     * again on its next use.
+     * again on its next use. Its parser runs the parses of its anims one at a time ({@link EmbeddedAnim#createParser}).
      */
     static final class Cache {
+        private final @NotNull WorkLane parser;
         private final long budget;
-        private final @NotNull SequencedMap<EmbeddedAnim, Long> sizes;
 
+        private final @NotNull SequencedMap<EmbeddedAnim, Long> sizes;
         private long size;
 
         /**
          * Creates a {@link Cache} instance.
          *
+         * @param parser the serial lane that parses the anims ({@link EmbeddedAnim#createParser})
          * @param budget the bytes of parsed sheets kept
          */
-        Cache(long budget) {
+        Cache(@NotNull WorkLane parser, long budget) {
+            this.parser = parser;
             this.budget = budget;
-            this.sizes  = new LinkedHashMap<>();
 
-            this.size = 0;
+            this.sizes = new LinkedHashMap<>();
+            this.size  = 0;
+        }
+
+        /**
+         * Runs a parse on the cache's parser.
+         *
+         * @param parse the parse
+         * @return the future of the parsed sheet
+         * @throws IllegalStateException if the work scope of the parser is closed
+         */
+        private @NotNull Future<TextureSheet> submit(@NotNull Callable<TextureSheet> parse) {
+            return this.parser.submit(PARSER_NAME, parse);
         }
 
         /**
@@ -102,15 +117,14 @@ final class EmbeddedAnim {
         }
     }
 
-    static {
-        PARSER = Executors.newSingleThreadExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "Embedded anim parser");
-
-            thread.setDaemon(true);
-            thread.setPriority(Thread.NORM_PRIORITY - 1);
-
-            return thread;
-        });
+    /**
+     * Creates the serial lane that parses the anims of the caches of one owner, on the background lane of a work scope.
+     *
+     * @param work the work scope the parses run in
+     * @return the created {@link WorkLane} instance
+     */
+    static @NotNull WorkLane createParser(@NotNull WorkScope work) {
+        return work.getBackground().createSerial(PARSER_NAME);
     }
 
     /**
@@ -118,7 +132,7 @@ final class EmbeddedAnim {
      *
      * @param data the anim bytes
      * @return the texture sheet
-     * @throws IOException if the bytes are no single-entry anim of scale {@code 4} or {@code 2} with a canvas and a block-compressed {@code diffuse} layer
+     * @throws IOException if the bytes are no single-entry HD or HD2 anim with a canvas and a block-compressed {@code diffuse} layer
      */
     static @NotNull TextureSheet parse(byte @NotNull [] data) throws IOException {
         return AnimTextureUtils.createSheet(readFile(data));
@@ -129,7 +143,7 @@ final class EmbeddedAnim {
      *
      * @param data the anim bytes
      * @return the asset scale: {@value #HD_SCALE} or {@value #HD2_SCALE}
-     * @throws IOException if the bytes are no single-entry anim of scale {@code 4} or {@code 2} with a canvas and a block-compressed {@code diffuse} layer
+     * @throws IOException if the bytes are no single-entry HD or HD2 anim with a canvas and a block-compressed {@code diffuse} layer
      */
     static int check(byte @NotNull [] data) throws IOException {
         AnimFile file = readFile(data);
@@ -210,7 +224,7 @@ final class EmbeddedAnim {
     private @Nullable TextureSheet sheet;
 
     /**
-     * The bytes the builder made, {@code null} before; read and written on the worker thread only.
+     * The bytes the builder made, {@code null} before; read and written by the parser only.
      */
     private byte @Nullable [] built;
 
@@ -226,7 +240,7 @@ final class EmbeddedAnim {
     }
 
     /**
-     * Creates an {@link EmbeddedAnim} instance whose bytes a builder makes on the worker thread when its sheet is first asked for.
+     * Creates an {@link EmbeddedAnim} instance whose bytes a builder makes on the parser when its sheet is first asked for.
      *
      * @param builder makes the anim bytes; a builder that throws gives no sheet
      * @param cache   the parsed sheets of the game
@@ -257,6 +271,7 @@ final class EmbeddedAnim {
      * Finds the anim's texture sheet: the sheet parsed last, reading and parsing the bytes again first if they were written since.
      *
      * @return the texture sheet, or {@code null} until one is ready or when the bytes are no anim
+     * @throws IllegalStateException if the work scope of the cache's parser is closed
      */
     @Nullable TextureSheet findSheet() {
         Future<TextureSheet> current = this.parsing;
@@ -267,7 +282,7 @@ final class EmbeddedAnim {
             try {
                 this.sheet = current.get();
                 this.cache.use(this, this.parsedSize);
-            } catch (ExecutionException exception) {
+            } catch (ExecutionException | CancellationException exception) {
                 this.sheet = null;
                 this.cache.remove(this);
             } catch (InterruptedException exception) {
@@ -278,23 +293,30 @@ final class EmbeddedAnim {
         }
 
         if (this.changed && this.parsing == null && this.builder != null) {
+            this.parsing = this.cache.submit(this::build);
             this.changed = false;
-            this.parsing = PARSER.submit(this::build);
         } else if (this.changed && this.parsing == null) {
-            this.changed = false;
-
             byte[] data = this.read();
 
             if (data == null) {
-                this.sheet = null;
+                this.changed = false;
+                this.sheet   = null;
                 this.cache.remove(this);
             } else {
+                this.parsing    = this.cache.submit(() -> parse(data));
+                this.changed    = false;
                 this.parsedSize = data.length;
-                this.parsing    = PARSER.submit(() -> parse(data));
             }
         }
 
         return this.sheet;
+    }
+
+    /**
+     * Reads and parses the bytes again at the next use, as after a write to them; the sheet parsed last stays the result until the parse ends.
+     */
+    void invalidate() {
+        this.changed = true;
     }
 
     /**
@@ -305,7 +327,7 @@ final class EmbeddedAnim {
     }
 
     /**
-     * Builds the anim bytes once, on the worker thread, and parses them.
+     * Builds the anim bytes once, on the parser, and parses them.
      *
      * @return the texture sheet
      * @throws Exception if the builder throws or the bytes are no anim
@@ -377,6 +399,7 @@ final class EmbeddedAnim {
     private void observe(long end) {
         if (end > this.observedEnd && this.memory != null) {
             this.memory.observeWrites(this.address + (int) this.observedEnd, (int) (end - this.observedEnd), this::onWrite);
+
             this.observedEnd = end;
         }
     }

@@ -26,7 +26,9 @@ public final class PauseNoticeExtension implements ScrGameExtension {
         }
 
         /**
-         * Finds the game message an executed pause or resume shows instead of the native one.
+         * Finds the game message an executed pause or resume shows instead of the native one ({@code strPAUSED_sd} or {@code strRESUMED_s}): a
+         * pause and resume of a Pause or Resume command, and a resume by the game's pause rule ({@link PauseNotice#isAutomatic()}). The plugins are
+         * asked in extension order until one returns a text.
          *
          * @param notice     the executed pause or resume
          * @param playerName the name of the player whose command executed, empty for an observer and a resume by the rule
@@ -50,7 +52,10 @@ public final class PauseNoticeExtension implements ScrGameExtension {
     }
 
     /**
-     * Creates the plugin of a game started from a map file.
+     * Creates the extension's plugin of a game, once, when the game's SC:R system attaches; the plugin lives as long as the game, so every new
+     * game, live, replay or loaded saved game, starts with a new plugin.
+     * <p>
+     * A game started from a map file gets a plugin.
      *
      * @param game the game, attached and not yet initialized
      * @return the created plugin, or {@code null} for a game not started from a map file

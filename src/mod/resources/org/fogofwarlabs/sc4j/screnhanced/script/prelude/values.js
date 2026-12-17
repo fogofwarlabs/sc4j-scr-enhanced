@@ -1,9 +1,9 @@
-// The values of the upper layer of the SC:R Enhanced Script game API: the globals Position, Time and Color, and for the later prelude files
+// The values of the upper API of SC:R Enhanced Script: the globals Position, Time and Color, and for the later prelude files
 // the frames of the objects and constant tables, the option readers, the raw value scales and the state of the running entry point.
 //
 // Every prelude file is a function of core and the names the earlier files made (prelude); it returns the globals it makes (exports) and
 // the names it hands to the later files (shared).
-(function (core, prelude) {
+definePreludeArea(function (core, prelude) {
     'use strict';
 
     // Hit points, shields, energy and damage are raw 1/256 units; supply counts half units.
@@ -32,6 +32,8 @@
 
     // Whether the running entry point is local code: localFrame, render and localInput set it, frame and decide clear it.
     var execution = {local: false};
+    // The group objects that local code made for objects without them, by object.
+    var localGroups = new WeakMap();
 
     // Throws a TypeError in local code, for what only shared code may do.
     function requireShared(message) {
@@ -51,24 +53,72 @@
         return object;
     }
 
+    // Creates a cache of objects by id, each with an optional generation: shared code keeps the objects it makes in it; local code finds
+    // those too, but keeps the objects it makes apart, so that local code never changes the objects and the steps of shared code.
+    function createObjectCache() {
+        var sharedObjects = [];
+        var localObjects = [];
+
+        return freeze({
+                          // Returns the cached object of an id and a generation, undefined if there is none.
+                          find: function (id, generation) {
+                              var object = sharedObjects[id];
+
+                              if (object !== undefined && object.generation === generation) {
+                                  return object;
+                              }
+
+                              if (!execution.local) {
+                                  return undefined;
+                              }
+
+                              object = localObjects[id];
+
+                              return object !== undefined && object.generation === generation ? object : undefined;
+                          },
+                          // Keeps the object of an id and returns it.
+                          add: function (id, object) {
+                              if (execution.local) {
+                                  localObjects[id] = object;
+                              } else {
+                                  sharedObjects[id] = object;
+                              }
+
+                              return object;
+                          }
+                      });
+    }
+
     // Defines a group of an object's methods under a name of its prototype: a read-only, enumerable property whose group object, of the
     // group's prototype with the object as its hidden field owner, is made at the first read and kept in the object's hidden field groups, so
-    // that one object always has the same group object.
+    // that one object always has the same group object. Local code keeps the group objects it makes apart from the object (localGroups).
     function defineGroup(prototype, name, groupPrototype) {
         defineProperty(prototype, name, {
             enumerable: true,
             get: function () {
                 var groups = this[GROUPS_FIELD];
+                var group = groups === undefined ? undefined : groups[name];
 
-                if (groups === undefined) {
+                if (group !== undefined) {
+                    return group;
+                }
+
+                if (execution.local) {
+                    groups = localGroups.get(this);
+
+                    if (groups === undefined) {
+                        groups = {};
+                        localGroups.set(this, groups);
+                    }
+
+                    group = groups[name];
+                } else if (groups === undefined) {
                     groups = {};
 
                     if (isExtensible(this)) {
                         defineProperty(this, GROUPS_FIELD, {value: groups});
                     }
                 }
-
-                var group = groups[name];
 
                 if (group === undefined) {
                     group = freeze(createObject(groupPrototype, {owner: this}));
@@ -311,6 +361,7 @@
             execution: execution,
             requireShared: requireShared,
             createObject: createObject,
+            createObjectCache: createObjectCache,
             defineGroup: defineGroup,
             isObjectOf: isObjectOf,
             requireObject: requireObject,

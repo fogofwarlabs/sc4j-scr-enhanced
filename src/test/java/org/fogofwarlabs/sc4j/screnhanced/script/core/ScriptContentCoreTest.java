@@ -5,6 +5,7 @@ import org.fogofwarlabs.sc4j.scr.content.ScrAddedGraphics;
 import org.fogofwarlabs.sc4j.scr.content.ScrUnitIds;
 import org.fogofwarlabs.sc4j.scr.core.test.ExternalInput;
 import org.fogofwarlabs.sc4j.scr.core.test.RequiresInstallation;
+import org.fogofwarlabs.sc4j.scr.core.test.TestWorkUtils;
 import org.fogofwarlabs.sc4j.scr.data.format.image.GrpFile;
 import org.fogofwarlabs.sc4j.scr.game.sprite.Sprite;
 import org.fogofwarlabs.sc4j.scr.game.sprite.SpriteImage;
@@ -33,11 +34,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Tests the types a script registers in a live melee game ({@code ImageType.create}, {@code SpriteType.create}, {@code FlingyType.create} and
- * their lower layer): ids in call order after the native entries, names, counts and DAT values; the end of the reserved entries; the
- * registration at the module top level and in onStart only and not in local code; an effect of a registered sprite type with the canvas of its
- * sheet and its Death; a unit type with a registered flingy type; a bullet with a registered flingy type, a target unit and a direction, ended
- * by its detonation; and the same game state from the same script, local code included.
+ * Tests the image, sprite and flingy types a script registers in a live melee game and the effects, units and bullets that use them.
  */
 @RequiresInstallation
 final class ScriptContentCoreTest {
@@ -47,12 +44,15 @@ final class ScriptContentCoreTest {
     private static final int BOLT_SIZE = 8;
     private static final int MARINE_FRAME_SIZE = 16;
     private static final int TURNING_DIRECTIONS = 17;
+
     /**
      * The Vulture's Fragmentation Grenade, whose bullet flies to its target.
      */
     private static final int FLYING_WEAPON = 5;
+
     private static final int OPAQUE_GREEN = 0xFF20A040;
     private static final int TRANSLUCENT_BLACK = 0x80000000;
+
     /**
      * The frames the scenario runs after its start.
      */
@@ -65,6 +65,7 @@ final class ScriptContentCoreTest {
      * The frames the test of the Unit script runs.
      */
     private static final int UNIT_FRAMES = 64;
+
     private static final @NotNull String SCRIPT = """
                                                   var sheet = game.map.resources.getSheet('art/tree.png', {frameWidth: 16, frameHeight: 32, anchorY: 28,
                                                                                                            shadow: 'art/tree-shadow.png'});
@@ -136,7 +137,7 @@ final class ScriptContentCoreTest {
 
     @BeforeAll
     static void loadGameData() throws IOException {
-        GameData installedData = GameData.loadFrom(ExternalInput.INSTALLATION.getPath());
+        GameData installedData = GameData.loadFrom(ExternalInput.INSTALLATION.getPath(), TestWorkUtils.getCompute());
 
         new ScriptContentExtension().extendInstalledData(installedData);
 
@@ -166,7 +167,7 @@ final class ScriptContentCoreTest {
     }
 
     /**
-     * Creates a PNG of one color over its lower three quarters, transparent above.
+     * Creates a PNG of one colour over its lower three quarters, transparent above.
      */
     private static byte @NotNull [] createPng(int width, int height, int color) throws IOException {
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
@@ -211,47 +212,48 @@ final class ScriptContentCoreTest {
         return LiveScriptGameScenario.startMelee(data, source, resources);
     }
 
+
     @Test
     void registered_types_take_reserved_entries_and_draw_their_sheets() throws IOException {
-        LiveScriptGameScenario scenario = start();
+        try (LiveScriptGameScenario scenario = start()) {
+            for (int frame = 0; frame < RUN_FRAMES; frame++) {
+                scenario.stepFrame();
+            }
 
-        for (int frame = 0; frame < RUN_FRAMES; frame++) {
-            scenario.stepFrame();
+            scenario.runLocalFrame();
+
+            List<String> messages = scenario.getInfoMessages();
+            ScriptContentExtension.Entries entries = ScriptContentExtension.findEntries(requireGameData().getAddedGraphics());
+
+            Assertions.assertNotNull(entries);
+            Assertions.assertFalse(messages.isEmpty(), scenario.getLines()::toString);
+
+            int firstImage = entries.getFirstImage();
+            int firstSprite = entries.getFirstSprite();
+            int firstFlingy = entries.getFirstFlingy();
+
+            Assertions.assertEquals(firstImage + " " + firstSprite + " " + (firstImage + 1) + " " + firstFlingy + " Tree Tree true " + (firstImage + 2) +
+                                    " " + (firstSprite + 2) + " " + (firstFlingy + 1) + " true true 2560 1000 0 16 56 2", messages.get(0),
+                                    scenario.getLines()::toString);
+
+            String effect = messages.get(1);
+
+            Assertions.assertTrue(effect.endsWith("true true true true true true"), effect);
+
+            SpritePool sprites = scenario.getGame().getSpriteSystem().requireSpritePool();
+            int effectId = Integer.parseInt(effect.split(" ")[1]);
+            GrpFile frames = scenario.getGame().requireGameData().getGrpFile(firstImage);
+
+            Assertions.assertEquals(List.of("true 64 true", "RangeError TypeError TypeError", "detonated Dying true", "released", "TypeError",
+                                            "death true"),
+                                    messages.subList(2, Math.min(messages.size(), 8)), scenario.getLines()::toString);
+            Assertions.assertTrue(!sprites.isAllocated(effectId) || sprites.getSprite(effectId).getSpriteTypeId() != firstSprite,
+                                  "the Death of Still ended the effect");
+            Assertions.assertEquals(TREE_WIDTH, frames.getWidth(), "the game reads the canvas of the sheet");
+            Assertions.assertEquals(TREE_ANCHOR_Y * 2, frames.getHeight());
+            Assertions.assertEquals(2, frames.getFrameCount());
+            Assertions.assertEquals("TypeError", messages.getLast(), "local code registers no type");
         }
-
-        scenario.runLocalFrame();
-
-        List<String> messages = scenario.getInfoMessages();
-        ScriptContentExtension.Entries entries = ScriptContentExtension.findEntries(requireGameData().getAddedGraphics());
-
-        Assertions.assertNotNull(entries);
-        Assertions.assertFalse(messages.isEmpty(), scenario.getLines()::toString);
-
-        int firstImage = entries.getFirstImage();
-        int firstSprite = entries.getFirstSprite();
-        int firstFlingy = entries.getFirstFlingy();
-
-        Assertions.assertEquals(firstImage + " " + firstSprite + " " + (firstImage + 1) + " " + firstFlingy + " Tree Tree true " + (firstImage + 2) +
-                                " " + (firstSprite + 2) + " " + (firstFlingy + 1) + " true true 2560 1000 0 16 56 2", messages.get(0),
-                                scenario.getLines()::toString);
-
-        String effect = messages.get(1);
-
-        Assertions.assertTrue(effect.endsWith("true true true true true true"), effect);
-
-        SpritePool sprites = scenario.getGame().getSpriteSystem().requireSpritePool();
-        int effectId = Integer.parseInt(effect.split(" ")[1]);
-        GrpFile frames = scenario.getGame().requireGameData().getGrpFile(firstImage);
-
-        Assertions.assertEquals(List.of("true 64 true", "RangeError TypeError TypeError", "detonated Dying true", "released", "TypeError",
-                                        "death true"),
-                                messages.subList(2, Math.min(messages.size(), 8)), scenario.getLines()::toString);
-        Assertions.assertTrue(!sprites.isAllocated(effectId) || sprites.getSprite(effectId).getSpriteTypeId() != firstSprite,
-                              "the Death of Still ended the effect");
-        Assertions.assertEquals(TREE_WIDTH, frames.getWidth(), "the game reads the canvas of the sheet");
-        Assertions.assertEquals(TREE_ANCHOR_Y * 2, frames.getHeight());
-        Assertions.assertEquals(2, frames.getFrameCount());
-        Assertions.assertEquals("TypeError", messages.getLast(), "local code registers no type");
     }
 
     @Test
@@ -260,18 +262,18 @@ final class ScriptContentCoreTest {
         List<Long> second = new ArrayList<>();
 
         for (List<Long> hashes : List.of(first, second)) {
-            LiveScriptGameScenario scenario = start();
+            try (LiveScriptGameScenario scenario = start()) {
+                for (int frame = 0; frame < RUN_FRAMES; frame++) {
+                    scenario.stepFrame();
 
-            for (int frame = 0; frame < RUN_FRAMES; frame++) {
-                scenario.stepFrame();
+                    long before = scenario.getGame().getEngineGame().computeStateHash();
 
-                long before = scenario.getGame().getEngineGame().computeStateHash();
+                    scenario.runLocalFrame();
 
-                scenario.runLocalFrame();
+                    Assertions.assertEquals(before, scenario.getGame().getEngineGame().computeStateHash(), "local code leaves the game state");
 
-                Assertions.assertEquals(before, scenario.getGame().getEngineGame().computeStateHash(), "local code leaves the game state");
-
-                hashes.add(before);
+                    hashes.add(before);
+                }
             }
         }
 
@@ -282,115 +284,117 @@ final class ScriptContentCoreTest {
     void every_reserved_type_taken_makes_create_throw_a_range_error() throws IOException {
         Assertions.assertNotNull(resources);
 
-        LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(requireGameData(), """
-                                                                                               var sheet = game.map.resources.getSheet('art/bolt.png', {frameWidth: 8, frameHeight: 8});
-                                                                                               var images = [];
-                                                                                               var error = 'none';
-                                                                                               try {
-                                                                                                   for (var index = 0; index <= 256; index++) {
-                                                                                                       images.push(ImageType.create({sheet: sheet}));
-                                                                                                   }
-                                                                                               } catch (e) {
-                                                                                                   error = e.name;
-                                                                                               }
-                                                                                               log.info(images.length, error, images[255].getName(), ImageType.getCount() === images[255].getId() + 1);
-                                                                                               """, resources);
-
-        Assertions.assertEquals(List.of("256 RangeError Image" + (ScrAddedGraphics.FIRST_IMAGE_ID + 255) + " true"), scenario.getInfoMessages(),
-                                scenario.getLines()::toString);
+        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(requireGameData(), """
+                                                                                                    var sheet = game.map.resources.getSheet('art/bolt.png', {frameWidth: 8, frameHeight: 8});
+                                                                                                    var images = [];
+                                                                                                    var error = 'none';
+                                                                                                    try {
+                                                                                                        for (var index = 0; index <= 256; index++) {
+                                                                                                            images.push(ImageType.create({sheet: sheet}));
+                                                                                                        }
+                                                                                                    } catch (e) {
+                                                                                                        error = e.name;
+                                                                                                    }
+                                                                                                    log.info(images.length, error, images[255].getName(), ImageType.getCount() === images[255].getId() + 1);
+                                                                                                    """, resources)) {
+            Assertions.assertEquals(List.of("256 RangeError Image" + (ScrAddedGraphics.FIRST_IMAGE_ID + 255) + " true"), scenario.getInfoMessages(),
+                                    scenario.getLines()::toString);
+        }
     }
 
     @Test
     void unit_script_walks_through_its_frame_sets_and_needs_a_turning_sheet() throws IOException {
         Assertions.assertNotNull(resources);
 
-        LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(requireGameData(), """
-                                                                                               var walkerSheet = game.map.resources.getSheet('art/walker.png', {frameWidth: 16, frameHeight: 16,
-                                                                                                                                                                directions: 17});
-                                                                                               var boltSheet = game.map.resources.getSheet('art/bolt.png', {frameWidth: 8, frameHeight: 8});
-                                                                                               var sets = [];
-                                                                                               for (var index = 0; index < 15; index++) {
-                                                                                                   sets.push(index % 2);
-                                                                                               }
-                                                                                               var walker = ImageType.create({sheet: walkerSheet, script: ImageScript.Unit, frameSets: sets});
-                                                                                               var walkerSprite = SpriteType.create({image: walker, selectionCircle: 2, healthBarWidth: 32});
-                                                                                               UnitType.TerranSCV.setFlingyType(FlingyType.create({sprite: walkerSprite,
-                                                                                                                                                   base: UnitType.TerranSCV.getFlingyType()}));
-                                                                                               var errors = [];
-                                                                                               [function () { ImageType.create({sheet: boltSheet, script: ImageScript.Unit}); },
-                                                                                                function () { ImageType.create({sheet: walkerSheet, script: ImageScript.Unit}); }].forEach(function (fn) {
-                                                                                                   try {
-                                                                                                       fn();
-                                                                                                       errors.push('none');
-                                                                                                   } catch (e) {
-                                                                                                       errors.push(e.name);
-                                                                                                   }
-                                                                                               });
-                                                                                               var scv;
-                                                                                               var seen = {};
-                                                                                               function onStart() {
-                                                                                                   var human = game.players.getHumans()[0];
-                                                                                                   var position = game.units.findOne({type: UnitType.TerranCommandCenter, owner: human}).getPosition();
-                                                                                                   scv = game.units.create(UnitType.TerranSCV, human, Position.of(position.x, position.y + 96));
-                                                                                                   scv.issueOrder(Order.Move, Position.of(position.x + 320, position.y + 96));
-                                                                                                   log.info(errors.join(' '), walker.getClickable(), walker.getFullIscript());
-                                                                                               }
-                                                                                               function onFrame(frame) {
-                                                                                                   if (scv !== undefined && scv.exists()) {
-                                                                                                       seen[Math.floor(scv.getSprite().getMainImage().getFrame() / 17)] = true;
-                                                                                                   }
-                                                                                                   if (frame === 60) {
-                                                                                                       log.info(Object.keys(seen).sort(function (a, b) { return a - b; }).join(' '));
-                                                                                                   }
-                                                                                               }
-                                                                                               """, resources);
+        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(requireGameData(), """
+                                                                                                    var walkerSheet = game.map.resources.getSheet('art/walker.png', {frameWidth: 16, frameHeight: 16,
+                                                                                                                                                                     directions: 17});
+                                                                                                    var boltSheet = game.map.resources.getSheet('art/bolt.png', {frameWidth: 8, frameHeight: 8});
+                                                                                                    var sets = [];
+                                                                                                    for (var index = 0; index < 15; index++) {
+                                                                                                        sets.push(index % 2);
+                                                                                                    }
+                                                                                                    var walker = ImageType.create({sheet: walkerSheet, script: ImageScript.Unit, frameSets: sets});
+                                                                                                    var walkerSprite = SpriteType.create({image: walker, selectionCircle: 2, healthBarWidth: 32});
+                                                                                                    UnitType.TerranSCV.setFlingyType(FlingyType.create({sprite: walkerSprite,
+                                                                                                                                                        base: UnitType.TerranSCV.getFlingyType()}));
+                                                                                                    var errors = [];
+                                                                                                    [function () { ImageType.create({sheet: boltSheet, script: ImageScript.Unit}); },
+                                                                                                     function () { ImageType.create({sheet: walkerSheet, script: ImageScript.Unit}); }].forEach(function (fn) {
+                                                                                                        try {
+                                                                                                            fn();
+                                                                                                            errors.push('none');
+                                                                                                        } catch (e) {
+                                                                                                            errors.push(e.name);
+                                                                                                        }
+                                                                                                    });
+                                                                                                    var scv;
+                                                                                                    var seen = {};
+                                                                                                    function onStart() {
+                                                                                                        var human = game.players.getHumans()[0];
+                                                                                                        var position = game.units.findOne({type: UnitType.TerranCommandCenter, owner: human}).getPosition();
+                                                                                                        scv = game.units.create(UnitType.TerranSCV, human, Position.of(position.x, position.y + 96));
+                                                                                                        scv.issueOrder(Order.Move, Position.of(position.x + 320, position.y + 96));
+                                                                                                        log.info(errors.join(' '), walker.getClickable(), walker.getFullIscript());
+                                                                                                    }
+                                                                                                    function onFrame(frame) {
+                                                                                                        if (scv !== undefined && scv.exists()) {
+                                                                                                            seen[Math.floor(scv.getSprite().getMainImage().getFrame() / 17)] = true;
+                                                                                                        }
+                                                                                                        if (frame === 60) {
+                                                                                                            log.info(Object.keys(seen).sort(function (a, b) { return a - b; }).join(' '));
+                                                                                                        }
+                                                                                                    }
+                                                                                                    """, resources)) {
+            for (int frame = 0; frame < UNIT_FRAMES; frame++) {
+                scenario.stepFrame();
+            }
 
-        for (int frame = 0; frame < UNIT_FRAMES; frame++) {
-            scenario.stepFrame();
+            Assertions.assertEquals(List.of("RangeError RangeError 1 1", "0 1 2 3 4 5 6 7 8"), scenario.getInfoMessages(),
+                                    scenario.getLines()::toString);
         }
-
-        Assertions.assertEquals(List.of("RangeError RangeError 1 1", "0 1 2 3 4 5 6 7 8"), scenario.getInfoMessages(), scenario.getLines()::toString);
     }
 
     @Test
     void an_effect_of_a_sheet_with_a_shadow_draws_the_shadow_below_its_main_image() throws IOException {
         Assertions.assertNotNull(resources);
 
-        LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(requireGameData(), """
-                                                                                               var sheet = game.map.resources.getSheet('art/tree.png', {frameWidth: 16, frameHeight: 32,
-                                                                                                                                                        anchorY: 28, shadow: 'art/tree-shadow.png'});
-                                                                                               var tree = ImageType.create({sheet: sheet, animation: {frameSets: [0, 1], frameTime: 4}});
-                                                                                               var treeSprite = SpriteType.create({image: tree});
-                                                                                               function onStart() {
-                                                                                                   var position = game.units.findOne({type: UnitType.TerranCommandCenter}).getPosition();
-                                                                                                   log.info(game.createEffect(treeSprite, Position.of(position.x + 96, position.y)).getId());
-                                                                                               }
-                                                                                               """, resources);
+        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(requireGameData(), """
+                                                                                                    var sheet = game.map.resources.getSheet('art/tree.png', {frameWidth: 16, frameHeight: 32,
+                                                                                                                                                             anchorY: 28, shadow: 'art/tree-shadow.png'});
+                                                                                                    var tree = ImageType.create({sheet: sheet, animation: {frameSets: [0, 1], frameTime: 4}});
+                                                                                                    var treeSprite = SpriteType.create({image: tree});
+                                                                                                    function onStart() {
+                                                                                                        var position = game.units.findOne({type: UnitType.TerranCommandCenter}).getPosition();
+                                                                                                        log.info(game.createEffect(treeSprite, Position.of(position.x + 96, position.y)).getId());
+                                                                                                    }
+                                                                                                    """, resources)) {
+            for (int frame = 0; frame < SHADOW_FRAMES; frame++) {
+                scenario.stepFrame();
+            }
 
-        for (int frame = 0; frame < SHADOW_FRAMES; frame++) {
-            scenario.stepFrame();
+            Sprite sprite = scenario.getGame().getSpriteSystem().requireSpritePool().getSprite(Integer.parseInt(scenario.getInfoMessages().getFirst()));
+            ImageReplacements replacements = scenario.getRuntime().getImageReplacements();
+            ClassicImageGraphics graphics = new ClassicImageGraphics(TestWorkUtils.getScope(),
+                                                                     scenario.getGame().getSpriteSystem()::getImagePool, () -> replacements);
+            SpriteImage main = sprite.getMainImage();
+
+            Assertions.assertNotNull(main);
+
+            List<SpriteImage> shadows = sprite.getImages().stream().filter(image -> image.getModifier() == SpriteImage.MODIFIER_SHADOW).toList();
+
+            Assertions.assertEquals(1, shadows.size());
+
+            SpriteImage shadow = shadows.getFirst();
+            ImageGraphics mainGraphics = replacements.findGraphics(main);
+
+            Assertions.assertNotNull(mainGraphics);
+            Assertions.assertNotNull(mainGraphics.getShadow());
+            Assertions.assertEquals(0, shadow.getFlags() & SpriteImage.FLAG_HIDDEN);
+            Assertions.assertSame(mainGraphics.getShadow(), replacements.findGraphics(shadow));
+            Assertions.assertSame(mainGraphics.getShadow().getGrp(), graphics.findImageSheet(shadow));
+            Assertions.assertEquals(graphics.findImageFrame(main), graphics.findImageFrame(shadow));
+            Assertions.assertTrue(sprite.getImages().indexOf(shadow) > sprite.getImages().indexOf(main), "the shadow is drawn below the main image");
         }
-
-        Sprite sprite = scenario.getGame().getSpriteSystem().requireSpritePool().getSprite(Integer.parseInt(scenario.getInfoMessages().getFirst()));
-        ImageReplacements replacements = scenario.getRuntime().getImageReplacements();
-        ClassicImageGraphics graphics = new ClassicImageGraphics(scenario.getGame().getSpriteSystem()::getImagePool, () -> replacements);
-        SpriteImage main = sprite.getMainImage();
-
-        Assertions.assertNotNull(main);
-
-        List<SpriteImage> shadows = sprite.getImages().stream().filter(image -> image.getModifier() == SpriteImage.MODIFIER_SHADOW).toList();
-
-        Assertions.assertEquals(1, shadows.size());
-
-        SpriteImage shadow = shadows.getFirst();
-        ImageGraphics mainGraphics = replacements.findGraphics(main);
-
-        Assertions.assertNotNull(mainGraphics);
-        Assertions.assertNotNull(mainGraphics.getShadow());
-        Assertions.assertEquals(0, shadow.getFlags() & SpriteImage.FLAG_HIDDEN);
-        Assertions.assertSame(mainGraphics.getShadow(), replacements.findGraphics(shadow));
-        Assertions.assertSame(mainGraphics.getShadow().getGrp(), graphics.findImageSheet(shadow));
-        Assertions.assertEquals(graphics.findImageFrame(main), graphics.findImageFrame(shadow));
-        Assertions.assertTrue(sprite.getImages().indexOf(shadow) > sprite.getImages().indexOf(main), "the shadow is drawn below the main image");
     }
 }

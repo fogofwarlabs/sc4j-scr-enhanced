@@ -9,15 +9,16 @@ import java.util.List;
 
 /**
  * A classic dialog loaded from its dialog file: the dialog entry and its control entries, {@link #ENTRY_SIZE} bytes each, one after the other, and
- * the strings after them, at the address a fixed pointer holds. SC:R serves a node of the dialog file's size there; the structure replaces it.
+ * the strings after them, at the address a fixed pointer holds. The SC:R mod serves a node of the dialog file's size there; the structure
+ * replaces it.
  * <p>
  * An entry holds the address of the next entry at {@link #NEXT_OFFSET}, its rectangle as four signed WORDs, left, top, right and bottom, both
  * edges included, at {@link #RECTANGLE_OFFSET}, its picture as WORD width and WORD height at {@link #PICTURE_SIZE_OFFSET} and the address of its
  * pixels at {@link #PICTURE_OFFSET}, the address of its text at {@link #TEXT_OFFSET}, its flags at {@link #FLAGS_OFFSET}, its control ID at
  * {@link #ID_OFFSET} and its control type at {@link #TYPE_OFFSET}. The dialog's rectangle is in the screen, a control's in the dialog;
  * the dialog holds its first control at {@link #FIRST_CONTROL_OFFSET}, a control its dialog at {@link #DIALOG_OFFSET}. The dialog's next entry and
- * picture pixels stay what SC:R serves; every text is an empty string. The controls are the SD dialog definitions' controls in their order, as
- * many as the file size holds.
+ * picture pixels stay what the SC:R mod serves; every text is an empty string. The controls are the SD dialog definitions' controls in their
+ * order, as many as the file size holds.
  */
 public final class ClassicDialogStructure implements ClassicStructure {
     /**
@@ -206,8 +207,9 @@ public final class ClassicDialogStructure implements ClassicStructure {
     /**
      * The dialogs, in the order of {@link ClassicMemory#createStructures}.
      */
-    public static final @NotNull List<@NotNull ClassicDialogStructure> DIALOGS = List.of(COMMAND_CARD, SELECTION, RESOURCES, PORTRAIT, MINIMAP, MENU,
-                                                                                         TEXT_BOX);
+    public static final @NotNull List<@NotNull ClassicDialogStructure> DIALOGS = List.of(
+            COMMAND_CARD, SELECTION, RESOURCES, PORTRAIT, MINIMAP, MENU, TEXT_BOX
+    );
 
     /**
      * The values of one control in a control table: type, ID, left and top in the dialog, width and height.
@@ -231,6 +233,21 @@ public final class ClassicDialogStructure implements ClassicStructure {
     public static int getControlOffset(int control) {
         return (control + 1) * ENTRY_SIZE;
     }
+
+    private static void writeEntry(byte @NotNull [] image, int offset, int next,
+                                   int left, int top, int width, int height,
+                                   int text, int id, int type) {
+        LittleEndianUtils.writeInt32(image, offset + NEXT_OFFSET, next);
+        LittleEndianUtils.writeInt16(image, offset + RECTANGLE_OFFSET, left);
+        LittleEndianUtils.writeInt16(image, offset + RECTANGLE_OFFSET + Short.BYTES, top);
+        LittleEndianUtils.writeInt16(image, offset + RECTANGLE_OFFSET + 2 * Short.BYTES, left + width - 1);
+        LittleEndianUtils.writeInt16(image, offset + RECTANGLE_OFFSET + 3 * Short.BYTES, top + height - 1);
+        LittleEndianUtils.writeInt32(image, offset + TEXT_OFFSET, text);
+        LittleEndianUtils.writeInt32(image, offset + FLAGS_OFFSET, VISIBLE_FLAG);
+        LittleEndianUtils.writeInt16(image, offset + ID_OFFSET, id);
+        LittleEndianUtils.writeInt16(image, offset + TYPE_OFFSET, type);
+    }
+
 
     private final int pointer;
     private final int size;
@@ -300,6 +317,8 @@ public final class ClassicDialogStructure implements ClassicStructure {
     }
 
     /**
+     * Adds the structure's regions to a game's address space.
+     * <p>
      * Adds the dialog over the node the pointer names, keeping the node's next entry and picture pixel addresses. Nothing is added when the pointer
      * or the node cannot be read.
      *
@@ -361,17 +380,5 @@ public final class ClassicDialogStructure implements ClassicStructure {
         }
 
         return image;
-    }
-
-    private static void writeEntry(byte @NotNull [] image, int offset, int next, int left, int top, int width, int height, int text, int id, int type) {
-        LittleEndianUtils.writeInt32(image, offset + NEXT_OFFSET, next);
-        LittleEndianUtils.writeInt16(image, offset + RECTANGLE_OFFSET, left);
-        LittleEndianUtils.writeInt16(image, offset + RECTANGLE_OFFSET + Short.BYTES, top);
-        LittleEndianUtils.writeInt16(image, offset + RECTANGLE_OFFSET + 2 * Short.BYTES, left + width - 1);
-        LittleEndianUtils.writeInt16(image, offset + RECTANGLE_OFFSET + 3 * Short.BYTES, top + height - 1);
-        LittleEndianUtils.writeInt32(image, offset + TEXT_OFFSET, text);
-        LittleEndianUtils.writeInt32(image, offset + FLAGS_OFFSET, VISIBLE_FLAG);
-        LittleEndianUtils.writeInt16(image, offset + ID_OFFSET, id);
-        LittleEndianUtils.writeInt16(image, offset + TYPE_OFFSET, type);
     }
 }

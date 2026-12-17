@@ -2,6 +2,7 @@ package org.fogofwarlabs.sc4j.screnhanced.translation;
 
 import org.fogofwarlabs.sc4j.scr.core.test.ExternalInput;
 import org.fogofwarlabs.sc4j.scr.core.test.RequiresInstallation;
+import org.fogofwarlabs.sc4j.scr.core.test.TestWorkUtils;
 import org.fogofwarlabs.sc4j.scr.data.format.casc.CascStorage;
 import org.fogofwarlabs.sc4j.translate.GlossaryEntry;
 import org.jetbrains.annotations.NotNull;
@@ -15,8 +16,8 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Checks how the names of the game's units, upgrades and technologies are cleaned, lose their race words and become the glossary entries of
- * each target language.
+ * Tests that {@link GameTerms} cleans the names of units, upgrades and technologies, drops their race words and turns them into the glossary
+ * entries of each target language.
  */
 final class GameTermsTest {
     private static final @NotNull Locale ENGLISH = Locale.US;
@@ -115,7 +116,7 @@ final class GameTermsTest {
     void read_should_name_the_units_upgrades_and_technologies_of_the_installed_languages() throws IOException {
         GameTerms terms;
 
-        try (CascStorage storage = CascStorage.open(ExternalInput.INSTALLATION.getPath())) {
+        try (CascStorage storage = CascStorage.open(ExternalInput.INSTALLATION.getPath(), TestWorkUtils.getCompute())) {
             terms = GameTerms.read(storage);
         }
 

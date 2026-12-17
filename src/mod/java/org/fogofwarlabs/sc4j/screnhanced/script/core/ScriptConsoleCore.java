@@ -1,23 +1,25 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
-import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.engine.script.ScriptCall;
+import org.fogofwarlabs.sc4j.engine.script.ScriptException;
+import org.fogofwarlabs.sc4j.engine.script.ScriptNull;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrConsoleArt;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrConsolePlacement;
 import org.fogofwarlabs.sc4j.scr.game.presentation.LocalDisplay;
 import org.fogofwarlabs.sc4j.screnhanced.graphics.ConsoleSettings;
 import org.jetbrains.annotations.NotNull;
-import org.mozilla.javascript.Context;
-import org.mozilla.javascript.EcmaError;
-import org.mozilla.javascript.ScriptRuntime;
-import org.mozilla.javascript.Scriptable;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Defines {@code core.console}: what a map script sets on the console ({@link ConsoleSettings}), which the classic console merges with what EUD
  * memory gives, the script's setting winning for each item it set. The functions run in shared and local code; shared code sets the console of
- * every peer, local code only the local one. They change no game state.
+ * every machine, local code only the local one. They change no game state.
  * <p>
  * {@code setVisible(visible)} (shows or hides every console part) and {@code isVisible()} (any part shown); {@code setMinimapOnly(minimapOnly)}
- * and {@code isMinimapOnly()} (deprecated: only the minimap, the text box and the message lines shown, or the other parts shown again);
+ * and {@code isMinimapOnly()} (deprecated, removed in 0.4.0: only the minimap, the text box and the message lines shown, or the other parts
+ * shown again);
  * {@code setDialogVisible(part, visible)} and {@code isDialogVisible(part)} for the console parts: the dialogs of
  * {@link ScrConsolePlacement.Dialog} in order, then the readouts of {@link ScrConsolePlacement.Readout} in order, then the console art
  * ({@value #ART_PART});
@@ -27,7 +29,7 @@ import org.mozilla.javascript.Scriptable;
  * in order; {@code setMinimapSize(size)} and {@code getMinimapSize()} (the side of the drawn minimap area, {@code 1} to
  * {@value #MAXIMUM_MINIMAP_SIZE} interface units, {@value ScrConsolePlacement#MINIMAP_SIZE} installed);
  * {@code setControlVisible(dialog, control, visible)}, {@code setControlPosition(dialog, control, x, y)} (the top left in the classic screen)
- * and {@code restoreControl(dialog, control)} (forgets both, so that EUD memory drives the control again) for a control of a dialog by its
+ * and {@code restoreControl(dialog, control)} (forgets both; EUD memory drives the control again) for a control of a dialog by its
  * ID in the dialog's definition, a signed WORD; {@code replaceImage(image, imageId)} (the console art files of
  * {@link ScrConsoleArt} in order; {@code -1} for the installed file) and {@code setResourceIcon(icon, imageId)} (the resource icon frames,
  * {@code 0} minerals, {@code 1} to {@code 3} gas and {@code 4} to {@code 6} supply of the Zerg, Terran and Protoss; {@code -1} for the icon of
@@ -43,6 +45,7 @@ final class ScriptConsoleCore {
     private static final @NotNull ScrConsolePlacement.Readout @NotNull [] READOUTS = ScrConsolePlacement.Readout.values();
     private static final @NotNull ScrConsolePlacement.Anchor @NotNull [] ANCHORS = ScrConsolePlacement.Anchor.values();
     private static final @NotNull ScrConsoleArt @NotNull [] ARTS = ScrConsoleArt.values();
+
     /**
      * The largest side of the minimap area, the interface height.
      */
@@ -73,25 +76,24 @@ final class ScriptConsoleCore {
     /**
      * Defines the functions of {@code core.console}.
      *
-     * @param namespace the namespace object
-     * @param global    the global scope
+     * @param namespace the namespace
      */
-    void define(@NotNull Scriptable namespace, @NotNull Scriptable global) {
-        ScriptCoreUtils.defineFunction(global, namespace, "setVisible", 1, (context, scope, thisObject, arguments) -> {
-            this.settings.setConsoleVisible(ScriptCoreUtils.readBoolean(arguments, 0));
+    void define(@NotNull ScriptCoreNamespace namespace) {
+        namespace.define("setVisible", 1, call -> {
+            this.settings.setConsoleVisible(call.getBoolean(0));
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "isVisible", 0, (context, scope, thisObject, arguments) -> this.settings.isConsoleVisible());
-        ScriptCoreUtils.defineFunction(global, namespace, "setMinimapOnly", 1, (context, scope, thisObject, arguments) -> {
-            this.settings.setMinimapOnly(ScriptCoreUtils.readBoolean(arguments, 0));
+        namespace.define("isVisible", 0, call -> this.settings.isConsoleVisible());
+        namespace.define("setMinimapOnly", 1, call -> {
+            this.settings.setMinimapOnly(call.getBoolean(0));
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "isMinimapOnly", 0, (context, scope, thisObject, arguments) -> this.settings.isMinimapOnly());
-        ScriptCoreUtils.defineFunction(global, namespace, "setDialogVisible", 2, (context, scope, thisObject, arguments) -> {
-            int part = readPart(arguments);
-            boolean visible = ScriptCoreUtils.readBoolean(arguments, 1);
+        namespace.define("isMinimapOnly", 0, call -> this.settings.isMinimapOnly());
+        namespace.define("setDialogVisible", 2, call -> {
+            int part = readPart(call);
+            boolean visible = call.getBoolean(1);
 
             if (part < DIALOGS.length) {
                 this.settings.setDialogVisible(DIALOGS[part], visible);
@@ -101,10 +103,10 @@ final class ScriptConsoleCore {
                 this.settings.setArtVisible(visible);
             }
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "isDialogVisible", 1, (context, scope, thisObject, arguments) -> {
-            int part = readPart(arguments);
+        namespace.define("isDialogVisible", 1, call -> {
+            int part = readPart(call);
 
             if (part < DIALOGS.length) {
                 return this.settings.isDialogVisible(DIALOGS[part]);
@@ -112,136 +114,136 @@ final class ScriptConsoleCore {
 
             return part < ART_PART ? this.settings.isReadoutVisible(READOUTS[part - DIALOGS.length]) : this.settings.isArtVisible();
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setDialogPosition", 3, (context, scope, thisObject, arguments) -> {
-            this.settings.setDialogPosition(readDialog(arguments), ScriptCoreUtils.readInteger(arguments, 1), ScriptCoreUtils.readInteger(arguments, 2));
+        namespace.define("setDialogPosition", 3, call -> {
+            this.settings.setDialogPosition(readDialog(call), call.getInt(1), call.getInt(2));
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setDialogAnchor", 2, (context, scope, thisObject, arguments) -> {
-            int anchor = ScriptCoreUtils.requireId("console anchor", ScriptCoreUtils.readInteger(arguments, 1), ANCHORS.length);
+        namespace.define("setDialogAnchor", 2, call -> {
+            int anchor = ScriptCoreUtils.requireId("console anchor", call.getInt(1), ANCHORS.length);
 
-            this.settings.setDialogAnchor(readDialog(arguments), ANCHORS[anchor]);
+            this.settings.setDialogAnchor(readDialog(call), ANCHORS[anchor]);
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setMinimapSize", 1, (context, scope, thisObject, arguments) -> {
-            int size = ScriptCoreUtils.readInteger(arguments, 0);
+        namespace.define("setMinimapSize", 1, call -> {
+            int size = call.getInt(0);
 
             if (size < 1 || size > MAXIMUM_MINIMAP_SIZE) {
-                throw ScriptRuntime.rangeError(Exceptions.format("The minimap size {0} is not from 1 to {1}.", size, MAXIMUM_MINIMAP_SIZE));
+                throw ScriptCoreException.newRangeError("The minimap size {0} is not from 1 to {1}.", size, MAXIMUM_MINIMAP_SIZE);
             }
 
             this.settings.setMinimapSize(size);
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "getMinimapSize", 0,
-                                       (context, scope, thisObject, arguments) -> (double) this.settings.getMinimapSize());
-        ScriptCoreUtils.defineFunction(global, namespace, "getDialogRectangle", 1, (context, scope, thisObject, arguments) -> {
+        namespace.define("getMinimapSize", 0, call -> (double) this.settings.getMinimapSize());
+        namespace.define("getDialogRectangle", 1, call -> {
             this.scriptGame.checkLocal();
 
             float[] rectangle = new float[RECTANGLE_VALUES];
 
-            if (!this.getLocalDisplay().findDialogRectangle(readDialog(arguments), rectangle)) {
-                return null;
+            if (!this.getLocalDisplay().findDialogRectangle(readDialog(call), rectangle)) {
+                return ScriptNull.INSTANCE;
             }
 
-            return createRectangle(context, global, rectangle);
+            return createRectangle(rectangle);
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "getControlRectangle", 2, (context, scope, thisObject, arguments) -> {
+        namespace.define("getControlRectangle", 2, call -> {
             this.scriptGame.checkLocal();
 
             float[] rectangle = new float[RECTANGLE_VALUES];
 
-            if (!this.getLocalDisplay().findControlRectangle(readDialog(arguments), readControl(arguments), rectangle)) {
-                return null;
+            if (!this.getLocalDisplay().findControlRectangle(readDialog(call), readControl(call), rectangle)) {
+                return ScriptNull.INSTANCE;
             }
 
-            return createRectangle(context, global, rectangle);
+            return createRectangle(rectangle);
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "getMinimapRectangle", 0, (context, scope, thisObject, arguments) -> {
+        namespace.define("getMinimapRectangle", 0, call -> {
             this.scriptGame.checkLocal();
 
             float[] rectangle = new float[RECTANGLE_VALUES];
             ScrConsolePlacement.Dialog minimap = ScrConsolePlacement.Dialog.MINIMAP;
 
             if (!this.getLocalDisplay().findControlRectangle(minimap, ScrConsolePlacement.MINIMAP_AREA_CONTROL, rectangle)) {
-                return null;
+                return ScriptNull.INSTANCE;
             }
 
-            return createRectangle(context, global, rectangle);
+            return createRectangle(rectangle);
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setControlVisible", 3, (context, scope, thisObject, arguments) -> {
-            this.settings.setControlVisible(readDialog(arguments), readControl(arguments), ScriptCoreUtils.readBoolean(arguments, 2));
+        namespace.define("setControlVisible", 3, call -> {
+            this.settings.setControlVisible(readDialog(call), readControl(call), call.getBoolean(2));
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setControlPosition", 4, (context, scope, thisObject, arguments) -> {
-            this.settings.setControlPosition(readDialog(arguments), readControl(arguments), ScriptCoreUtils.readInteger(arguments, 2),
-                                             ScriptCoreUtils.readInteger(arguments, 3));
+        namespace.define("setControlPosition", 4, call -> {
+            this.settings.setControlPosition(readDialog(call), readControl(call), call.getInt(2), call.getInt(3));
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "restoreControl", 2, (context, scope, thisObject, arguments) -> {
-            this.settings.restoreControl(readDialog(arguments), readControl(arguments));
+        namespace.define("restoreControl", 2, call -> {
+            this.settings.restoreControl(readDialog(call), readControl(call));
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "replaceImage", 2, (context, scope, thisObject, arguments) -> {
-            int art = ScriptCoreUtils.requireId("console image", ScriptCoreUtils.readInteger(arguments, 0), ARTS.length);
+        namespace.define("replaceImage", 2, call -> {
+            int art = ScriptCoreUtils.requireId("console image", call.getInt(0), ARTS.length);
 
-            this.settings.setArt(ARTS[art], this.graphicsCore.readOptionalPicture(arguments, 1));
+            this.settings.setArt(ARTS[art], this.graphicsCore.readOptionalPicture(call, 1));
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setResourceIcon", 2, (context, scope, thisObject, arguments) -> {
-            int icon = ScriptCoreUtils.requireId("resource icon", ScriptCoreUtils.readInteger(arguments, 0), ConsoleSettings.RESOURCE_ICON_COUNT);
+        namespace.define("setResourceIcon", 2, call -> {
+            int icon = ScriptCoreUtils.requireId("resource icon", call.getInt(0), ConsoleSettings.RESOURCE_ICON_COUNT);
 
-            this.settings.setResourceIcon(icon, this.graphicsCore.readOptionalPicture(arguments, 1));
+            this.settings.setResourceIcon(icon, this.graphicsCore.readOptionalPicture(call, 1));
 
-            return Context.getUndefinedValue();
+            return null;
         });
     }
 
-    private static @NotNull Scriptable createRectangle(@NotNull Context context, @NotNull Scriptable global, float @NotNull [] rectangle) {
-        Object[] values = new Object[rectangle.length];
+    private static @NotNull List<Double> createRectangle(float @NotNull [] rectangle) {
+        List<Double> values = new ArrayList<>(rectangle.length);
 
-        for (int index = 0; index < rectangle.length; index++) {
-            values[index] = (double) rectangle[index];
+        for (float value : rectangle) {
+            values.add((double) value);
         }
 
-        return context.newArray(global, values);
+        return values;
     }
 
     private @NotNull LocalDisplay getLocalDisplay() {
         return this.scriptGame.getGame().getInterfaceLink().getLocalDisplay();
     }
 
-    private static ScrConsolePlacement.@NotNull Dialog readDialog(@NotNull Object @NotNull [] arguments) {
-        return DIALOGS[ScriptCoreUtils.requireId("console dialog", ScriptCoreUtils.readInteger(arguments, 0), DIALOGS.length)];
+    private static ScrConsolePlacement.@NotNull Dialog readDialog(@NotNull ScriptCall call) throws ScriptException {
+        return DIALOGS[ScriptCoreUtils.requireId("console dialog", call.getInt(0), DIALOGS.length)];
     }
 
     /**
      * Reads the console part of the first argument: a dialog of {@link ScrConsolePlacement.Dialog} by its ordinal, a readout of
      * {@link ScrConsolePlacement.Readout} by its ordinal after the dialogs, or the console art ({@value #ART_PART}).
      *
-     * @throws EcmaError if the argument is not an integer or names no console part
+     * @throws ScriptException     if the argument is not an integer
+     * @throws ScriptCoreException if the argument names no console part
      */
-    private static int readPart(@NotNull Object @NotNull [] arguments) {
-        return ScriptCoreUtils.requireId("console control", ScriptCoreUtils.readInteger(arguments, 0), ART_PART + 1);
+    private static int readPart(@NotNull ScriptCall call) throws ScriptException {
+        return ScriptCoreUtils.requireId("console control", call.getInt(0), ART_PART + 1);
     }
 
     /**
      * Reads the control ID of the second argument.
      *
-     * @throws EcmaError if the argument is not an integer or is outside the signed WORD of a control ID
+     * @throws ScriptException     if the argument is not an integer
+     * @throws ScriptCoreException if the argument is outside the signed WORD of a control ID
      */
-    private static int readControl(@NotNull Object @NotNull [] arguments) {
-        int control = ScriptCoreUtils.readInteger(arguments, 1);
+    private static int readControl(@NotNull ScriptCall call) throws ScriptException {
+        int control = call.getInt(1);
 
         if (control < Short.MIN_VALUE || control > Short.MAX_VALUE) {
-            throw ScriptRuntime.rangeError(Exceptions.format("The control identifier {0} is not from {1} to {2}.", control, Short.MIN_VALUE,
-                                                             Short.MAX_VALUE));
+            throw ScriptCoreException.newRangeError("The control identifier {0} is not from {1} to {2}.",
+                                                    control, Short.MIN_VALUE, Short.MAX_VALUE);
         }
 
         return control;

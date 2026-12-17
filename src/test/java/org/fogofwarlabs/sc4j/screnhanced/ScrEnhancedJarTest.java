@@ -28,12 +28,8 @@ import java.util.jar.JarFile;
 import java.util.stream.Stream;
 
 /**
- * Tests the built jar of SC:R Enhanced against the built SC:R mod jar: it holds every entry of the SC:R mod jar plus only its own classes
- * (package {@code org.fogofwarlabs.sc4j.screnhanced}), its own resources ({@code src/mod/resources}), the files the overlay adds and the
- * bundled Rhino (its classes without {@code module-info.class}, and its licence text), and of the shared entries exactly the files the
- * overlay replaces differ (a replaced source as its class and nested classes) besides the notice of each build ({@code META-INF/NOTICE});
- * its manifest has its own mod id with the SC:R mod's entry, engine version and settings, and declares exactly the tools of its tool
- * extensions; and its mod identity differs from the SC:R mod's first in the mod id.
+ * Checks the entries, {@code META-INF} files, manifest, declared tools and mod identity of the built jar of SC:R Enhanced against the built
+ * SC:R mod jar.
  */
 final class ScrEnhancedJarTest {
     private static final @NotNull String MOD_ID = "scr-enhanced";
@@ -44,9 +40,7 @@ final class ScrEnhancedJarTest {
     private static final @NotNull String NESTED_CLASS_SEPARATOR = "$";
     private static final @NotNull String ENHANCED_PACKAGE_FOLDER = "org/fogofwarlabs/sc4j/screnhanced/";
     private static final @NotNull String NOTICE_ENTRY = "META-INF/NOTICE";
-    private static final @NotNull String BUNDLED_LIBRARY_FOLDER = "org/mozilla/";
-    private static final @NotNull String BUNDLED_LICENCE_ENTRY = "META-INF/MPL-2.0.txt";
-    private static final @NotNull String BUNDLED_CONTEXT_ENTRY = "org/mozilla/javascript/Context.class";
+    private static final @NotNull String META_INF_FOLDER = "META-INF/";
     private static final @NotNull String MODULE_INFO_ENTRY = "module-info.class";
 
     /**
@@ -140,7 +134,7 @@ final class ScrEnhancedJarTest {
 
         for (String name : enhanced.keySet()) {
             Assertions.assertTrue(scr.containsKey(name) || name.startsWith(ENHANCED_PACKAGE_FOLDER) || resources.contains(name) ||
-                                  isOverlaid(overlaid, name) || name.startsWith(BUNDLED_LIBRARY_FOLDER) || name.equals(BUNDLED_LICENCE_ENTRY),
+                                  isOverlaid(overlaid, name),
                                   () -> "an entry beyond the SC:R mod: " + name);
         }
 
@@ -161,12 +155,22 @@ final class ScrEnhancedJarTest {
     }
 
     @Test
-    void the_enhanced_jar_carries_rhino_and_its_licence() throws IOException {
+    void the_enhanced_jar_carries_no_module_info_and_only_the_meta_inf_files_of_the_sc_r_mod_jar() throws IOException {
         Map<String, byte[]> enhanced = readEntries(ScrEnhancedTestResources.getModJar());
+        Map<String, byte[]> scr = readEntries(ScrEnhancedTestResources.getScrModJar());
+        List<String> resources = getModResourceEntries();
+        Set<String> metaInf = new TreeSet<>();
 
-        Assertions.assertTrue(enhanced.containsKey(BUNDLED_CONTEXT_ENTRY), BUNDLED_CONTEXT_ENTRY);
-        Assertions.assertTrue(enhanced.containsKey(BUNDLED_LICENCE_ENTRY), BUNDLED_LICENCE_ENTRY);
+        for (String name : enhanced.keySet()) {
+            if (name.startsWith(META_INF_FOLDER) && !resources.contains(name)) {
+                metaInf.add(name);
+            }
+        }
+
         Assertions.assertFalse(enhanced.containsKey(MODULE_INFO_ENTRY), MODULE_INFO_ENTRY);
+        Assertions.assertTrue(metaInf.contains(NOTICE_ENTRY), metaInf::toString);
+        Assertions.assertEquals(scr.keySet().stream().filter(name -> name.startsWith(META_INF_FOLDER)).collect(TreeSet::new, Set::add, Set::addAll),
+                                metaInf);
     }
 
     @Test

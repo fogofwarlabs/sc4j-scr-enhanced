@@ -1,5 +1,8 @@
 package org.fogofwarlabs.sc4j.screnhanced.script;
 
+import org.fogofwarlabs.sc4j.engine.script.ScriptException;
+import org.fogofwarlabs.sc4j.engine.script.ScriptMachine;
+import org.fogofwarlabs.sc4j.engine.script.ScriptMachineSettings;
 import org.fogofwarlabs.sc4j.scr.core.test.RequiresInstallation;
 import org.fogofwarlabs.sc4j.scr.game.test.GameResourcesExtension;
 import org.fogofwarlabs.sc4j.scr.game.test.InstallationTestResources;
@@ -8,9 +11,6 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
-import org.mozilla.javascript.Context;
-import org.mozilla.javascript.ContextFactory;
-import org.mozilla.javascript.ScriptableObject;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -18,37 +18,33 @@ import java.nio.file.Path;
 import java.util.Map;
 
 /**
- * Tests that {@link ScriptProtector} renames only the local names of a script, keeps the names looked up by name and the text of literals, and
- * that the protected scripts give the same results as the original ones, in Rhino and in a live game.
+ * Tests that {@link ScriptProtector} renames only the local names of a script and that protected scripts give the same results as the original ones.
  */
 final class ScriptProtectorTest {
     private static final @NotNull String SCRIPT_NAME = "main.js";
     private static final @NotNull String RESULT_NAME = "result";
+    private static final @NotNull String RESULT_SCRIPT_NAME = "result.js";
+    private static final long MACHINE_SEED = 0L;
     /**
      * The frames the live game runs: the script moves its units every eight frames and prints every 24 frames.
      */
     private static final int LIVE_FRAMES = 96;
 
     /**
-     * Runs a script in a Rhino context with the settings of the runtime and returns the string of its global {@value #RESULT_NAME}.
+     * Runs a script in a new script machine and returns the string of its global {@value #RESULT_NAME} after the pending jobs ran.
      */
-    private static @NotNull String evaluate(@NotNull String source) {
-        try (Context context = new ContextFactory().enterContext()) {
-            context.setInterpretedMode(true);
-            context.setLanguageVersion(Context.VERSION_ECMASCRIPT);
+    private static @NotNull String evaluate(@NotNull String source) throws ScriptException {
+        try (ScriptMachine machine = TestScriptHostUtils.getHost().createMachine(new ScriptMachineSettings.Builder(MACHINE_SEED).build())) {
+            machine.run(SCRIPT_NAME, source);
 
-            ScriptableObject scope = context.initStandardObjects();
-
-            context.evaluateString(scope, source, SCRIPT_NAME, 1, null);
-
-            return Context.toString(ScriptableObject.getProperty(scope, RESULT_NAME));
+            return String.valueOf(machine.evaluate(RESULT_SCRIPT_NAME, RESULT_NAME));
         }
     }
 
     /**
      * Protects a script and checks that the protected script gives the same result.
      */
-    private static @NotNull String protectSameResult(@NotNull String source) throws IOException {
+    private static @NotNull String protectSameResult(@NotNull String source) throws IOException, ScriptException {
         String protectedText = ScriptProtector.protect(SCRIPT_NAME, source).getText();
 
         Assertions.assertEquals(evaluate(source), evaluate(protectedText), protectedText);
@@ -56,8 +52,9 @@ final class ScriptProtectorTest {
         return protectedText;
     }
 
+
     @Test
-    void protect_renames_the_local_names_and_keeps_hooks_exports_requires_globals_and_properties() throws IOException {
+    void protect_renames_the_local_names_and_keeps_hooks_exports_requires_globals_and_properties() throws IOException, ScriptException {
         String protectedText = protectSameResult("""
                                                  var module = {exports: {}};
                                                  function require(id) { return {id: id}; }
@@ -86,13 +83,13 @@ final class ScriptProtectorTest {
     }
 
     @Test
-    void protect_removes_a_line_comment_at_the_end_of_the_text() throws IOException {
+    void protect_removes_a_line_comment_at_the_end_of_the_text() throws IOException, ScriptException {
         Assertions.assertEquals("var result=1;", protectSameResult("var result = 1;\n//# sourceMappingURL=main.js.map"));
         Assertions.assertEquals("var result=2;", protectSameResult("var result = 2; // two"));
     }
 
     @Test
-    void protect_keeps_shadowed_names_and_closures_apart() throws IOException {
+    void protect_keeps_shadowed_names_and_closures_apart() throws IOException, ScriptException {
         protectSameResult("""
                           function makeCounter(start) {
                               var count = start;
@@ -129,7 +126,7 @@ final class ScriptProtectorTest {
     }
 
     @Test
-    void protect_keeps_the_arguments_object_and_its_link_to_the_parameters() throws IOException {
+    void protect_keeps_the_arguments_object_and_its_link_to_the_parameters() throws IOException, ScriptException {
         String protectedText = protectSameResult("""
                                                  function sum(first, second) {
                                                      var total = 0;
@@ -151,7 +148,7 @@ final class ScriptProtectorTest {
     }
 
     @Test
-    void protect_keeps_the_names_of_scopes_with_eval_or_with() throws IOException {
+    void protect_keeps_the_names_of_scopes_with_eval_or_with() throws IOException, ScriptException {
         String protectedText = protectSameResult("""
                                                  function withEval(value) {
                                                      var local = value + 1;
@@ -178,7 +175,7 @@ final class ScriptProtectorTest {
     }
 
     @Test
-    void protect_renames_destructured_names_and_keeps_their_property_names() throws IOException {
+    void protect_renames_destructured_names_and_keeps_their_property_names() throws IOException, ScriptException {
         String protectedText = protectSameResult("""
                                                  function destructure(object, array) {
                                                      var {first, second: other, third = 3} = object;
@@ -198,7 +195,7 @@ final class ScriptProtectorTest {
     }
 
     @Test
-    void protect_keeps_labels_and_catch_variables_apart_from_variables() throws IOException {
+    void protect_keeps_labels_and_catch_variables_apart_from_variables() throws IOException, ScriptException {
         String protectedText = protectSameResult("""
                                                  function labels(limit) {
                                                      var outer = 0;
@@ -233,7 +230,7 @@ final class ScriptProtectorTest {
     }
 
     @Test
-    void protect_keeps_function_expression_names_and_hoisted_functions() throws IOException {
+    void protect_keeps_function_expression_names_and_hoisted_functions() throws IOException, ScriptException {
         protectSameResult("""
                           var factorial = 'outer';
                           var compute = function factorial(value) { return value <= 1 ? 1 : value * factorial(value - 1); };
@@ -251,7 +248,7 @@ final class ScriptProtectorTest {
     }
 
     @Test
-    void protect_removes_comments_and_whitespace_and_keeps_line_breaks_between_tokens() throws IOException {
+    void protect_removes_comments_and_whitespace_and_keeps_line_breaks_between_tokens() throws IOException, ScriptException {
         String protectedText = protectSameResult("""
                                                  // A removed comment.
                                                  function lines() {
@@ -284,7 +281,7 @@ final class ScriptProtectorTest {
     }
 
     @Test
-    void protect_copies_a_parameter_list_with_a_destructured_default() throws IOException {
+    void protect_renames_a_parameter_list_with_a_destructured_default() throws IOException, ScriptException {
         String protectedText = protectSameResult("""
                                                  function withDefaults({first, second} = {first: 1, second: 2}, third = 7) {
                                                      var sum = first + second + third;
@@ -293,8 +290,142 @@ final class ScriptProtectorTest {
                                                  var result = JSON.stringify([withDefaults(), withDefaults({first: 3, second: 4}, 5)]);
                                                  """);
 
-        Assertions.assertTrue(protectedText.contains("({first, second} = {first: 1, second: 2}, third = 7)"), protectedText);
-        Assertions.assertFalse(protectedText.contains("sum"), protectedText);
+        Assertions.assertTrue(protectedText.startsWith("function withDefaults({first:a,second:b}={first:1,second:2},c=7){\nvar d=a+b+c;\nreturn d;\n}"),
+                              protectedText);
+    }
+
+    @Test
+    void protect_keeps_the_names_of_every_scope_around_and_inside_a_with_statement() throws IOException, ScriptException {
+        String protectedText = protectSameResult("""
+                                                 function outer(value) {
+                                                     var around = value;
+                                                     function inner() {
+                                                         var object = {around: 10};
+                                                         with (object) {
+                                                             var inside = function (step) { var deep = around + step; return deep; };
+                                                             return inside(1);
+                                                         }
+                                                     }
+                                                     return [inner(), around];
+                                                 }
+                                                 function apart(value) {
+                                                     var renamed = value * 2;
+                                                     return renamed;
+                                                 }
+                                                 var result = JSON.stringify([outer(3), apart(4)]);
+                                                 """);
+
+        Assertions.assertTrue(protectedText.contains("var around=value"), protectedText);
+        Assertions.assertTrue(protectedText.contains("var deep=around+step"), protectedText);
+        Assertions.assertFalse(protectedText.contains("renamed"), protectedText);
+    }
+
+    @Test
+    void protect_keeps_the_names_that_a_direct_eval_sees() throws IOException, ScriptException {
+        String protectedText = protectSameResult("""
+                                                 function outer(value) {
+                                                     var captured = value + 1;
+                                                     function inner(step) {
+                                                         return eval('captured + step');
+                                                     }
+                                                     return inner(2);
+                                                 }
+                                                 function indirect(value) {
+                                                     var renamed = value;
+                                                     return (0, eval)('typeof renamed') + renamed;
+                                                 }
+                                                 var result = JSON.stringify([outer(3), indirect(4)]);
+                                                 """);
+
+        Assertions.assertTrue(protectedText.contains("var captured=value+1"), protectedText);
+        Assertions.assertTrue(protectedText.contains("function inner(step)"), protectedText);
+        Assertions.assertFalse(protectedText.contains("var renamed"), protectedText);
+    }
+
+    @Test
+    void protect_keeps_a_catch_variable_and_a_visible_variable_of_the_same_name() throws IOException, ScriptException {
+        String protectedText = protectSameResult("""
+                                                 function catches() {
+                                                     var error = 'outer';
+                                                     var seen = [];
+                                                     try { throw 'inner'; } catch (error) { seen.push(error); }
+                                                     try { throw 'second'; } catch (other) { var hoisted = other; }
+                                                     seen.push(error, hoisted);
+                                                     return seen;
+                                                 }
+                                                 function annex() {
+                                                     try { throw 1; } catch (caught) { var caught = 2; }
+                                                     return typeof caught;
+                                                 }
+                                                 var result = JSON.stringify([catches(), annex()]);
+                                                 """);
+
+        Assertions.assertTrue(protectedText.contains("catch(error)"), protectedText);
+        Assertions.assertTrue(protectedText.contains("var caught=2"), protectedText);
+        Assertions.assertFalse(protectedText.contains("other"), protectedText);
+    }
+
+    @Test
+    void protect_keeps_the_names_of_functions_declared_in_blocks() throws IOException, ScriptException {
+        String protectedText = protectSameResult("""
+                                                 function blocks(flag) {
+                                                     var before = typeof early;
+                                                     if (flag) {
+                                                         function early() { return 'early'; }
+                                                     }
+                                                     return [before, typeof early, flag ? early() : null];
+                                                 }
+                                                 function parameterScope(first, check = function () { return typeof later; }) {
+                                                     var inside = typeof later;
+                                                     {
+                                                         function later() {}
+                                                     }
+                                                     return [check(), inside, typeof later, first];
+                                                 }
+                                                 var result = JSON.stringify([blocks(true), blocks(false), parameterScope(1)]);
+                                                 """);
+
+        Assertions.assertTrue(protectedText.contains("function early()"), protectedText);
+        Assertions.assertTrue(protectedText.contains("function later()"), protectedText);
+        Assertions.assertFalse(protectedText.contains("inside"), protectedText);
+    }
+
+    @Test
+    void protect_renames_the_names_of_classes_generators_async_functions_and_rest_elements() throws IOException, ScriptException {
+        String protectedText = protectSameResult("""
+                                                 function run() {
+                                                     class Shape {
+                                                         #size;
+                                                         static count = 0;
+                                                         static { Shape.count = 1; }
+                                                         constructor(size) { this.#size = size; Shape.count++; }
+                                                         get area() { return this.#size * this.#size; }
+                                                         scaled(factor) { const next = new Shape(this.#size * factor); return next; }
+                                                     }
+                                                     class Square extends Shape {
+                                                         constructor(size) { super(size); this.kind = 'square'; }
+                                                         describe(prefix = 'a') { return `${prefix} ${this.kind} of ${this.area}`; }
+                                                     }
+                                                     function* numbers(limit) { for (let value = 0; value < limit; value++) { yield value * 2; } }
+                                                     const square = new Square(3);
+                                                     const {kind, ...others} = {kind: 1, rest: 2, more: 3};
+                                                     const values = [...numbers(4)];
+                                                     const optional = square?.missing?.deep ?? 'none';
+                                                     const arrow = (first, ...more) => first + more.length;
+                                                     return [square.describe(), square.scaled(2).area, Shape.count, kind, others, values, optional, arrow(1, 2, 3),
+                                                             /a+b/g.source];
+                                                 }
+                                                 var result = JSON.stringify(run());
+                                                 (async function () {
+                                                     const value = await Promise.resolve(41);
+                                                     result += ' async=' + (value + 1);
+                                                 })();
+                                                 """);
+
+        Assertions.assertTrue(protectedText.contains("this.#size"), protectedText);
+        Assertions.assertTrue(protectedText.contains("{kind:"), protectedText);
+        Assertions.assertFalse(protectedText.contains("Square"), protectedText);
+        Assertions.assertFalse(protectedText.contains("numbers"), protectedText);
     }
 
     @Test
@@ -378,16 +509,17 @@ final class ScriptProtectorTest {
                             }
                         }
                         """;
-        ScriptMapGameScenario original = ScriptMapGameScenario.startMelee(resources.getGameData(), folder.resolve("original"), source, Map.of(),
-                                                                          false);
-        ScriptMapGameScenario protectedGame = ScriptMapGameScenario.startMelee(resources.getGameData(), folder.resolve("protected"), source,
-                                                                               Map.of(), true);
 
-        original.stepFrames(LIVE_FRAMES);
-        protectedGame.stepFrames(LIVE_FRAMES);
+        try (ScriptMapGameScenario original = ScriptMapGameScenario.startMelee(resources.getGameData(), folder.resolve("original"), source,
+                                                                               Map.of(), false);
+             ScriptMapGameScenario protectedGame = ScriptMapGameScenario.startMelee(resources.getGameData(), folder.resolve("protected"), source,
+                                                                                    Map.of(), true)) {
+            original.stepFrames(LIVE_FRAMES);
+            protectedGame.stepFrames(LIVE_FRAMES);
 
-        Assertions.assertTrue(original.getPrints().size() > 4, original.getPrints()::toString);
-        Assertions.assertEquals(original.getPrints(), protectedGame.getPrints());
-        Assertions.assertEquals(original.getGame().getEngineGame().computeStateHash(), protectedGame.getGame().getEngineGame().computeStateHash());
+            Assertions.assertTrue(original.getPrints().size() > 4, original.getPrints()::toString);
+            Assertions.assertEquals(original.getPrints(), protectedGame.getPrints());
+            Assertions.assertEquals(original.getGame().getEngineGame().computeStateHash(), protectedGame.getGame().getEngineGame().computeStateHash());
+        }
     }
 }

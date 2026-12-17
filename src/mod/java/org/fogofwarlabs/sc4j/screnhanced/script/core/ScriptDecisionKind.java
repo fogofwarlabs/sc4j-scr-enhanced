@@ -9,7 +9,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Lists the kinds of the decision records that the {@code decide} entry point receives: the SC:R simulation decisions a script takes part in.
- * The id of a kind is its ordinal, the id of the upper layer's {@code DecisionKind} of the same name.
+ * The id of a kind is its ordinal, the id of the upper API's {@code DecisionKind} of the same name.
  */
 enum ScriptDecisionKind {
     DAMAGE(WeaponDamageDecision.class),

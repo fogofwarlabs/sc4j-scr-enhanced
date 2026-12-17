@@ -21,13 +21,13 @@ public final class OriginalTextKey {
     public static final int VIRTUAL_KEY = VirtualKeys.OEM_GRAVE;
 
     /**
-     * The key of the run, which the game plugins and the text translation share.
-     */
-    private static final @NotNull OriginalTextKey SHARED = new OriginalTextKey();
-    /**
      * The end test of no game: the key is not held in any game.
      */
     private static final @NotNull BooleanSupplier NO_GAME = () -> true;
+    /**
+     * The key of the run, which the game plugins and the text translation share.
+     */
+    private static final @NotNull OriginalTextKey SHARED = new OriginalTextKey();
 
     /**
      * @return the key of the run
@@ -58,7 +58,7 @@ public final class OriginalTextKey {
      * Holds the key in a game.
      *
      * @param localInterface the local interface state of the game, whose chat mode tells whether its chat line is open
-     * @param gameEnded      tells whether the game has ended, after which the key no longer counts as held
+     * @param gameEnded      tells whether the game has ended, after which the key does not count as held
      */
     public void press(@NotNull LocalInterfaceState localInterface, @NotNull BooleanSupplier gameEnded) {
         this.heldInterface = localInterface;

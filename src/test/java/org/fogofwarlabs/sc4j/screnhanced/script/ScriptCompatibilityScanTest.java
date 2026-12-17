@@ -22,6 +22,7 @@ final class ScriptCompatibilityScanTest {
         return reasons.stream().map(ScriptCompatibilityScan.Reason::toString).toList();
     }
 
+
     @Test
     void the_gameplay_members_are_the_members_of_the_declarations_that_change_the_game() throws IOException {
         Map<String, List<ScriptDeclarations.Member>> members = ScriptDeclarations.read().getGameplayMembers();

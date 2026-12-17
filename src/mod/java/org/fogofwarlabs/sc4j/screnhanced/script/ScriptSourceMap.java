@@ -72,7 +72,7 @@ public final class ScriptSourceMap {
      */
     private static final @NotNull String LOCATION_PREFIX = "(?<![\\p{L}\\p{N}_$./\\\\-])";
     /**
-     * The line number of a location: up to nine digits, so that it fits an {@code int}.
+     * The line number of a location: up to nine digits, which fit an {@code int}.
      */
     private static final @NotNull String LOCATION_LINE = ":(\\d{1,9})";
 
@@ -310,8 +310,7 @@ public final class ScriptSourceMap {
      *
      * @param scriptName the script name
      * @param line       the line of the script in the map, from {@code 1}
-     * @return the original location {@code <source>:<line>} or {@code <script>:<line>}, or {@code null} if the map has no such script or the
-     *         script is protected and has no such line
+     * @return the original location {@code <source>:<line>} or {@code <script>:<line>}, or {@code null} if the map has no such script or the protected script has no such line
      */
     public @Nullable String findOriginalLocation(@NotNull String scriptName, int line) {
         ScriptLines script = this.scripts.get(scriptName);
@@ -361,7 +360,7 @@ public final class ScriptSourceMap {
         List<String> names = new ArrayList<>(this.scripts.keySet());
         StringBuilder alternatives = new StringBuilder();
 
-        // The longest name first, so that a name that ends another one does not cut the location.
+        // The longest name first: a name that ends another one must not cut the location.
         names.sort(Comparator.comparingInt(String::length).reversed());
 
         for (String name : names) {

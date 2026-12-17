@@ -1,6 +1,8 @@
 package org.fogofwarlabs.sc4j.screnhanced.translation;
 
 import org.fogofwarlabs.sc4j.base.log.Logger;
+import org.fogofwarlabs.sc4j.base.work.ComputeLane;
+import org.fogofwarlabs.sc4j.base.work.WorkScope;
 import org.fogofwarlabs.sc4j.scr.data.format.casc.CascStorage;
 import org.fogofwarlabs.sc4j.translate.GlossaryEntry;
 import org.fogofwarlabs.sc4j.translate.TranslationContext;
@@ -11,7 +13,6 @@ import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executor;
 
 /**
  * Gives the {@link TranslationContext} of each kind of text and target language: the text kind and description of the {@link TextKind}
@@ -19,20 +20,22 @@ import java.util.concurrent.Executor;
  * target language is built once, when the game terms are read, and the same instance is given to every later request.
  */
 public final class TranslationContexts {
-    private static final @NotNull String READER_THREAD_NAME = "Translation glossary reader";
+    private static final @NotNull String READER_TASK_NAME = "translation-glossary-reader";
 
     /**
-     * Creates a {@link TranslationContexts} instance that reads the game terms of an installation on a thread of its own; a failure to
-     * read them is logged and leaves the glossary with the players' terms only.
+     * Creates a {@link TranslationContexts} instance that reads the game terms of an installation on the blocking lane of a work scope. A failure
+     * to read them is logged; it, or the scope's close before they are read, leaves the glossary with the players' terms only.
      *
-     * @param gameFolder the StarCraft: Remastered folder
+     * @param work       the work scope of the read, such as the mod run's scope
+     * @param gameFolder the folder of the StarCraft: Remastered installation
      * @param logger     the logger of the mod
      * @return the created {@link TranslationContexts} instance
+     * @throws java.io.UncheckedIOException if the resource of the players' terms is missing or malformed ({@link SlangGlossary#load})
      */
-    public static @NotNull TranslationContexts load(@NotNull Path gameFolder, @NotNull Logger logger) {
-        Executor reader = task -> Thread.ofPlatform().daemon().name(READER_THREAD_NAME).start(task);
+    public static @NotNull TranslationContexts load(@NotNull WorkScope work, @NotNull Path gameFolder, @NotNull Logger logger) {
+        CompletableFuture<GameTerms> terms = work.getBlocking().supply(READER_TASK_NAME, () -> readTerms(work.getCompute(), gameFolder, logger));
 
-        return new TranslationContexts(CompletableFuture.supplyAsync(() -> readTerms(gameFolder, logger), reader), SlangGlossary.load());
+        return new TranslationContexts(terms.exceptionally(failure -> GameTerms.EMPTY), SlangGlossary.load());
     }
 
     /**
@@ -76,8 +79,8 @@ public final class TranslationContexts {
         return context.build();
     }
 
-    private static @NotNull GameTerms readTerms(@NotNull Path gameFolder, @NotNull Logger logger) {
-        try (CascStorage storage = CascStorage.open(gameFolder)) {
+    private static @NotNull GameTerms readTerms(@NotNull ComputeLane compute, @NotNull Path gameFolder, @NotNull Logger logger) {
+        try (CascStorage storage = CascStorage.open(gameFolder, compute)) {
             GameTerms terms = GameTerms.read(storage);
 
             logger.info("TRANSLATION GLOSSARY: game terms in {0}", terms.getLanguages());

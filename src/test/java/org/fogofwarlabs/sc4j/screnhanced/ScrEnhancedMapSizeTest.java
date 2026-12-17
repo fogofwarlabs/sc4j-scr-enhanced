@@ -70,7 +70,7 @@ final class ScrEnhancedMapSizeTest {
     private static final int STRING_PAYLOAD_SIZE = SCENARIO_SIZE - 2 * SECTION_HEADER_SIZE - VERSION_PAYLOAD_SIZE;
 
     /**
-     * Writes a map archive of one zlib-compressed {@code staredit\scenario.chk} of {@link #SCENARIO_SIZE} bytes: a {@code VER } section
+     * Writes a map file of one zlib-compressed {@code staredit\scenario.chk} of {@link #SCENARIO_SIZE} bytes: a {@code VER } section
      * and a {@code STR } section of zero bytes that fills the rest.
      */
     private static void writeMap(@NotNull Path file) throws IOException {
@@ -181,7 +181,7 @@ final class ScrEnhancedMapSizeTest {
     private static byte @NotNull [] readScenario(@NotNull Path jar, @NotNull Path map) throws Exception {
         ClassLoader shared = new ClassLoader(ScrEnhancedMapSizeTest.class.getClassLoader()) {
             @Override
-            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+            protected @NotNull Class<?> loadClass(@NotNull String name, boolean resolve) throws ClassNotFoundException {
                 if (name.startsWith(MOD_PACKAGE_PREFIX)) {
                     throw new ClassNotFoundException(name);
                 }
@@ -190,12 +190,12 @@ final class ScrEnhancedMapSizeTest {
             }
 
             @Override
-            public @Nullable URL getResource(String name) {
+            public @Nullable URL getResource(@NotNull String name) {
                 return name.startsWith(SERVICES_FOLDER) ? null : super.getResource(name);
             }
 
             @Override
-            public Enumeration<URL> getResources(String name) throws IOException {
+            public @NotNull Enumeration<URL> getResources(@NotNull String name) throws IOException {
                 return name.startsWith(SERVICES_FOLDER) ? Collections.emptyEnumeration() : super.getResources(name);
             }
         };
@@ -218,6 +218,7 @@ final class ScrEnhancedMapSizeTest {
             }
         }
     }
+
 
     @Test
     void scenario_over_256_mib_is_refused_by_the_scr_mod_and_read_by_scr_enhanced(@TempDir @NotNull Path folder) throws Exception {

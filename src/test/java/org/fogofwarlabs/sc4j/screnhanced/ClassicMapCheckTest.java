@@ -4,6 +4,7 @@ import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteSheet;
 import org.fogofwarlabs.sc4j.scr.content.ScrRaceIds;
 import org.fogofwarlabs.sc4j.scr.core.test.ExternalInput;
 import org.fogofwarlabs.sc4j.scr.core.test.RequiresInstallation;
+import org.fogofwarlabs.sc4j.scr.core.test.TestWorkUtils;
 import org.fogofwarlabs.sc4j.scr.data.format.mpq.MpqArchive;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrConsolePlacement;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrGamePlugin;
@@ -27,10 +28,9 @@ import java.io.IOException;
 import java.nio.file.Path;
 
 /**
- * Runs a map that the system property {@value #MAP_PROPERTY} names (a local check; the map stays outside the repository) with the classic memory
- * and graphics of SC:R Enhanced: the game runs its frames without an access failure, draws sprite images from GRPs in game memory, and the
- * console and terrain changes of the map are found: the written console transparency, resource icons with every icon frame if written, and
- * changed megatile pictures.
+ * Checks that a map the system property {@value #MAP_PROPERTY} names runs with the classic memory and graphics of SC:R Enhanced without an
+ * access failure, draws sprite images from GRPs in game memory, and has its written console transparency, resource icons with every icon frame
+ * and changed megatile pictures found.
  */
 @RequiresInstallation
 @EnabledIfSystemProperty(named = ClassicMapCheckTest.MAP_PROPERTY, matches = ".+")
@@ -59,7 +59,7 @@ final class ClassicMapCheckTest {
         byte[] mapData = MpqArchive.open(mapPath).readFile(SCENARIO_PATH);
         MeleeGameSetup setup = MeleeGameSetup.createUseMapSettings(mapData, PLAYER_NAME, ScrRaceIds.TERRAN, 0, GameSpeed.FASTEST);
 
-        try (GameData gameData = GameData.loadFrom(ExternalInput.INSTALLATION.getPath())) {
+        try (GameData gameData = GameData.loadFrom(ExternalInput.INSTALLATION.getPath(), TestWorkUtils.getCompute())) {
             LiveGame live = new LiveGame(setup, SEED);
             ReplayRuntime runtime = LiveMapGameScenario.startLive(gameData, live, mapPath);
 

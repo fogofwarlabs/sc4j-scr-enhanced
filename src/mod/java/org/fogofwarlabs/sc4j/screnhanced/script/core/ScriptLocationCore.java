@@ -1,13 +1,9 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
-import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.scr.game.trigger.ScrTriggerContext;
 import org.fogofwarlabs.sc4j.scr.game.trigger.TriggerLocation;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.mozilla.javascript.Context;
-import org.mozilla.javascript.ScriptRuntime;
-import org.mozilla.javascript.Scriptable;
 
 import java.util.function.ToIntFunction;
 
@@ -43,16 +39,13 @@ final class ScriptLocationCore {
     /**
      * Defines the functions of {@code core.location}.
      *
-     * @param namespace the namespace object
-     * @param global    the global scope
+     * @param namespace the namespace
      */
-    void define(@NotNull Scriptable namespace, @NotNull Scriptable global) {
-        ScriptCoreUtils.defineFunction(global, namespace, "getCount", 0,
-                                       (context, scope, thisObject, arguments) -> (double) ScrTriggerContext.LOCATION_COUNT);
-        ScriptCoreUtils.defineFunction(global, namespace, "getName", 1,
-                                       (context, scope, thisObject, arguments) -> this.findName(ScriptCoreUtils.readLocationId(arguments, 0)));
-        ScriptCoreUtils.defineFunction(global, namespace, "findByName", 1, (context, scope, thisObject, arguments) -> {
-            String name = ScriptCoreUtils.readString(arguments, 0);
+    void define(@NotNull ScriptCoreNamespace namespace) {
+        namespace.define("getCount", 0, call -> (double) ScrTriggerContext.LOCATION_COUNT);
+        namespace.define("getName", 1, call -> ScriptCoreUtils.toNullable(this.findName(ScriptCoreUtils.readLocationId(call, 0))));
+        namespace.define("findByName", 1, call -> {
+            String name = call.getString(0);
 
             for (int id = 0; id < ScrTriggerContext.LOCATION_COUNT; id++) {
                 if (name.equals(this.findName(id))) {
@@ -63,62 +56,61 @@ final class ScriptLocationCore {
             return (double) ScriptCoreUtils.NO_ID;
         });
 
-        this.defineRead(namespace, global, "getLeft", TriggerLocation::getLeft);
-        this.defineRead(namespace, global, "getTop", TriggerLocation::getTop);
-        this.defineRead(namespace, global, "getRight", TriggerLocation::getRight);
-        this.defineRead(namespace, global, "getBottom", TriggerLocation::getBottom);
-        this.defineRead(namespace, global, "getCenterX", TriggerLocation::getCenterX);
-        this.defineRead(namespace, global, "getCenterY", TriggerLocation::getCenterY);
-        this.defineRead(namespace, global, "getFlags", TriggerLocation::getElevationFlags);
-        ScriptCoreUtils.defineFunction(global, namespace, "setFlags", 2, (context, scope, thisObject, arguments) -> {
+        this.defineRead(namespace, "getLeft", TriggerLocation::getLeft);
+        this.defineRead(namespace, "getTop", TriggerLocation::getTop);
+        this.defineRead(namespace, "getRight", TriggerLocation::getRight);
+        this.defineRead(namespace, "getBottom", TriggerLocation::getBottom);
+        this.defineRead(namespace, "getCenterX", TriggerLocation::getCenterX);
+        this.defineRead(namespace, "getCenterY", TriggerLocation::getCenterY);
+        this.defineRead(namespace, "getFlags", TriggerLocation::getElevationFlags);
+        namespace.define("setFlags", 2, call -> {
             this.scriptGame.checkWritable();
 
-            int id = ScriptCoreUtils.readLocationId(arguments, 0);
-            int flags = ScriptCoreUtils.readInteger(arguments, 1);
+            int id = ScriptCoreUtils.readLocationId(call, 0);
+            int flags = call.getInt(1);
 
             if (flags < 0 || flags > MAXIMUM_FLAGS) {
-                throw ScriptRuntime.rangeError(Exceptions.format("The location flags {0} are not from 0 to {1}.", flags, MAXIMUM_FLAGS));
+                throw ScriptCoreException.newRangeError("The location flags {0} are not from 0 to {1}.", flags, MAXIMUM_FLAGS);
             }
 
             this.scriptGame.requireTriggerContext().getLocation(id).setElevationFlags(flags);
 
-            return Context.getUndefinedValue();
+            return null;
         });
 
-        ScriptCoreUtils.defineFunction(global, namespace, "setBounds", 5, (context, scope, thisObject, arguments) -> {
+        namespace.define("setBounds", 5, call -> {
             this.scriptGame.checkWritable();
 
-            int id = ScriptCoreUtils.readLocationId(arguments, 0);
-            int left = ScriptCoreUtils.readInteger(arguments, 1);
-            int top = ScriptCoreUtils.readInteger(arguments, 2);
-            int right = ScriptCoreUtils.readInteger(arguments, 3);
-            int bottom = ScriptCoreUtils.readInteger(arguments, 4);
+            int id = ScriptCoreUtils.readLocationId(call, 0);
+            int left = call.getInt(1);
+            int top = call.getInt(2);
+            int right = call.getInt(3);
+            int bottom = call.getInt(4);
 
             this.scriptGame.requireTriggerContext().getLocation(id).setBounds(left, top, right, bottom);
 
-            return Context.getUndefinedValue();
+            return null;
         });
-        ScriptCoreUtils.defineFunction(global, namespace, "setCenter", 3, (context, scope, thisObject, arguments) -> {
+        namespace.define("setCenter", 3, call -> {
             this.scriptGame.checkWritable();
 
-            int id = ScriptCoreUtils.readLocationId(arguments, 0);
-            int centerX = ScriptCoreUtils.readInteger(arguments, 1);
-            int centerY = ScriptCoreUtils.readInteger(arguments, 2);
+            int id = ScriptCoreUtils.readLocationId(call, 0);
+            int centerX = call.getInt(1);
+            int centerY = call.getInt(2);
             TriggerLocation location = this.scriptGame.requireTriggerContext().getLocation(id);
 
             this.scriptGame.getGame().getTriggerLocations().moveLocation(location, centerX, centerY);
 
-            return Context.getUndefinedValue();
+            return null;
         });
     }
 
     /**
      * Defines a read of a location that returns an integer.
      */
-    private void defineRead(@NotNull Scriptable namespace, @NotNull Scriptable global, @NotNull String name,
-                            @NotNull ToIntFunction<TriggerLocation> read) {
-        ScriptCoreUtils.defineFunction(global, namespace, name, 1, (context, scope, thisObject, arguments) -> {
-            int id = ScriptCoreUtils.readLocationId(arguments, 0);
+    private void defineRead(@NotNull ScriptCoreNamespace namespace, @NotNull String name, @NotNull ToIntFunction<TriggerLocation> read) {
+        namespace.define(name, 1, call -> {
+            int id = ScriptCoreUtils.readLocationId(call, 0);
 
             return (double) read.applyAsInt(this.scriptGame.requireTriggerContext().getLocation(id));
         });

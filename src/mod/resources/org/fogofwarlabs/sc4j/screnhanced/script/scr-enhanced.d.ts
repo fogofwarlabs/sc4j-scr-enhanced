@@ -1,12 +1,11 @@
-// SC:R Enhanced Script, script API version 1: the declarations of everything a map script sees except the lower layer core (core.d.ts).
-// The declarations stand alone: use them with "noLib": true, as the jsconfig.json of a new script project does, so that no browser or
+// SC:R Enhanced Script, script API version 1: the declarations of everything a map script sees except the lower API core (core.d.ts).
+// The declarations stand alone: use them with "noLib": true, as the jsconfig.json of a new script folder does, so that no browser or
 // Node.js global is offered.
 //
-// Scripts run in Rhino 1.8.1's interpreter: no class, async/await, spread (...), import/export, or for (const ...) in any form (of, in or a
-// counting loop): use let. A const declared in a loop body keeps its first value, and the functions created in the body of a for (let ...)
-// loop share one binding of its variables; a let declared in the loop body is new in every iteration. Promise jobs run when the call into the
-// script that queued them returns ({@link Promise}). There is no eval, no Function from strings, and no Date, timer or Java access.
-// TypeScript compiled by tsc with target ES5 and module commonjs runs with those forms, its helpers included (guide section 2.6).
+// Scripts are written in the ECMAScript 2023 language, with the later standard objects declared here. They are plain scripts, not ECMAScript
+// modules: there is no import or export; use require and module.exports. Promise jobs run when the call into the script that queued them
+// returns ({@link Promise}). There is no eval, no Function from strings, and no Date, WeakRef, FinalizationRegistry, timer or Java access.
+// TypeScript compiled by tsc with module commonjs runs, its helpers included (guide section 3.7).
 //
 // A hook is a method of the object given to defineHooks, or a top-level function, or variable holding one, with a hook name; the latter is a
 // hook of its module exported or not: give helpers other names.
@@ -18,14 +17,14 @@
 // "Only in onRender." throws a TypeError outside onRender; a member without such a note works in both. A member that changes the game state
 // also throws a TypeError while the game is read-only, inside a decision hook ({@link Game.isReadOnly}). A shared code member documented
 // "works while the game is read-only" changes no game state, and one documented "Changes graphics only." changes only what is drawn; the
-// script tool's pack takes neither as a change of the game (guide chapter 8).
+// script tool's pack takes neither as a change of the game (guide chapter 9).
 //
 // Positions and distances are map pixels unless a member names tiles (32 pixels); type and player ids are 0-based. An object that stays with a
 // unit, sprite, image or bullet throws an Error ("... does not exist") once that thing is gone; values outside their range throw a RangeError
 // and arguments of the wrong kind a TypeError.
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
-// The ECMAScript standard objects the runtime provides, as far as Rhino implements them.
+// The ECMAScript 2023 standard objects the runtime provides, and the later ones it also has (Math.f16round, Math.sumPrecise).
 // ---------------------------------------------------------------------------------------------------------------------------------------
 
 interface Object {
@@ -72,7 +71,11 @@ interface ObjectConstructor {
 
     getOwnPropertyNames(value: any): string[];
 
+    getOwnPropertySymbols(value: any): symbol[];
+
     getOwnPropertyDescriptor(value: any, key: PropertyKey): PropertyDescriptor | undefined;
+
+    getOwnPropertyDescriptors(value: any): PropertyDescriptorMap;
 
     defineProperty<T>(value: T, key: PropertyKey, attributes: PropertyDescriptor): T;
 
@@ -178,6 +181,8 @@ interface String {
 
     match(pattern: string | RegExp): RegExpMatchArray | null;
 
+    matchAll(pattern: RegExp): IterableIterator<RegExpMatchArray>;
+
     replace(pattern: string | RegExp, replacement: string | ((substring: string, ...rest: any[]) => string)): string;
 
     replaceAll(pattern: string | RegExp, replacement: string | ((substring: string, ...rest: any[]) => string)): string;
@@ -193,6 +198,10 @@ interface String {
     toLowerCase(): string;
 
     toUpperCase(): string;
+
+    toLocaleLowerCase(): string;
+
+    toLocaleUpperCase(): string;
 
     trim(): string;
 
@@ -221,6 +230,8 @@ interface StringConstructor {
     fromCharCode(...codes: number[]): string;
 
     fromCodePoint(...codePoints: number[]): string;
+
+    raw(template: { raw: readonly string[] | ArrayLike<string> }, ...substitutions: any[]): string;
 }
 
 declare var String: StringConstructor;
@@ -247,6 +258,8 @@ interface Number {
     toExponential(fractionDigits?: number): string;
 
     toPrecision(precision?: number): string;
+
+    toLocaleString(): string;
 
     valueOf(): number;
 }
@@ -284,11 +297,13 @@ declare var Number: NumberConstructor;
 interface RegExpMatchArray extends Array<string> {
     index?: number;
     input?: string;
+    groups?: { [key: string]: string };
 }
 
 interface RegExpExecArray extends Array<string> {
     index: number;
     input: string;
+    groups?: { [key: string]: string };
 }
 
 interface RegExp {
@@ -301,6 +316,10 @@ interface RegExp {
     readonly global: boolean;
     readonly ignoreCase: boolean;
     readonly multiline: boolean;
+    readonly dotAll: boolean;
+    readonly hasIndices: boolean;
+    readonly sticky: boolean;
+    readonly unicode: boolean;
     lastIndex: number;
 }
 
@@ -329,21 +348,67 @@ interface ReadonlyArray<T> {
 
     readonly [index: number]: T;
 
-    indexOf(searchElement: T, fromIndex?: number): number;
+    toString(): string;
 
-    includes(searchElement: T, fromIndex?: number): boolean;
+    at(index: number): T | undefined;
 
-    slice(start?: number, end?: number): T[];
+    concat(...items: (T | ConcatArray<T>)[]): T[];
 
-    join(separator?: string): string;
+    entries(): IterableIterator<[number, T]>;
 
-    forEach(callback: (value: T, index: number, array: readonly T[]) => void, thisArgument?: any): void;
-
-    map<U>(callback: (value: T, index: number, array: readonly T[]) => U, thisArgument?: any): U[];
+    every(predicate: (value: T, index: number, array: readonly T[]) => unknown, thisArgument?: any): boolean;
 
     filter<S extends T>(predicate: (value: T, index: number, array: readonly T[]) => value is S, thisArgument?: any): S[];
 
     filter(predicate: (value: T, index: number, array: readonly T[]) => unknown, thisArgument?: any): T[];
+
+    find(predicate: (value: T, index: number, array: readonly T[]) => unknown, thisArgument?: any): T | undefined;
+
+    findIndex(predicate: (value: T, index: number, array: readonly T[]) => unknown, thisArgument?: any): number;
+
+    findLast(predicate: (value: T, index: number, array: readonly T[]) => unknown, thisArgument?: any): T | undefined;
+
+    findLastIndex(predicate: (value: T, index: number, array: readonly T[]) => unknown, thisArgument?: any): number;
+
+    flat(depth?: number): any[];
+
+    flatMap<U>(callback: (value: T, index: number, array: readonly T[]) => U | readonly U[], thisArgument?: any): U[];
+
+    forEach(callback: (value: T, index: number, array: readonly T[]) => void, thisArgument?: any): void;
+
+    includes(searchElement: T, fromIndex?: number): boolean;
+
+    indexOf(searchElement: T, fromIndex?: number): number;
+
+    join(separator?: string): string;
+
+    keys(): IterableIterator<number>;
+
+    lastIndexOf(searchElement: T, fromIndex?: number): number;
+
+    map<U>(callback: (value: T, index: number, array: readonly T[]) => U, thisArgument?: any): U[];
+
+    reduce(callback: (previous: T, current: T, index: number, array: readonly T[]) => T): T;
+
+    reduce<U>(callback: (previous: U, current: T, index: number, array: readonly T[]) => U, initialValue: U): U;
+
+    reduceRight(callback: (previous: T, current: T, index: number, array: readonly T[]) => T): T;
+
+    reduceRight<U>(callback: (previous: U, current: T, index: number, array: readonly T[]) => U, initialValue: U): U;
+
+    slice(start?: number, end?: number): T[];
+
+    some(predicate: (value: T, index: number, array: readonly T[]) => unknown, thisArgument?: any): boolean;
+
+    toReversed(): T[];
+
+    toSorted(compare?: (first: T, second: T) => number): T[];
+
+    toSpliced(start: number, deleteCount?: number, ...items: T[]): T[];
+
+    values(): IterableIterator<T>;
+
+    with(index: number, value: T): T[];
 
     [Symbol.iterator](): IterableIterator<T>;
 }
@@ -468,6 +533,29 @@ type Readonly<T> = { readonly [P in keyof T]: T[P] };
 
 type Record<K extends keyof any, T> = { [P in K]: T };
 
+type Required<T> = { [P in keyof T]-?: T[P] };
+
+type Pick<T, K extends keyof T> = { [P in K]: T[P] };
+
+type Exclude<T, U> = T extends U ? never : T;
+
+type Extract<T, U> = T extends U ? T : never;
+
+type Omit<T, K extends keyof any> = Pick<T, Exclude<keyof T, K>>;
+
+type NonNullable<T> = T & {};
+
+type Parameters<T extends (...args: any) => any> = T extends (...args: infer P) => any ? P : never;
+
+type ReturnType<T extends (...args: any) => any> = T extends (...args: any) => infer R ? R : any;
+
+type ConstructorParameters<T extends abstract new (...args: any) => any> = T extends abstract new (...args: infer P) => any ? P : never;
+
+type InstanceType<T extends abstract new (...args: any) => any> = T extends abstract new (...args: any) => infer R ? R : any;
+
+type Awaited<T> = T extends null | undefined ? T : T extends object & { then(onfulfilled: infer F, ...args: infer _): any } ?
+                                                   F extends ((value: infer V, ...args: infer _) => any) ? Awaited<V> : never : T;
+
 interface TemplateStringsArray extends ReadonlyArray<string> {
     readonly raw: readonly string[];
 }
@@ -482,7 +570,23 @@ interface SymbolConstructor {
     (description?: string | number): symbol;
 
     readonly prototype: Symbol;
+    readonly asyncIterator: unique symbol;
+    readonly hasInstance: unique symbol;
+    readonly isConcatSpreadable: unique symbol;
     readonly iterator: unique symbol;
+    readonly match: unique symbol;
+    readonly matchAll: unique symbol;
+    readonly replace: unique symbol;
+    readonly search: unique symbol;
+    readonly species: unique symbol;
+    readonly split: unique symbol;
+    readonly toPrimitive: unique symbol;
+    readonly toStringTag: unique symbol;
+    readonly unscopables: unique symbol;
+
+    for(key: string): symbol;
+
+    keyFor(value: symbol): string | undefined;
 }
 
 declare var Symbol: SymbolConstructor;
@@ -526,6 +630,35 @@ interface Generator<T = unknown, TReturn = any, TNext = any> extends IterableIte
     throw(error: any): IteratorResult<T, TReturn>;
 
     [Symbol.iterator](): Generator<T, TReturn, TNext>;
+}
+
+interface AsyncIterator<T, TReturn = any, TNext = any> {
+    next(...[value]: [] | [TNext]): Promise<IteratorResult<T, TReturn>>;
+
+    return?(value?: TReturn | PromiseLike<TReturn>): Promise<IteratorResult<T, TReturn>>;
+
+    throw?(error?: any): Promise<IteratorResult<T, TReturn>>;
+}
+
+interface AsyncIterable<T, TReturn = any, TNext = any> {
+    [Symbol.asyncIterator](): AsyncIterator<T, TReturn, TNext>;
+}
+
+interface AsyncIterableIterator<T, TReturn = any, TNext = any> extends AsyncIterator<T, TReturn, TNext> {
+    [Symbol.asyncIterator](): AsyncIterableIterator<T, TReturn, TNext>;
+}
+
+/**
+ * The object an async generator function returns; for await...of reads it.
+ */
+interface AsyncGenerator<T = unknown, TReturn = any, TNext = any> extends AsyncIterableIterator<T, TReturn, TNext> {
+    next(...[value]: [] | [TNext]): Promise<IteratorResult<T, TReturn>>;
+
+    return(value: TReturn | PromiseLike<TReturn>): Promise<IteratorResult<T, TReturn>>;
+
+    throw(error: any): Promise<IteratorResult<T, TReturn>>;
+
+    [Symbol.asyncIterator](): AsyncGenerator<T, TReturn, TNext>;
 }
 
 interface Map<K, V> {
@@ -626,7 +759,7 @@ declare var WeakSet: WeakSetConstructor;
 
 /**
  * A promise. Its jobs, the callbacks of then, catch and finally, run when the call into the script that queued them returns: the module
- * loading, the hook, the timer or the channel handler, before the next one and within the same instruction budget. A promise that is still
+ * loading, the hook, the timer or the channel handler, before the next one and within the same step limit. A promise that is still
  * pending then settles only when a later call resolves or rejects it; promises do not wait for time, timers do ({@link Game.after}). A
  * callback that throws rejects the promise that then, catch or finally returned; a rejection that no callback handles is not logged.
  */
@@ -643,11 +776,8 @@ interface PromiseFulfilledResult<T> {
     value: T;
 }
 
-/**
- * The result of a rejected promise in {@link PromiseConstructor.allSettled}: Rhino 1.8.1 writes its status with a leading space.
- */
 interface PromiseRejectedResult {
-    status: ' rejected';
+    status: 'rejected';
     reason: any;
 }
 
@@ -706,12 +836,22 @@ declare var JSON: JSON;
 interface Error {
     name: string;
     message: string;
+    /**
+     * The calls the error was created in, one line each, such as {@code at onFrame (main.js:12:5)}. It may also name calls of the runtime and
+     * of built-in functions; its lines are those of the scripts in the map, the compiled lines with TypeScript.
+     */
+    stack?: string;
+    cause?: unknown;
+}
+
+interface ErrorOptions {
+    cause?: unknown;
 }
 
 interface ErrorConstructor {
-    new(message?: string): Error;
+    new(message?: string, options?: ErrorOptions): Error;
 
-    (message?: string): Error;
+    (message?: string, options?: ErrorOptions): Error;
 
     readonly prototype: Error;
 }
@@ -729,14 +869,337 @@ interface AggregateError extends Error {
 }
 
 interface AggregateErrorConstructor {
-    new(errors: Iterable<any>, message?: string): AggregateError;
+    new(errors: Iterable<any>, message?: string, options?: ErrorOptions): AggregateError;
 
-    (errors: Iterable<any>, message?: string): AggregateError;
+    (errors: Iterable<any>, message?: string, options?: ErrorOptions): AggregateError;
 
     readonly prototype: Error;
 }
 
 declare var AggregateError: AggregateErrorConstructor;
+
+interface BigInt {
+    toString(radix?: number): string;
+
+    toLocaleString(): string;
+
+    valueOf(): bigint;
+}
+
+interface BigIntConstructor {
+    (value: bigint | boolean | number | string): bigint;
+
+    readonly prototype: BigInt;
+
+    asIntN(bits: number, value: bigint): bigint;
+
+    asUintN(bits: number, value: bigint): bigint;
+}
+
+declare var BigInt: BigIntConstructor;
+
+/**
+ * The reflection functions, which do what the language does on an object.
+ */
+interface Reflect {
+    apply(target: Function, thisArgument: any, argumentList: ArrayLike<any>): any;
+
+    construct(target: Function, argumentList: ArrayLike<any>, newTarget?: Function): any;
+
+    defineProperty(target: object, key: PropertyKey, attributes: PropertyDescriptor): boolean;
+
+    deleteProperty(target: object, key: PropertyKey): boolean;
+
+    get(target: object, key: PropertyKey, receiver?: any): any;
+
+    getOwnPropertyDescriptor(target: object, key: PropertyKey): PropertyDescriptor | undefined;
+
+    getPrototypeOf(target: object): object | null;
+
+    has(target: object, key: PropertyKey): boolean;
+
+    isExtensible(target: object): boolean;
+
+    ownKeys(target: object): (string | symbol)[];
+
+    preventExtensions(target: object): boolean;
+
+    set(target: object, key: PropertyKey, value: any, receiver?: any): boolean;
+
+    setPrototypeOf(target: object, prototype: object | null): boolean;
+}
+
+declare var Reflect: Reflect;
+
+interface ProxyHandler<T extends object> {
+    apply?(target: T, thisArgument: any, argumentList: any[]): any;
+
+    construct?(target: T, argumentList: any[], newTarget: Function): object;
+
+    defineProperty?(target: T, key: string | symbol, attributes: PropertyDescriptor): boolean;
+
+    deleteProperty?(target: T, key: string | symbol): boolean;
+
+    get?(target: T, key: string | symbol, receiver: any): any;
+
+    getOwnPropertyDescriptor?(target: T, key: string | symbol): PropertyDescriptor | undefined;
+
+    getPrototypeOf?(target: T): object | null;
+
+    has?(target: T, key: string | symbol): boolean;
+
+    isExtensible?(target: T): boolean;
+
+    ownKeys?(target: T): ArrayLike<string | symbol>;
+
+    preventExtensions?(target: T): boolean;
+
+    set?(target: T, key: string | symbol, value: any, receiver: any): boolean;
+
+    setPrototypeOf?(target: T, prototype: object | null): boolean;
+}
+
+interface ProxyConstructor {
+    new<T extends object>(target: T, handler: ProxyHandler<T>): T;
+
+    revocable<T extends object>(target: T, handler: ProxyHandler<T>): { proxy: T; revoke: () => void };
+}
+
+declare var Proxy: ProxyConstructor;
+
+interface ArrayBuffer {
+    readonly byteLength: number;
+
+    slice(begin?: number, end?: number): ArrayBuffer;
+}
+
+interface ArrayBufferConstructor {
+    new(byteLength: number): ArrayBuffer;
+
+    readonly prototype: ArrayBuffer;
+
+    isView(value: any): boolean;
+}
+
+declare var ArrayBuffer: ArrayBufferConstructor;
+
+/**
+ * The buffer of a typed array or a DataView.
+ */
+type ArrayBufferLike = ArrayBuffer;
+
+/**
+ * Reads and writes numbers in the bytes of an ArrayBuffer; big-endian unless littleEndian is true.
+ */
+interface DataView {
+    readonly buffer: ArrayBufferLike;
+    readonly byteLength: number;
+    readonly byteOffset: number;
+
+    getInt8(byteOffset: number): number;
+
+    getUint8(byteOffset: number): number;
+
+    getInt16(byteOffset: number, littleEndian?: boolean): number;
+
+    getUint16(byteOffset: number, littleEndian?: boolean): number;
+
+    getInt32(byteOffset: number, littleEndian?: boolean): number;
+
+    getUint32(byteOffset: number, littleEndian?: boolean): number;
+
+    getFloat32(byteOffset: number, littleEndian?: boolean): number;
+
+    getFloat64(byteOffset: number, littleEndian?: boolean): number;
+
+    getBigInt64(byteOffset: number, littleEndian?: boolean): bigint;
+
+    getBigUint64(byteOffset: number, littleEndian?: boolean): bigint;
+
+    setInt8(byteOffset: number, value: number): void;
+
+    setUint8(byteOffset: number, value: number): void;
+
+    setInt16(byteOffset: number, value: number, littleEndian?: boolean): void;
+
+    setUint16(byteOffset: number, value: number, littleEndian?: boolean): void;
+
+    setInt32(byteOffset: number, value: number, littleEndian?: boolean): void;
+
+    setUint32(byteOffset: number, value: number, littleEndian?: boolean): void;
+
+    setFloat32(byteOffset: number, value: number, littleEndian?: boolean): void;
+
+    setFloat64(byteOffset: number, value: number, littleEndian?: boolean): void;
+
+    setBigInt64(byteOffset: number, value: bigint, littleEndian?: boolean): void;
+
+    setBigUint64(byteOffset: number, value: bigint, littleEndian?: boolean): void;
+}
+
+interface DataViewConstructor {
+    new(buffer: ArrayBufferLike, byteOffset?: number, byteLength?: number): DataView;
+
+    readonly prototype: DataView;
+}
+
+declare var DataView: DataViewConstructor;
+
+/**
+ * The members that every typed array has: T is the type of its elements, A the typed array itself.
+ */
+interface TypedArray<T, A> {
+    readonly BYTES_PER_ELEMENT: number;
+    readonly buffer: ArrayBufferLike;
+    readonly byteLength: number;
+    readonly byteOffset: number;
+    readonly length: number;
+
+    [index: number]: T;
+
+    toString(): string;
+
+    toLocaleString(): string;
+
+    at(index: number): T | undefined;
+
+    copyWithin(target: number, start: number, end?: number): this;
+
+    entries(): IterableIterator<[number, T]>;
+
+    every(predicate: (value: T, index: number, array: A) => unknown, thisArgument?: any): boolean;
+
+    fill(value: T, start?: number, end?: number): this;
+
+    filter(predicate: (value: T, index: number, array: A) => unknown, thisArgument?: any): A;
+
+    find(predicate: (value: T, index: number, array: A) => unknown, thisArgument?: any): T | undefined;
+
+    findIndex(predicate: (value: T, index: number, array: A) => unknown, thisArgument?: any): number;
+
+    findLast(predicate: (value: T, index: number, array: A) => unknown, thisArgument?: any): T | undefined;
+
+    findLastIndex(predicate: (value: T, index: number, array: A) => unknown, thisArgument?: any): number;
+
+    forEach(callback: (value: T, index: number, array: A) => void, thisArgument?: any): void;
+
+    includes(searchElement: T, fromIndex?: number): boolean;
+
+    indexOf(searchElement: T, fromIndex?: number): number;
+
+    join(separator?: string): string;
+
+    keys(): IterableIterator<number>;
+
+    lastIndexOf(searchElement: T, fromIndex?: number): number;
+
+    map(callback: (value: T, index: number, array: A) => T, thisArgument?: any): A;
+
+    reduce(callback: (previous: T, current: T, index: number, array: A) => T): T;
+
+    reduce<U>(callback: (previous: U, current: T, index: number, array: A) => U, initialValue: U): U;
+
+    reduceRight(callback: (previous: T, current: T, index: number, array: A) => T): T;
+
+    reduceRight<U>(callback: (previous: U, current: T, index: number, array: A) => U, initialValue: U): U;
+
+    reverse(): this;
+
+    set(values: ArrayLike<T>, offset?: number): void;
+
+    slice(start?: number, end?: number): A;
+
+    some(predicate: (value: T, index: number, array: A) => unknown, thisArgument?: any): boolean;
+
+    sort(compare?: (first: T, second: T) => number): this;
+
+    subarray(begin?: number, end?: number): A;
+
+    toReversed(): A;
+
+    toSorted(compare?: (first: T, second: T) => number): A;
+
+    values(): IterableIterator<T>;
+
+    with(index: number, value: T): A;
+
+    [Symbol.iterator](): IterableIterator<T>;
+}
+
+/**
+ * The constructor of a typed array: T is the type of its elements, A the typed array.
+ */
+interface TypedArrayConstructor<T, A> {
+    new(length?: number): A;
+
+    new(values: ArrayLike<T> | Iterable<T>): A;
+
+    new(buffer: ArrayBufferLike, byteOffset?: number, length?: number): A;
+
+    readonly prototype: A;
+    readonly BYTES_PER_ELEMENT: number;
+
+    from(values: ArrayLike<T> | Iterable<T>): A;
+
+    from<U>(values: ArrayLike<U> | Iterable<U>, mapping: (value: U, index: number) => T): A;
+
+    of(...items: T[]): A;
+}
+
+interface Int8Array extends TypedArray<number, Int8Array> {
+}
+
+declare var Int8Array: TypedArrayConstructor<number, Int8Array>;
+
+interface Uint8Array extends TypedArray<number, Uint8Array> {
+}
+
+declare var Uint8Array: TypedArrayConstructor<number, Uint8Array>;
+
+interface Uint8ClampedArray extends TypedArray<number, Uint8ClampedArray> {
+}
+
+declare var Uint8ClampedArray: TypedArrayConstructor<number, Uint8ClampedArray>;
+
+interface Int16Array extends TypedArray<number, Int16Array> {
+}
+
+declare var Int16Array: TypedArrayConstructor<number, Int16Array>;
+
+interface Uint16Array extends TypedArray<number, Uint16Array> {
+}
+
+declare var Uint16Array: TypedArrayConstructor<number, Uint16Array>;
+
+interface Int32Array extends TypedArray<number, Int32Array> {
+}
+
+declare var Int32Array: TypedArrayConstructor<number, Int32Array>;
+
+interface Uint32Array extends TypedArray<number, Uint32Array> {
+}
+
+declare var Uint32Array: TypedArrayConstructor<number, Uint32Array>;
+
+interface Float32Array extends TypedArray<number, Float32Array> {
+}
+
+declare var Float32Array: TypedArrayConstructor<number, Float32Array>;
+
+interface Float64Array extends TypedArray<number, Float64Array> {
+}
+
+declare var Float64Array: TypedArrayConstructor<number, Float64Array>;
+
+interface BigInt64Array extends TypedArray<bigint, BigInt64Array> {
+}
+
+declare var BigInt64Array: TypedArrayConstructor<bigint, BigInt64Array>;
+
+interface BigUint64Array extends TypedArray<bigint, BigUint64Array> {
+}
+
+declare var BigUint64Array: TypedArrayConstructor<bigint, BigUint64Array>;
 
 declare var NaN: number;
 declare var Infinity: number;
@@ -801,6 +1264,8 @@ interface Math {
 
     expm1(value: number): number;
 
+    f16round(value: number): number;
+
     floor(value: number): number;
 
     fround(value: number): number;
@@ -838,13 +1303,13 @@ interface Math {
 
     sqrt(value: number): number;
 
+    sumPrecise(values: Iterable<number>): number;
+
     tan(value: number): number;
 
     tanh(value: number): number;
 
     trunc(value: number): number;
-
-    toSource(): string;
 }
 
 declare var Math: Math;
@@ -961,7 +1426,7 @@ declare const random: Random;
  * event hooks ({@code on*}) of the frame's events ({@link CoreEvents.getFrameEvents}) and onFrame, in this order, at the frame start before the
  * triggers. The decision hooks ({@code onBefore*}) run inside the game routine and may change only the decision. A method of defineHooks gets
  * the type of its parameter from here; give a top-level function's parameter its type with JSDoc: {@code /** @param {UnitDiedEvent} event *\/}.
- *
+ * <p>
  * The local hooks ({@code onLocal*}, onRender) are local code and run on this player's machine only, at once. The input hooks do not run in
  * replays or for observers; onLocalFrame and onRender do. Local code may read the game and the local information ({@link local}), move the
  * local screen and send ({@link Channel.send}, {@link PlayerValue.set}, {@link CoreCommand.submit}; nothing is sent in a replay or by an
@@ -975,9 +1440,9 @@ interface Hooks {
     onStart?(): void;
 
     /**
-     * Called every game frame, before the triggers, after the timers, the channel handlers and the event hooks of the frame.
+     * Called every frame, before the triggers, after the timers, the channel handlers and the event hooks of the frame.
      *
-     * @param frame the number of the game frame
+     * @param frame the frame number
      */
     onFrame?(frame: number): void;
 
@@ -1105,15 +1570,15 @@ interface Hooks {
     onLocalButtonTargeted?(event: LocalButtonTargetedEvent): void;
 
     /**
-     * Local code: called after each game frame this machine plays, live or in a replay.
+     * Local code: called after each frame this machine plays, live or in a replay.
      *
      * @param frame the frame number that onFrame received
      */
     onLocalFrame?(frame: number): void;
 
     /**
-     * Local code: called after onLocalFrame to draw; what it draws stays on screen until the next call. It has its own instruction budget: a
-     * call over the budget draws nothing; a call that throws keeps what it drew.
+     * Local code: called after onLocalFrame to draw; what it draws stays on screen until the next call. It has its own step limit: a call
+     * that reaches it draws nothing; a call that throws keeps what it drew.
      *
      * @param screen the screen to draw on
      */
@@ -1138,9 +1603,9 @@ interface Hooks {
 
 /**
  * Defines hooks of this module: each method of the object, named as a member of {@link Hooks}, becomes the module's hook, as a top-level
- * function of that name would: the same calls, in the same order, with the same budget and errors. A method runs with {@code this} set to the
+ * function of that name would: the same calls, in the same order, with the same step limit and errors. A method runs with {@code this} set to the
  * object. The object's own enumerable properties are read once, at the call.
- *
+ * <p>
  * Call it while the module loads, at its top level; a module may call it more than once with other hooks. A hook defined twice, by two calls
  * or by a call and a top-level function, throws an Error; a top-level function assigned after the call makes the loading fail when the module
  * has run to its end.
@@ -1152,7 +1617,7 @@ interface Hooks {
 declare function defineHooks(hooks: Hooks): void;
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
-// The game API: the upper layer.
+// The game API: the upper API.
 // ---------------------------------------------------------------------------------------------------------------------------------------
 
 /**
@@ -1160,7 +1625,7 @@ declare function defineHooks(hooks: Hooks): void;
  */
 interface GameType {
     /**
-     * @returns the 0-based id, which the lower layer {@link core} takes
+     * @returns the 0-based id, which the lower API {@link core} takes
      */
     getId(): number;
 
@@ -1191,7 +1656,7 @@ interface ConstantTable<T> {
 /**
  * The units.dat values of the unit types: raw values of the current game.
  * <p>
- * The set functions change the game and work in shared code only. They throw a RangeError where the lower layer's
+ * The set functions change the game and work in shared code only. They throw a RangeError where the lower API's
  * set functions do ({@link CoreDatUnits}).
  */
 interface UnitTypeData {
@@ -1679,7 +2144,7 @@ interface UnitTypeData {
 /**
  * The weapons.dat values of the weapon types: raw values of the current game.
  * <p>
- * The set functions change the game and work in shared code only. They throw a RangeError where the lower layer's
+ * The set functions change the game and work in shared code only. They throw a RangeError where the lower API's
  * set functions do ({@link CoreDatWeapons}).
  */
 interface WeaponTypeData {
@@ -1847,7 +2312,7 @@ interface WeaponTypeData {
 /**
  * The flingy.dat values of the flingy types: raw values of the current game.
  * <p>
- * The set functions change the game and work in shared code only. They throw a RangeError where the lower layer's
+ * The set functions change the game and work in shared code only. They throw a RangeError where the lower API's
  * set functions do ({@link CoreDatFlingy}).
  */
 interface FlingyTypeData {
@@ -1890,7 +2355,7 @@ interface FlingyTypeData {
 /**
  * The sprites.dat values of the sprite types: raw values of the current game.
  * <p>
- * The set functions change the game and work in shared code only. They throw a RangeError where the lower layer's
+ * The set functions change the game and work in shared code only. They throw a RangeError where the lower API's
  * set functions do ({@link CoreDatSprites}).
  */
 interface SpriteTypeData {
@@ -1928,7 +2393,7 @@ interface SpriteTypeData {
 /**
  * The images.dat values of the image types: raw values of the current game.
  * <p>
- * The set functions change the game and work in shared code only. They throw a RangeError where the lower layer's
+ * The set functions change the game and work in shared code only. They throw a RangeError where the lower API's
  * set functions do ({@link CoreDatImages}).
  */
 interface ImageTypeData {
@@ -1992,7 +2457,7 @@ interface ImageTypeData {
 /**
  * The upgrades.dat values of the upgrade types: raw values of the current game.
  * <p>
- * The set functions change the game and work in shared code only. They throw a RangeError where the lower layer's
+ * The set functions change the game and work in shared code only. They throw a RangeError where the lower API's
  * set functions do ({@link CoreDatUpgrades}).
  */
 interface UpgradeTypeData {
@@ -2060,7 +2525,7 @@ interface UpgradeTypeData {
 /**
  * The techdata.dat values of the tech types: raw values of the current game.
  * <p>
- * The set functions change the game and work in shared code only. They throw a RangeError where the lower layer's
+ * The set functions change the game and work in shared code only. They throw a RangeError where the lower API's
  * set functions do ({@link CoreDatTechdata}).
  */
 interface TechTypeData {
@@ -2123,7 +2588,7 @@ interface TechTypeData {
 /**
  * The orders.dat values of the orders: raw values of the current game.
  * <p>
- * The set functions change the game and work in shared code only. They throw a RangeError where the lower layer's
+ * The set functions change the game and work in shared code only. They throw a RangeError where the lower API's
  * set functions do ({@link CoreDatOrders}).
  */
 interface OrderData {
@@ -2519,7 +2984,7 @@ type UnitFilter = ((unit: Unit) => boolean) | { type?: UnitType; owner?: Player 
  */
 interface Unit {
     /**
-     * @returns the unit's slot in the unit pool, from 1, which the lower layer {@link core} takes
+     * @returns the unit's slot in the unit pool, from 1, which the lower API {@link core} takes
      */
     getId(): number;
 
@@ -2774,9 +3239,10 @@ interface Unit {
     remove(): boolean;
 
     /**
-     * Issues an order to a target unit or a position; without a target the unit's own position is the target. An order to a position without
-     * {queued: true} runs as the Order action does; a queued order or one to a unit goes through the order system after the order requirement
-     * test, and with {queued: true} it goes behind the unit's queue when the order takes one, as a queued command does. Shared code only.
+     * Issues an order to a target unit or a position; without a target the unit's own position is the target. An order to a position that is
+     * not queued ({@link IssueOrderOptions.queued}) runs as the Order action does. A queued order or an order to a unit goes through the order
+     * system after the order requirement test; a queued order goes behind the unit's queue when the order takes one, as a queued command does.
+     * Shared code only.
      *
      * @throws RangeError if the order cannot be issued
      */
@@ -2852,8 +3318,7 @@ interface Unit {
     isDetectedBy(player: Player): boolean;
 
     /**
-     * @returns true when the unit can reach the position: always for a unit that does not move on the ground, else when the position lies in
-     *          the unit's connected area of the ground ({@link GameMap.isReachable})
+     * @returns true when the unit can reach the position: always for a unit that does not move on the ground, else when the position lies in the unit's connected area of the ground ({@link GameMap.isReachable})
      */
     canReach(position: Position): boolean;
 
@@ -3368,6 +3833,8 @@ interface Player {
 
     /**
      * Ends the game for the player, one from 0 to 7, as Victory does. Shared code only.
+     *
+     * @returns true
      */
     win(): boolean;
 
@@ -3426,7 +3893,7 @@ interface Player {
     /**
      * @param resourceType minerals, gas, or minerals and gas
      * @returns the resources as the Accumulate condition reads them
-     * @throws RangeError for the supply resource type
+     * @throws RangeError if the resource type is Supply
      */
     getResources(resourceType: ResourceType): number;
 
@@ -3450,8 +3917,8 @@ interface Player {
     setMissionObjectives(text: string): void;
 
     /**
-     * Shows a text on the player's screen as Display Text Message does, when the player is the local player; with {forced: false} only when
-     * the subtitle option is on. Shared code only; works while the game is read-only.
+     * Shows a text on the player's screen as Display Text Message does, when the player is the local player; with {@code forced: false} only
+     * when the subtitle option is on. Shared code only; works while the game is read-only.
      */
     print(text: string, options?: { forced?: boolean }): void;
 
@@ -3502,7 +3969,7 @@ interface Player {
      *
      * @param units at most 12 units that exist
      * @returns true if every unit was selected, false if the rules left some out
-     * @throws RangeError for more than 12 units
+     * @throws RangeError if there are more than 12 units
      */
     setSelection(units: Unit[]): boolean;
 
@@ -3580,14 +4047,14 @@ interface Player {
     setStartLocation(position: Position): boolean;
 
     /**
-     * @returns the eight palette indices of the player's unit color row, the remapped colors of a unit frame; the first one is also the HD team color
+     * @returns the eight palette indices of the player's unit colour row, the remapped colours of a unit frame; the first one is also the HD team colour
      */
     getColor(): number[];
 
     /**
-     * Sets the eight palette indices (0 to 255) of the player's unit color row, as an EUD write does; the next drawn frame shows them. Shared
-     * code sets them on every player's game, local code only on this machine. A player shown in a custom color of the game keeps it as its HD
-     * team color.
+     * Sets the eight palette indices (0 to 255) of the player's unit colour row, as an EUD write does; the next client frame shows them. Shared
+     * code sets them on every player's game, local code only on this machine. A player shown in a custom colour of the game keeps it as its HD
+     * team colour.
      *
      * @throws TypeError if the argument is not an array of eight numbers
      * @throws RangeError if an index is outside 0 to 255
@@ -3600,7 +4067,7 @@ interface Player {
     getMinimapColor(): number;
 
     /**
-     * Sets the palette index (0 to 255) of the player's minimap dots; a player shown in a custom color of the game keeps it on the minimap.
+     * Sets the palette index (0 to 255) of the player's minimap dots; a player shown in a custom colour of the game keeps it on the minimap.
      * Shared code sets it on every player's game, local code only on this machine.
      */
     setMinimapColor(paletteIndex: number): void;
@@ -3645,7 +4112,7 @@ interface PlayerVision {
      * Marks the tile at a position explored by the player, still unseen until a unit of the player sees it, or unexplored and unseen. Shared
      * code only.
      *
-     * @throws RangeError for a player from 8 to 11, who has no tile vision
+     * @throws RangeError if the player is one from 8 to 11, who has no tile vision
      */
     setExplored(position: Position, explored: boolean): void;
 }
@@ -3914,7 +4381,7 @@ interface ControlLeaderboardOptions extends LeaderboardOptions {
  */
 interface Game {
     /**
-     * @returns the number of the current game frame
+     * @returns the number of the current frame
      */
     getFrame(): number;
 
@@ -3939,8 +4406,8 @@ interface Game {
     isPaused(): boolean;
 
     /**
-     * Pauses the game as the Pause Game action does, at this frame's trigger step: nothing in a multiplayer session or while it is paused so
-     * already. The paused game runs no frame, but onFrame and the channel handlers keep running at every trigger step with the frame number
+     * Pauses the game as the Pause Game action does, at this frame's trigger step: nothing in a multiplayer game or while the game is
+     * paused. The paused game runs no frame, but onFrame and the channel handlers keep running at every trigger step with the frame number
      * unchanged, so that they can call {@link Game.resume}. No key reaches onLocalKeyDown while it is paused unless
      * {@link Local.setKeyInputWhilePaused} lets them. Shared code only.
      */
@@ -3948,7 +4415,7 @@ interface Game {
 
     /**
      * Resumes the game that {@link Game.pause} or Pause Game paused, as the Unpause Game action does, at this frame's trigger step: nothing in a
-     * multiplayer session. The pointer moves to the middle of the game screen unless {@link Local.setPointerRecentredAtResume} keeps it. Shared
+     * multiplayer game. The pointer moves to the middle of the game screen unless {@link Local.setPointerRecentredAtResume} keeps it. Shared
      * code only.
      */
     resume(): void;
@@ -3988,7 +4455,7 @@ interface Game {
      * Turns a cheat on or off and keeps it so: sets or clears its bit of the cheat flags ({@link core.game.setCheatFlags}), as an EUD write of
      * the flags does, and writes the bit again at the start of every frame, as the always-running trigger of an EUD map does. It works in a
      * network game and where the game options forbid cheats. A reveal cheat (BlackSheepWall, WarAintWhatItUsedToBe) reveals nothing at once:
-     * while its bit is set the game no longer marks the tiles unseen every 100 frames, so what the players saw stays seen; in a network game
+     * while its bit is set the game does not mark the tiles unseen every 100 frames, so what the players saw stays seen; in a network game
      * that tile update clears the reveal bits first and the next frame sets them again. The cheat routine of the game, which reveals the map at
      * once, is {@link core.game.applyCheats}. Shared code only.
      */
@@ -4017,7 +4484,7 @@ interface Game {
     createBullet(weaponType: WeaponType, source: Unit, position: Position, options?: BulletOptions): Bullet | null;
 
     /**
-     * The map: its size, tileset, terrain, locations and resource files.
+     * The map: its size, tileset, terrain, locations and resources ({@link GameMap.resources}).
      */
     readonly map: GameMap;
     /**
@@ -4083,9 +4550,8 @@ interface EffectOptions {
 }
 
 /**
- * A sprite of the sprite pool. The object stays with its sprite: once the sprite is gone and its slot holds another one, exists() is false and
- * every other method throws an Error. The pools of sprites and images also hold the buildings the local player remembers in the fog of war,
- * so the slots can differ from player to player in a network game: shared code may show them but should not let them decide the game.
+ * A sprite of the sprite pool. The pools of sprites and images also hold the buildings the local player remembers in the fog of war, so the
+ * slots can differ from player to player in a network game: shared code may show them but should not let them decide the game.
  */
 interface Sprite {
     /**
@@ -4145,8 +4611,8 @@ interface Sprite {
      * Plays an iscript animation on the images of the sprite of an effect, as the game does. Death ends a sprite of {@link ImageScript.Still}
      * a frame later. Shared code only.
      *
-     * @throws RangeError for Init
-     * @throws TypeError for the sprite of a unit (use {@link Unit.playAnimation}) or of a bullet (use {@link Bullet.detonate})
+     * @throws RangeError if the animation is Init
+     * @throws TypeError if the sprite is that of a unit (use {@link Unit.playAnimation}) or of a bullet (use {@link Bullet.detonate})
      */
     playAnimation(animation: Animation): void;
 }
@@ -4192,9 +4658,8 @@ interface BulletOptions {
 }
 
 /**
- * An image of the image pool ({@link CoreImage}). The object stays with its image: once the image is gone and its slot holds another one,
- * exists() is false and every other method throws an Error. Its frame, draw function and graphics change only what is drawn: shared code
- * changes them on every player's game, local code on this machine only.
+ * An image of the image pool ({@link CoreImage}). Its frame, draw function and graphics change only what is drawn: shared code changes them on
+ * every player's game, local code on this machine only.
  */
 interface SpriteImage {
     /**
@@ -4294,8 +4759,7 @@ interface SpriteImage {
 }
 
 /**
- * A bullet of the bullet table, from its creation until it is released after dying. The object stays with its bullet: once the bullet is gone
- * and its entry holds another one, exists() is false and every other method throws an Error.
+ * A bullet of the bullet table, from its creation until it is released after dying.
  */
 interface Bullet {
     /**
@@ -4396,7 +4860,7 @@ interface Bullet {
     getSprite(): Sprite | null;
 
     /**
-     * Ends the bullet now as it ends at its target: it starts dying and its Death animation applies the weapon. A dying bullet stays as it is.
+     * Ends the bullet at once as it ends at its target: it starts dying and its Death animation applies the weapon. A dying bullet stays as it is.
      * Shared code only.
      */
     detonate(): void;
@@ -4569,8 +5033,8 @@ interface GameMap {
 
     /**
      * Finds the position a move command to a position gives one ground unit: the position itself where the unit type stands, else walkable
-     * ground nearby on the side the unit comes from, as a right click on blocked ground moves its target. Reads the pathing regions the game has
-     * now, also after tile changes.
+     * ground nearby on the side the unit comes from, as a right click on blocked ground moves its target. Reads the current pathing regions,
+     * which follow tile changes.
      *
      * @param position the commanded position
      * @param from     the unit, or the position the unit comes from
@@ -4580,8 +5044,7 @@ interface GameMap {
     findWalkablePosition(position: Position, from: Unit | Position, unitType?: UnitType): Position;
 
     /**
-     * @returns true when both positions lie in one connected area of the ground, so that a ground unit at one can walk to the other; an
-     *          unwalkable position is reachable from no walkable one
+     * @returns true when both positions lie in one connected area of the ground, so that a ground unit at one can walk to the other; an unwalkable position is reachable from no walkable one
      */
     isReachable(from: Position, to: Position): boolean;
 
@@ -4621,7 +5084,7 @@ interface Locations {
 }
 
 /**
- * The players by slot ({@link Game.players}), from 0 (the original player 1) to 11; one player is always the same object.
+ * The players by slot ({@link Game.players}), from 0 (the game's player 1) to 11; one player is always the same object.
  */
 interface Players {
     /**
@@ -4689,9 +5152,10 @@ interface Units {
      * is read-only.
      *
      * @param position the center, in map pixels
-     * @param radius   the radius in pixels, at least 0; a negative radius throws a RangeError
+     * @param radius   the radius in pixels, at least 0
      * @param filter   the test of a unit; every found unit passes without one
      * @returns the found units that pass the filter, in the finder's order
+     * @throws RangeError if the radius is negative
      */
     findInRadius(position: Position, radius: number, filter?: UnitFilter): Unit[];
 
@@ -4702,7 +5166,7 @@ interface Units {
      * @param type     the unit type
      * @param player   the owner
      * @param position the position in map pixels
-     * @returns the new unit, or null when it could not be placed
+     * @returns the created unit, or null when it could not be placed
      */
     create(type: UnitType, player: Player, position: Position): Unit | null;
 
@@ -4856,7 +5320,7 @@ interface Leaderboard {
  */
 interface Resource {
     /**
-     * @returns the resource handle, which the lower layer {@link core} takes
+     * @returns the resource handle, which the lower API {@link core} takes
      */
     getId(): number;
 
@@ -4934,7 +5398,7 @@ interface SheetLayout {
      */
     anchorY?: number;
     /**
-     * A picture of the same size whose alpha says how strongly each pixel takes the owner's color.
+     * A picture of the same size whose alpha says how strongly each pixel takes the owner's colour.
      */
     teamColor?: string;
     /**
@@ -4975,7 +5439,7 @@ interface Sheet extends Resource {
 
 /**
  * The files of the map's resource folder ({@link GameMap.resources}). A file is read once; later calls with the same name return the same
- * object. A missing file or one that is not valid for the kind throws an Error. Reading works in shared and local code.
+ * object. A missing file or one that is not valid for the kind throws an Error.
  */
 interface Resources {
     /**
@@ -5016,8 +5480,7 @@ interface Resources {
      * @param name   the path relative to resources/
      * @param layout the frame layout
      * @returns the sheet
-     * @throws RangeError if the layout does not fit the picture, the canvas exceeds 255 by 255 map pixels, a picture exceeds 4096 by 4096
-     * pixels
+     * @throws RangeError if the layout does not fit the picture, the canvas exceeds 255 by 255 map pixels, or a picture exceeds 4096 by 4096 pixels
      */
     getSheet(name: string, layout: SheetLayout): Sheet;
 
@@ -5048,9 +5511,9 @@ interface Resources {
 }
 
 /**
- * Replacement graphics: an SD GRP, an HD anim and an HD2 anim, at least one of them, or a sheet alone. The classic graphics draw the GRP, else the
+ * Replacement graphics: an SD GRP, an HD anim and an HD2 anim, at least one of them, or a sheet alone. The SD graphics draw the GRP, else the
  * installed GRP; HD draws the HD anim, else the HD2 anim; HD2 draws the HD2 anim, else the HD anim at half size; without an anim HD and HD2 draw
- * the GRP. A sheet draws its GRP in the classic graphics and its anim, built when it is first drawn, in HD and HD2.
+ * the GRP. A sheet draws its GRP in the SD graphics and its anim, built when it is first drawn, in HD and HD2.
  */
 interface ImageGraphics {
     /**
@@ -5081,7 +5544,7 @@ interface ImageGraphics {
  */
 interface Tile {
     /**
-     * @returns the MTXM value, group << 4 | index, which the lower layer core.terrain takes
+     * @returns the MTXM value, group << 4 | index, which the lower API {@link core.terrain} takes
      */
     getId(): number;
 
@@ -5143,7 +5606,8 @@ interface Tileset {
     /**
      * @param group the CV5 group
      * @param index the index in the group, 0 to 15
-     * @returns the tile; a RangeError for a tile the tileset does not have
+     * @returns the tile
+     * @throws RangeError if the tileset does not have the tile
      */
     getTile(group: number, index: number): Tile;
 }
@@ -5195,7 +5659,8 @@ interface Terrain {
      * Copies the tiles one location covers onto the tiles another location covers. Shared code only.
      *
      * @param fromLocation the source area
-     * @param toLocation   the target area; a RangeError when it does not cover as many tiles across and down as the source
+     * @param toLocation   the target area
+     * @throws RangeError if the target area does not cover as many tiles across and down as the source
      */
     copyTiles(fromLocation: Location, toLocation: Location): void;
 
@@ -5228,7 +5693,7 @@ interface Terrain {
     /**
      * Replaces the picture of the tile's megatile with an image, for every tile that shows the same megatile (other tiles of the tileset may
      * show it too), as presentation: the HD and HD2 graphics draw the image stretched over the tile with its alpha over the installed tile, the
-     * classic graphics its pixels quantized to the tileset palette where they are opaque. A later call for the same megatile replaces the
+     * SD graphics its pixels quantized to the tileset palette where they are opaque. A later call for the same megatile replaces the
      * earlier one. Shared code only, at the module top level or in onStart; a side of the image that is not a multiple of 32 pixels throws a
      * RangeError. Changes graphics only.
      *
@@ -5316,7 +5781,7 @@ interface Creep {
 /**
  * A channel ({@link Sync.createChannel}): a value one player sends reaches the channel's handler on every player's game, the sender's
  * included, and in every replay, at the frame the game runs the command, in the order the game runs them. A value travels as the script
- * command {c: id, v: value} ({@link CoreCommand.submit}).
+ * command {@code {c: id, v: value}} ({@link CoreCommand.submit}).
  */
 interface Channel<T> {
     /**
@@ -5378,7 +5843,7 @@ interface Sync {
     createChannel<T = unknown>(handler: (player: Player, value: unknown, units: Unit[]) => void): Channel<T>;
 
     /**
-     * Creates a value per player over a new channel. Shared code only; works while the game is read-only.
+     * Creates a value per player over a channel of its own. Shared code only; works while the game is read-only.
      *
      * @param initial the value of every player until one is set
      * @returns the player value
@@ -5392,8 +5857,7 @@ interface Sync {
 declare const sync: Sync;
 
 /**
- * What only this player's machine knows, which differs from player to player. Every function works in local code only and throws a TypeError
- * in shared code.
+ * What only this player's machine knows, which differs from player to player.
  */
 interface Local {
     /**
@@ -5435,6 +5899,42 @@ interface Local {
     /**
      * Local code only.
      *
+     * @returns the zoom of the local game view relative to the native scale: 1 the native scale, 2 twice as near, 0.5 twice as far; null while the client shows no game view
+     */
+    getZoom(): number | null;
+
+    /**
+     * Local code only.
+     *
+     * @returns the smallest zoom of the local game view, at which it still shows only the map, at most 1; it changes with the window size; null while the zoom is unknown
+     */
+    getMinimumZoom(): number | null;
+
+    /**
+     * Local code only.
+     *
+     * @returns the largest zoom of the local game view; it changes with the window size; null while the zoom is unknown
+     */
+    getMaximumZoom(): number | null;
+
+    /**
+     * Zooms the local game view about the middle of the game screen, kept within {@link Local.getMinimumZoom} and {@link Local.getMaximumZoom}; the
+     * other players' views stay. With a duration the zoom eases over it in real time, slow at its start and its end; a new call replaces it, and
+     * the player's own zoom (the mouse wheel after {@code /zoom on}, {@code /zoom <percent>}, {@code /zoom reset}) stops it. The zoom needs no
+     * {@code /zoom on}, and locking {@link CameraInput.Zoom} does not block it: the lock keeps the player from changing the script's zoom. The zoom
+     * stays when the script stops. Local code only.
+     *
+     * @param zoom     the zoom relative to the native scale
+     * @param duration the duration in milliseconds, 0 or left out for at once
+     * @returns false while the zoom is unknown
+     * @throws TypeError if the zoom is not a finite number
+     * @throws RangeError if the zoom is not positive or the duration is negative
+     */
+    setZoom(zoom: number, duration?: number): boolean;
+
+    /**
+     * Local code only.
+     *
      * @param input the kind of camera input
      * @returns false while local code locks the input, true otherwise; every input starts enabled
      */
@@ -5443,8 +5943,8 @@ interface Local {
     /**
      * Lets a kind of the local player's camera input move the camera or locks it, on this machine only: a call in every player's local code
      * locks every player's camera. The lock stays as last set when the script stops and holds in replays too ({@link Local.isReplay}). The
-     * triggers' Center View and {@link Local.setScreenPosition} still move the camera, and the player's own scroll settings stay as they are.
-     * Local code only.
+     * triggers' Center View, {@link Local.setScreenPosition} and {@link Local.setZoom} still move the camera, and the user's own scroll settings
+     * stay as they are. Local code only.
      *
      * @param input   the kind of camera input
      * @param enabled false to lock the input, true to let it move the camera
@@ -5471,7 +5971,7 @@ interface Local {
     /**
      * Local code only.
      *
-     * @returns true unless the pointer stays where it is when the triggers resume the game; true at the start
+     * @returns true if the pointer moves to the middle of the game screen when the triggers resume the game, false if it stays; true at the start
      */
     isPointerRecentredAtResume(): boolean;
 
@@ -5532,7 +6032,8 @@ interface Local {
      * Shows a button set on the local command card at its next refresh, as the Change Buttons action does, until the selection changes.
      * Local code only.
      *
-     * @param set the button set, a unit type for its set, or a set id; anything else throws a TypeError
+     * @param set the button set, a unit type for its set, or a set id
+     * @throws TypeError if the set is none of these
      */
     changeButtons(set: ButtonSet | UnitType | number): void;
 
@@ -5618,12 +6119,12 @@ declare const CameraInput: CameraInputTable;
 // ---------------------------------------------------------------------------------------------------------------------------------------
 
 /**
- * A color: an unsigned 32-bit number packed 0xAARRGGBB with straight alpha.
+ * A colour: an unsigned 32-bit number packed 0xAARRGGBB with straight alpha.
  */
 type Color = number;
 
 /**
- * The color constants and the color constructors ({@link Color}).
+ * The colour constants and the colour constructors ({@link Color}).
  */
 interface ColorStatic {
     /** Fully transparent black, 0x00000000. */
@@ -5653,7 +6154,8 @@ interface ColorStatic {
      * @param red   the red channel, an integer from 0 to 255
      * @param green the green channel, an integer from 0 to 255
      * @param blue  the blue channel, an integer from 0 to 255
-     * @returns the opaque color; a channel outside its range throws a RangeError
+     * @returns the opaque colour
+     * @throws RangeError if a channel is outside its range
      */
     fromRgb(red: number, green: number, blue: number): Color;
 
@@ -5662,19 +6164,21 @@ interface ColorStatic {
      * @param green the green channel, an integer from 0 to 255
      * @param blue  the blue channel, an integer from 0 to 255
      * @param alpha the opacity from 0 to 1, stored rounded to a byte
-     * @returns the color; a value outside its range throws a RangeError
+     * @returns the colour
+     * @throws RangeError if a value is outside its range
      */
     fromRgba(red: number, green: number, blue: number, alpha: number): Color;
 
     /**
      * @param index the palette index, 0 to 255
-     * @returns the opaque color of the palette index in the map's tileset palette; an index outside 0 to 255 throws a RangeError
+     * @returns the opaque colour of the palette index in the map's tileset palette
+     * @throws RangeError if the index is outside 0 to 255
      */
     fromPalette(index: number): Color;
 }
 
 /**
- * The color constants and constructors.
+ * The colour constants and constructors.
  */
 declare const Color: ColorStatic;
 
@@ -5744,7 +6248,7 @@ interface GraphicsKind extends GameType {
  * The graphics sets.
  */
 interface GraphicsTable extends ConstantTable<GraphicsKind> {
-    /** The classic SD graphics. */
+    /** The SD graphics. */
     readonly SD: GraphicsKind;
     /** The HD graphics. */
     readonly HD: GraphicsKind;
@@ -5762,7 +6266,7 @@ declare const Graphics: GraphicsTable;
  */
 interface LineOptions {
     /**
-     * The color, Color.White by default.
+     * The colour, Color.White by default.
      */
     color?: Color;
     /**
@@ -5780,7 +6284,7 @@ interface TextOptions {
      */
     font?: Font;
     /**
-     * The color, Color.White by default; color codes in the text switch it.
+     * The colour, Color.White by default; colour codes in the text switch it.
      */
     color?: Color;
     /**
@@ -5835,9 +6339,9 @@ interface ImageOptions {
 }
 
 /**
- * Draws in one space ({@link Screen}, {@link Screen.world}, {@link Screen.ground}, {@link Screen.minimap}). The drawing functions work only in
- * onRender and throw a TypeError anywhere else. Coordinates are numbers with fractions, drawn at the real resolution; what a call draws is drawn in
- * call order and stays until the next onRender call. A negative size or thickness throws a RangeError; a color outside 0 to 0xFFFFFFFF throws.
+ * Draws in one space ({@link Screen}, {@link Screen.world}, {@link Screen.ground}, {@link Screen.minimap}). Coordinates are numbers with
+ * fractions, drawn at the real resolution; what a call draws is drawn in call order and stays until the next onRender call. A negative size
+ * or thickness throws a RangeError. A negative colour throws a RangeError, a colour above 0xFFFFFFFF a TypeError.
  */
 interface Drawing {
     /**
@@ -5847,7 +6351,7 @@ interface Drawing {
      * @param y      the top
      * @param width  the width, at least 0
      * @param height the height, at least 0
-     * @param color  the color, Color.White by default
+     * @param color  the colour, Color.White by default
      */
     fillRectangle(x: number, y: number, width: number, height: number, color?: Color): void;
 
@@ -5858,7 +6362,7 @@ interface Drawing {
      * @param y       the top
      * @param width   the width, at least 0
      * @param height  the height, at least 0
-     * @param options the color and the thickness
+     * @param options the colour and the thickness
      */
     drawRectangle(x: number, y: number, width: number, height: number, options?: LineOptions): void;
 
@@ -5868,7 +6372,7 @@ interface Drawing {
      * @param x      the center x
      * @param y      the center y
      * @param radius the radius, at least 0
-     * @param color  the color, Color.White by default
+     * @param color  the colour, Color.White by default
      */
     fillCircle(x: number, y: number, radius: number, color?: Color): void;
 
@@ -5878,7 +6382,7 @@ interface Drawing {
      * @param x       the center x
      * @param y       the center y
      * @param radius  the radius, at least 0
-     * @param options the color and the thickness
+     * @param options the colour and the thickness
      */
     drawCircle(x: number, y: number, radius: number, options?: LineOptions): void;
 
@@ -5889,7 +6393,7 @@ interface Drawing {
      * @param y1      the y of the start
      * @param x2      the x of the end
      * @param y2      the y of the end
-     * @param options the color and the thickness
+     * @param options the colour and the thickness
      */
     drawLine(x1: number, y1: number, x2: number, y2: number, options?: LineOptions): void;
 
@@ -5898,7 +6402,7 @@ interface Drawing {
      *
      * @param x     the left
      * @param y     the top
-     * @param color the color, Color.White by default
+     * @param color the colour, Color.White by default
      */
     drawPoint(x: number, y: number, color?: Color): void;
 
@@ -5908,7 +6412,7 @@ interface Drawing {
      * @param text    the text
      * @param x       the x each line is aligned on
      * @param y       the top of the first line
-     * @param options the font, the color and the alignment
+     * @param options the font, the colour and the alignment
      */
     drawText(text: string, x: number, y: number, options?: TextOptions): void;
 
@@ -6001,11 +6505,17 @@ interface ConsoleControl extends GameType {
  * The console parts, by their names: the console dialogs, then the readouts, then the console art.
  */
 interface ConsoleControlTable extends ConstantTable<ConsoleControl> {
+    /** The command card dialog. */
     readonly CommandCard: ConsoleControl;
+    /** The selection dialog: the wireframes, the status lines and the production queue. */
     readonly Selection: ConsoleControl;
+    /** The resources dialog: the resource counters and the countdown timer. */
     readonly Resources: ConsoleControl;
+    /** The portrait dialog. */
     readonly Portrait: ConsoleControl;
+    /** The minimap dialog with its buttons. */
     readonly Minimap: ConsoleControl;
+    /** The menu button dialog. */
     readonly Menu: ConsoleControl;
     /**
      * The chat text box. While it is hidden, Enter opens no chat box.
@@ -6226,8 +6736,8 @@ interface ConsoleControlHandle {
     setPosition(x: number, y: number): void;
 
     /**
-     * Shows or hides the console part. Hiding a readout hides it even while the player's option shows it; showing it again shows it as the
-     * player's option does, so a readout whose option is off stays hidden. The player's settings never change.
+     * Shows or hides the console part. Hiding a readout hides it even while the user's option shows it; showing it again shows it as the
+     * user's option does, so a readout whose option is off stays hidden. The user's settings never change.
      *
      * @param visible true to show it
      */
@@ -6284,8 +6794,7 @@ interface ConsoleControlHandle {
      * minimap size of {@link Console.setMinimapSize}). Local code only.
      *
      * @param id the control's identifier in the dialog's definition, -32768 to 32767 ({@link ConsoleChild} names them)
-     * @returns the rectangle in interface units, or null while the control or its dialog is hidden, the dialog has no such control or the
-     * console was not drawn
+     * @returns the rectangle in interface units, or null while the control or its dialog is hidden, the dialog has no such control or the console was not drawn
      */
     getChildRectangle(id: number): ScreenRectangle | null;
 }
@@ -6315,14 +6824,13 @@ interface Console {
      * again (false).
      *
      * @param minimapOnly true to show only the three parts
-     * @deprecated hide the parts one by one ({@link ConsoleControlHandle.setVisible}); removed in 0.3.0
+     * @deprecated hide the parts one by one ({@link ConsoleControlHandle.setVisible}); removed in 0.4.0
      */
     setMinimapOnly(minimapOnly: boolean): void;
 
     /**
-     * @returns true while the console art and every part but the minimap, the text box and the message lines are hidden and those three are
-     * shown
-     * @deprecated read the parts one by one ({@link ConsoleControlHandle.isVisible}); removed in 0.3.0
+     * @returns true while the console art and every part but the minimap, the text box and the message lines are hidden and those three are shown
+     * @deprecated read the parts one by one ({@link ConsoleControlHandle.isVisible}); removed in 0.4.0
      */
     isMinimapOnly(): boolean;
 
@@ -6346,7 +6854,8 @@ interface Console {
      * their offsets from its top left (the area at 6, 33): a dialog placed by {@link ConsoleControlHandle.setPosition} keeps its top left, an
      * unplaced one its bottom left, so that the area keeps its bottom. Where EUD console transparency hides the console, it hides the minimap too.
      *
-     * @param size the side in interface units, 1 to 480; 128 is the installed size; another value throws a RangeError
+     * @param size the side in interface units, 1 to 480; 128 is the installed size
+     * @throws RangeError if the size is outside 1 to 480
      */
     setMinimapSize(size: number): void;
 
@@ -6365,8 +6874,9 @@ interface Console {
     /**
      * Draws an image for the console icon of a resource, every race's icon, fitted into the icon's box.
      *
-     * @param resourceType Minerals, Gas or Supply; MineralsAndGas throws a TypeError
+     * @param resourceType Minerals, Gas or Supply
      * @param image        the image, or null for the icon of EUD memory or the installed one
+     * @throws TypeError if the resource type is MineralsAndGas
      */
     setResourceIcon(resourceType: ResourceType, image: Image | null): void;
 }
@@ -6387,7 +6897,7 @@ interface Strings {
 /**
  * The message lines on the screen ({@link Display.messages}), 0 to 12: lines 0 to 10 take the messages in turn from the cursor, line 12 the
  * status texts. A written line keeps the expiry time of the message it held, as an EUD write does, so a line whose message expired is cleared at
- * the next drawn frame. A line outside 0 to 12 throws a RangeError. Shared code changes the lines on every player's game, local code only on
+ * the next client frame. A line outside 0 to 12 throws a RangeError. Shared code changes the lines on every player's game, local code only on
  * this machine. The lines are drawn while the console and its ConsoleControl.Messages are shown; hiding them changes no line.
  */
 interface Messages {
@@ -6459,7 +6969,7 @@ interface ImagePartOptions {
  */
 interface UnitImageOptions extends ImagePartOptions {
     /**
-     * The image type of the replaced images, by default that of the unit's main image now.
+     * The image type of the replaced images, by default that of the unit's current main image.
      */
     imageType?: ImageType;
 }
@@ -6473,8 +6983,9 @@ interface DisplayImages {
      * Replaces the graphics of every image of an image type, and of the shadow and the remains of the sprites whose main image is of the type.
      *
      * @param imageType the image type
-     * @param images    the new graphics, or null to keep them; a value that is no object throws a TypeError
+     * @param images    the new graphics, or null to keep them
      * @param options   the graphics of the shadow and the remains
+     * @throws TypeError if the graphics are neither an object nor null
      */
     replace(imageType: ImageType, images: ImageGraphics | null, options?: ImagePartOptions): void;
 
@@ -6499,7 +7010,7 @@ interface DisplayImages {
      * Restores the graphics of a unit's images of an image type, its shadow and its remains. A gone unit throws an Error.
      *
      * @param unit      the unit
-     * @param imageType the image type, by default that of the unit's main image now
+     * @param imageType the image type, by default that of the unit's current main image
      */
     restoreUnit(unit: Unit, imageType?: ImageType): void;
 }
@@ -6570,7 +7081,7 @@ interface ButtonOptions {
      */
     actionValue?: number;
     /**
-     * The text shown instead of the enabled string; it may hold line breaks and the text color control characters.
+     * The text shown instead of the enabled string; it may hold line breaks and the text colour control characters.
      */
     text?: string;
     /**
@@ -6630,7 +7141,7 @@ interface ScriptButtonOptions {
      */
     icon: number;
     /**
-     * The text of the enabled button; it may hold line breaks and the text color control characters.
+     * The text of the enabled button; it may hold line breaks and the text colour control characters.
      */
     text?: string;
     /**
@@ -6711,12 +7222,12 @@ interface CommandCard {
     getButtonSet(set: UnitType | number): ButtonSet | null;
 
     /**
-     * Creates a script button, at most 256 per game; one more throws a RangeError. The button goes after the set's buttons up to its
-     * position, with the condition Script and the action Script, or ScriptTarget for a target button. Shared code only; works while the game is
-     * read-only.
+     * Creates a script button, at most 256 per game. The button goes after the set's buttons up to its position, with the condition Script
+     * and the action Script, or ScriptTarget for a target button. Shared code only; works while the game is read-only.
      *
      * @param options the set, the look and the callbacks of the button
      * @returns the script button
+     * @throws RangeError if the game has 256 script buttons
      */
     createButton(options: ScriptButtonOptions): ScriptButton;
 }
@@ -7467,7 +7978,8 @@ interface DamageDecision {
     /**
      * Sets the damage.
      *
-     * @param amount the damage in shown hit points, at least 0 and rounded to 1/256; an amount outside the range throws a RangeError
+     * @param amount the damage in shown hit points, at least 0 and rounded to 1/256
+     * @throws RangeError if the amount is outside the range
      */
     setAmount(amount: number): void;
 
@@ -7528,13 +8040,12 @@ interface OrderDecision {
     isInserted(): boolean;
 
     /**
-     * @returns the position in map pixels the order was asked for: where the player clicked for a command, else the target position the order
-     *          came with
+     * @returns the position in map pixels the order was asked for: where the player clicked for a command, else the target position the order came with
      */
     getRequestedPosition(): Position;
 
     /**
-     * @returns the order, as the hooks before changed it
+     * @returns the order, with the changes of the earlier hooks
      */
     getOrder(): Order;
 
@@ -7599,7 +8110,7 @@ interface TargetAcquisitionDecision {
     getOwner(): Player;
 
     /**
-     * @returns the target, as the hooks before changed it, or null for none
+     * @returns the target, with the changes of the earlier hooks, or null for none
      */
     getTarget(): Unit | null;
 
@@ -8423,7 +8934,7 @@ interface ImageTypeOptions {
      */
     name?: string;
     /**
-     * The iscript: a generic script, {@link ImageScript.Still} by default, or an image type whose iscript, draw function, color shift, overlay
+     * The iscript: a generic script, {@link ImageScript.Still} by default, or an image type whose iscript, draw function, colour shift, overlay
      * files and flags the type copies, so it animates, attacks and overlays as that image type does.
      */
     script?: ImageScript | ImageType;
@@ -8451,9 +8962,9 @@ interface ImageTypeTable {
      * Registers an image type that draws a sheet. The game reads its frames, so a sprite of the type gets the canvas of the sheet. Shared code
      * only, at the module top level or in onStart: the same calls in the same order give the same ids in every game and replay.
      *
-     * @returns the new image type
-     * @throws TypeError outside the module top level and onStart, in local code, or in a game without reserved types
-     * @throws RangeError when every one of the 256 image types a map may register is taken
+     * @returns the registered image type
+     * @throws TypeError if called outside the module top level and onStart, in local code, or in a game without reserved types
+     * @throws RangeError if every one of the 256 image types a map may register is taken
      */
     create(options: ImageTypeOptions): ImageType;
 }
@@ -8507,9 +9018,9 @@ interface SpriteTypeTable {
     /**
      * Registers a sprite type. Shared code only, as {@link ImageTypeTable.create}.
      *
-     * @returns the new sprite type
-     * @throws TypeError outside the module top level and onStart, in local code, or in a game without reserved types
-     * @throws RangeError when every one of the 256 sprite types a map may register is taken, or a value is outside its range
+     * @returns the registered sprite type
+     * @throws TypeError if called outside the module top level and onStart, in local code, or in a game without reserved types
+     * @throws RangeError if every one of the 256 sprite types a map may register is taken, or a value is outside its range
      */
     create(options: SpriteTypeOptions): SpriteType;
 }
@@ -8539,7 +9050,7 @@ interface FlingyTypeOptions {
      */
     name?: string;
     /**
-     * The flingy type whose motion values the new type copies, the first flingy type by default.
+     * The flingy type whose motion values the registered type copies, the first flingy type by default.
      */
     base?: FlingyType;
     /**
@@ -8572,9 +9083,9 @@ interface FlingyTypeTable {
      * Registers a flingy type, which a unit type ({@link UnitTypeData.setFlingyType}) or a bullet ({@link BulletOptions.flingy}) takes. Shared
      * code only, as {@link ImageTypeTable.create}.
      *
-     * @returns the new flingy type
-     * @throws TypeError outside the module top level and onStart, in local code, or in a game without reserved types
-     * @throws RangeError when every one of the 128 flingy types a map may register is taken, or a value is outside its range
+     * @returns the registered flingy type
+     * @throws TypeError if called outside the module top level and onStart, in local code, or in a game without reserved types
+     * @throws RangeError if every one of the 128 flingy types a map may register is taken, or a value is outside its range
      */
     create(options: FlingyTypeOptions): FlingyType;
 }

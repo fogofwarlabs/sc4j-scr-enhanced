@@ -1,5 +1,6 @@
 package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
+import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.TextureSheet;
 import org.fogofwarlabs.sc4j.scr.data.resource.ScrImageAnimation;
 import org.jetbrains.annotations.NotNull;
@@ -24,7 +25,7 @@ public final class ImageFileScenario {
     public static final int HD_SCALE = EmbeddedAnim.HD_SCALE;
     public static final int HD2_SCALE = EmbeddedAnim.HD2_SCALE;
     /**
-     * The two pixels of {@link #createPng()} and the one colour of {@link #createDds()}.
+     * The two pixels of {@link #createPng()}, and the one colour and the side of {@link #createDds()}.
      */
     public static final int PNG_FIRST_COLOR = 0xFFFF0000;
     public static final int PNG_SECOND_COLOR = 0x800000FF;
@@ -144,6 +145,33 @@ public final class ImageFileScenario {
             ImageIO.write(image, "png", output);
         } catch (IOException exception) {
             throw new UncheckedIOException(exception);
+        }
+
+        return output.toByteArray();
+    }
+
+    /**
+     * Creates a PNG of one colour.
+     *
+     * @param width  the width in pixels
+     * @param height the height in pixels
+     * @param color  the ARGB colour of every pixel
+     * @return the PNG bytes
+     */
+    public static byte @NotNull [] createPng(int width, int height, int color) {
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                image.setRGB(x, y, color);
+            }
+        }
+
+        try {
+            ImageIO.write(image, "png", output);
+        } catch (IOException exception) {
+            throw Exceptions.newUncheckedIOException(exception);
         }
 
         return output.toByteArray();

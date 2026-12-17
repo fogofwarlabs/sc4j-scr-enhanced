@@ -1,7 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.input;
 
 /**
- * Lists the kinds of the local inputs ({@link ScriptLocalInput}). The id of a kind is its ordinal, the id of the upper layer's
+ * Lists the kinds of the local inputs ({@link ScriptLocalInput}). The id of a kind is its ordinal, the id of the upper API's
  * {@code InputKind} of the same name.
  */
 public enum ScriptInputKind {

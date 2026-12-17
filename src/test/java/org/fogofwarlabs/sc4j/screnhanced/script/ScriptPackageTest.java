@@ -37,6 +37,7 @@ final class ScriptPackageTest {
                                 () -> scripts.keySet() + " " + resources.keySet());
     }
 
+
     @Test
     void read_folder_reads_the_scripts_and_resources_by_name(@TempDir @NotNull Path folder) throws IOException {
         ScriptMapScenario.writeFolder(folder, Map.of(ScriptManifest.FILE_NAME, MANIFEST, "main.js", "1;", "lib/util.js", "2;", "notes.txt", "-",

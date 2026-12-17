@@ -28,10 +28,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 
 /**
- * Checks the map tile changes of a live melee game on an installed map: a queued change waits until it is applied, the changed tiles take the terrain flags,
- * the regions and the walkability of the new tiles, a ground unit on tiles that became unwalkable moves to walkable terrain, also out of an area
- * wider than the default placement search, and starts its order again, the computer players keep the start regions, two runs with the same
- * changes keep the same state, rectangles of changes, and invalid changes are refused.
+ * Tests that {@link ScriptTerrainChanges} queues and applies map tile changes in a live melee game and moves ground units off unwalkable tiles.
  */
 @RequiresInstallation
 @ExtendWith(GameResourcesExtension.class)
@@ -45,8 +42,9 @@ final class ScriptTerrainChangesTest {
     private static final @NotNull String COMPUTER_RACE = "zerg";
     private static final int HUMAN_SLOT = 0;
     private static final int GAME_SEED = 0x2F6A11;
+
     /**
-     * The frames the game runs before the Marine is created, so that the start units are in place.
+     * The frames the game runs before the Marine is created.
      */
     private static final int START_FRAMES = 8;
     /**
@@ -58,11 +56,11 @@ final class ScriptTerrainChangesTest {
      */
     private static final int BLOCK_RADIUS = 1;
     /**
-     * The tiles around the unit's tile on each side that become unwalkable in the wide area: its middle is farther than the default placement
-     * search reaches.
+     * The tiles around the unit's tile on each side that become unwalkable in an area wider than the default placement search.
      */
     private static final int WIDE_BLOCK_RADIUS = 4;
     private static final int STEPPED_FRAMES = 48;
+
     private static final int HALF_TILE = TerrainTileset.TILE_SIZE / 2;
     private static final int MAXIMUM_TILE_ID = 0xFFFF;
     private static final int TILES_PER_GROUP = 16;
