@@ -36,7 +36,7 @@ final class ScriptPreludeTest {
     /**
      * The encoded channel envelope {@code {c: 0, v: "x"}}.
      */
-    private static final byte @NotNull [] ENVELOPE = {7, 2, 1, 'c', 3, 0, 0, 0, 0, 1, 'v', 5, 1, 'x'};
+    private static final byte @NotNull [] ENVELOPE = {7, 2, 0, 0, 0, 1, 0, 0, 0, 'c', 3, 0, 0, 0, 0, 1, 0, 0, 0, 'v', 5, 1, 0, 0, 0, 'x'};
 
     private static @NotNull ScriptRuntimeScenario start(@NotNull Game game, @NotNull String @NotNull ... namesAndSources) throws IOException {
         ScriptPackage scriptPackage = ScriptRuntimeScenario.createPackage(namesAndSources);

@@ -43,6 +43,7 @@ public final class ImageFileScenario {
      */
     static final int ANIM_HEADER_SIZE = 332;
     static final int ANIM_FRAME_TABLE = ANIM_HEADER_SIZE + 24;
+    static final int ANIM_FRAME_WIDTH = ANIM_FRAME_TABLE + 8;
     static final int ANIM_TEXTURE = ANIM_FRAME_TABLE + 16;
     static final int DDS_SIZE = 136;
     static final int ANIM_CANVAS = 16;

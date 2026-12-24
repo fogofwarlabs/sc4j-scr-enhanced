@@ -1,6 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.engine.script.ScriptPlainValueUtils;
 import org.fogofwarlabs.sc4j.engine.state.StateHash;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
@@ -8,7 +9,6 @@ import org.fogofwarlabs.sc4j.scr.game.extension.simulation.SimulationEvent;
 import org.fogofwarlabs.sc4j.scr.game.extension.simulation.UnitDiedEvent;
 import org.fogofwarlabs.sc4j.scr.game.unit.Unit;
 import org.fogofwarlabs.sc4j.scr.game.unit.UnitPool;
-import org.fogofwarlabs.sc4j.screnhanced.script.sync.ScriptValueUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -81,7 +81,7 @@ final class ScriptEventCore {
     }
 
     /**
-     * Writes the events of a list: their count, then the kind, the frame and the encoded record of each ({@link ScriptValueUtils#encode}).
+     * Writes the events of a list: their count, then the kind, the frame and the encoded record of each ({@link ScriptPlainValueUtils#encode}).
      */
     private static void writeEvents(@NotNull StateSnapshotWriter writer, @NotNull List<QueuedEvent> events, @Nullable UnitPool pool) {
         writer.writeInt(events.size());
@@ -89,7 +89,7 @@ final class ScriptEventCore {
         for (QueuedEvent queued : events) {
             writer.writeInt(queued.kind);
             writer.writeInt(queued.frame);
-            writer.writeBytes(ScriptValueUtils.encode(queued.getRecord(Objects.requireNonNull(pool))));
+            writer.writeBytes(ScriptPlainValueUtils.encode(queued.getRecord(Objects.requireNonNull(pool))));
         }
     }
 
@@ -108,8 +108,8 @@ final class ScriptEventCore {
             Object record;
 
             try {
-                record = ScriptValueUtils.decode(reader.readByteArray());
-            } catch (IllegalArgumentException exception) {
+                record = ScriptPlainValueUtils.decode(reader.readByteArray());
+            } catch (IllegalStateException exception) {
                 throw Exceptions.newIOException(exception, "The state snapshot holds an event record that does not decode.");
             }
 

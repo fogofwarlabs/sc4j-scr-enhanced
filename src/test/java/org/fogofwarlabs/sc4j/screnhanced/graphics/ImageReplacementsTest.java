@@ -3,6 +3,7 @@ package org.fogofwarlabs.sc4j.screnhanced.graphics;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.Palette;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.Picture;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.PixelStorage;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteFrame;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteSheet;
 import org.fogofwarlabs.sc4j.scr.core.test.TestWorkUtils;
 import org.fogofwarlabs.sc4j.scr.game.sprite.Sprite;
@@ -117,6 +118,24 @@ final class ImageReplacementsTest {
         return replacements.createSheetGraphics(sheet, frames, converter.createGrp(sheet, frames), converter.createShadowGrp(sheet, frames));
     }
 
+
+    @Test
+    void read_anim_should_accept_a_frame_that_leaves_its_texture() throws IOException {
+        Game game = createGame();
+        UnitPool pool = game.getUnitSystem().requireUnitPool();
+        ImageReplacements replacements = new ImageReplacements(TestWorkUtils.getScope(),
+                                                               () -> pool, () -> null,
+                                                               () -> PLAY_START, IMAGE_TYPE_COUNT, imageType -> imageType == IMAGE_TYPE);
+        byte[] anim = ImageFileScenario.createAnim(ImageFileScenario.HD_SCALE);
+
+        anim[ImageFileScenario.ANIM_FRAME_WIDTH] = (byte) (2 * ImageFileScenario.ANIM_FRAME_SIZE);
+
+        ImageGraphics graphics = ImageGraphics.of(null, replacements.readAnim(anim, 0, anim.length, "wide.anim"), null);
+        SpriteFrame frame = ImageFileScenario.awaitSheet(graphics, ImageFileScenario.HD_SCALE).getLayout().getFrame(0);
+
+        Assertions.assertEquals(ImageFileScenario.ANIM_FRAME_SIZE, frame.getWidth(), "the frame is cut at the edge of the texture");
+        Assertions.assertEquals(ImageFileScenario.ANIM_FRAME_SIZE, frame.getHeight());
+    }
 
     @Test
     void play_image_should_draw_frame_sets_by_game_frame_until_they_end() throws IOException {
