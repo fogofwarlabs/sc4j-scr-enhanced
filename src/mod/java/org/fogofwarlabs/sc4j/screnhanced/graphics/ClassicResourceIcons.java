@@ -1,12 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
 import org.fogofwarlabs.sc4j.base.binary.LittleEndianUtils;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.LayerRoles;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.PixelStorage;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.SheetLayer;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteFrame;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteLayout;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteSheet;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.*;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.build.AtlasPacker;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.build.AtlasPlan;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.build.AtlasRequest;

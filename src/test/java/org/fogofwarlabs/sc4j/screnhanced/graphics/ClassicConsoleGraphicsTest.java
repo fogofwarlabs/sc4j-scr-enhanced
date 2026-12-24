@@ -1,11 +1,6 @@
 package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
-import org.fogofwarlabs.sc4j.engine.resource.graphics.LayerRoles;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.Picture;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.PixelStorage;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteFrame;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteLayout;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteSheet;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.*;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrConsoleArt;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrConsolePlacement;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrScreenOverlay;
