@@ -1,8 +1,9 @@
 package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
+import org.fogofwarlabs.sc4j.engine.resource.graphics.LayerRoles;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.PixelStorage;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteFrame;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteSheet;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.TextureSheet;
 import org.fogofwarlabs.sc4j.scr.core.test.TestWorkUtils;
 import org.fogofwarlabs.sc4j.scr.data.resource.ScrImageAnimation;
 import org.fogofwarlabs.sc4j.scr.data.resource.ScrImageSheet;
@@ -160,10 +161,11 @@ final class ClassicImageGraphicsTest {
 
     private static byte readPixel(@NotNull ScrImageSheet sheet, int frameIndex, int pixel) throws IOException {
         SpriteSheet frameSheet = sheet.getFrame(frameIndex);
-        SpriteFrame frame = frameSheet.getFrame(0);
+        SpriteFrame frame = frameSheet.getLayout().getFrame(0);
         byte[] pixels = new byte[frame.getWidth() * frame.getHeight()];
 
-        frameSheet.getColor().copyBytes(frame.getPixelOffset(), pixels, 0, pixels.length);
+        Assertions.assertInstanceOf(PixelStorage.class, frameSheet.getLayer(LayerRoles.COLOR).getStorage())
+                  .copyBytes(frame.getAtlasX(), frame.getAtlasY(), frame.getWidth(), frame.getHeight(), pixels, 0);
 
         return pixels[pixel];
     }
@@ -189,14 +191,14 @@ final class ClassicImageGraphicsTest {
         Assertions.assertNull(graphics.findImageSheet(before));
         Assertions.assertNotNull(sheet);
         Assertions.assertEquals(2, sheet.getFrameCount());
-        Assertions.assertEquals(4, sheet.getFrame(0).getWidth());
-        Assertions.assertEquals(3, sheet.getFrame(1).getHeight());
-        Assertions.assertEquals(1, sheet.getFrame(1).getFrameCount());
+        Assertions.assertEquals(4, sheet.getFrame(0).getLayout().getBoxWidth());
+        Assertions.assertEquals(3, sheet.getFrame(1).getLayout().getBoxHeight());
+        Assertions.assertEquals(1, sheet.getFrame(1).getLayout().getFrameCount());
         Assertions.assertEquals(5, readPixel(sheet, 0, 0));
         Assertions.assertEquals(7, readPixel(sheet, 0, 3));
         Assertions.assertEquals(0, readPixel(sheet, 1, 0));
         Assertions.assertEquals(9, readPixel(sheet, 1, 2));
-        Assertions.assertEquals(1, sheet.getFrame(1).getFrame(0).getX());
+        Assertions.assertEquals(1, sheet.getFrame(1).getLayout().getFrame(0).getX());
         Assertions.assertThrows(IOException.class, () -> sheet.getFrame(2));
 
         space.writeDword(ClassicImageGraphics.GRP_TABLE + IMAGE_TYPE * Integer.BYTES, 0);
@@ -395,12 +397,12 @@ final class ClassicImageGraphicsTest {
         Assertions.assertNull(graphics.findImageSheet(image), "the SD graphics stay installed");
         Assertions.assertEquals(-1, graphics.findImageTypeId(image));
 
-        TextureSheet sheet = ImageFileScenario.awaitSheet(animation, EmbeddedAnim.HD_SCALE);
+        SpriteSheet sheet = ImageFileScenario.awaitSheet(animation, EmbeddedAnim.HD_SCALE);
 
-        Assertions.assertEquals(1, sheet.getFrameCount());
-        Assertions.assertEquals(ImageFileScenario.ANIM_CANVAS, sheet.getWidth());
-        Assertions.assertEquals(1, sheet.getUnitsPerTexel());
-        Assertions.assertNotNull(sheet.findLayer(ImageFileScenario.DIFFUSE_LAYER_NAME));
+        Assertions.assertEquals(1, sheet.getLayout().getFrameCount());
+        Assertions.assertEquals(ImageFileScenario.ANIM_CANVAS, sheet.getLayout().getBoxWidth());
+        Assertions.assertEquals(1, ImageFileScenario.getUnitsPerTexel(sheet));
+        Assertions.assertNotNull(sheet.findLayer(LayerRoles.COLOR));
         Assertions.assertSame(sheet, animation.findSheet(EmbeddedAnim.HD2_SCALE), "HD2 draws the HD anim without an HD2 anim");
         Assertions.assertSame(sheet, animation.findSheet(EmbeddedAnim.HD_SCALE), "the sheet is kept while its bytes are unchanged");
     }
@@ -436,12 +438,12 @@ final class ClassicImageGraphicsTest {
         Assertions.assertNotNull(grpSheet);
         Assertions.assertEquals(2, grpSheet.getFrameCount());
         Assertions.assertNotNull(animation);
-        Assertions.assertEquals(1, ImageFileScenario.awaitSheet(animation, EmbeddedAnim.HD_SCALE).getUnitsPerTexel());
-        Assertions.assertEquals(2, ImageFileScenario.awaitSheet(animation, EmbeddedAnim.HD2_SCALE).getUnitsPerTexel());
+        Assertions.assertEquals(1, ImageFileScenario.getUnitsPerTexel(ImageFileScenario.awaitSheet(animation, EmbeddedAnim.HD_SCALE)));
+        Assertions.assertEquals(2, ImageFileScenario.getUnitsPerTexel(ImageFileScenario.awaitSheet(animation, EmbeddedAnim.HD2_SCALE)));
 
         space.writeDword(LINKED_GRP_ADDRESS - EmbeddedGraphics.LINK_SIZE + LINK_HD_OFFSET, 0);
 
-        Assertions.assertEquals(2, ImageFileScenario.awaitSheet(animation, EmbeddedAnim.HD_SCALE).getUnitsPerTexel(),
+        Assertions.assertEquals(2, ImageFileScenario.getUnitsPerTexel(ImageFileScenario.awaitSheet(animation, EmbeddedAnim.HD_SCALE)),
                                 "HD draws the HD2 anim without an HD anim");
 
         space.writeDword(LINKED_GRP_ADDRESS - EmbeddedGraphics.LINK_SIZE, 0);
@@ -468,7 +470,7 @@ final class ClassicImageGraphicsTest {
 
         Assertions.assertNotNull(animation);
 
-        TextureSheet first = ImageFileScenario.awaitSheet(animation, EmbeddedAnim.HD_SCALE);
+        SpriteSheet first = ImageFileScenario.awaitSheet(animation, EmbeddedAnim.HD_SCALE);
 
         // Moves the frame on the canvas.
         space.writeDword(ANIM_MEMORY + ImageFileScenario.ANIM_FRAME_TABLE + 4, 2 | 3 << Short.SIZE);
@@ -476,7 +478,7 @@ final class ClassicImageGraphicsTest {
         Assertions.assertSame(first, animation.findSheet(EmbeddedAnim.HD_SCALE), "the sheet parsed last stays until the new one is ready");
 
         long deadline = System.nanoTime() + PARSE_TIMEOUT_NANOSECONDS;
-        TextureSheet second = first;
+        SpriteSheet second = first;
 
         while (second == first && System.nanoTime() < deadline) {
             Thread.onSpinWait();
@@ -485,8 +487,8 @@ final class ClassicImageGraphicsTest {
 
         Assertions.assertNotSame(first, second);
         Assertions.assertNotNull(second);
-        Assertions.assertEquals(2, second.getFrame(0).getX());
-        Assertions.assertEquals(3, second.getFrame(0).getY());
+        Assertions.assertEquals(2, second.getLayout().getFrame(0).getX());
+        Assertions.assertEquals(3, second.getLayout().getFrame(0).getY());
     }
 
     @Test

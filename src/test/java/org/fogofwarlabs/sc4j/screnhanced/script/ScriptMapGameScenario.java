@@ -225,6 +225,17 @@ final class ScriptMapGameScenario implements AutoCloseable {
      * @throws IllegalStateException if the game cannot be saved now
      */
     @NotNull SaveGameFile save() {
+        return this.save(this.createContext());
+    }
+
+    /**
+     * Saves a running game, such as the playback of the scenario's replay, with the scenario's map as the saved game's map.
+     *
+     * @param context the running game
+     * @return the saved game
+     * @throws IllegalStateException if the game cannot be saved now
+     */
+    @NotNull SaveGameFile save(@NotNull SaveGameContext context) {
         SaveGameDescription description = new SaveGameDescription(SaveGameDescription.CLIENT_VERSION,
                                                                   false,
                                                                   SAVED_GAME_NAME.getBytes(StandardCharsets.UTF_8),
@@ -234,7 +245,7 @@ final class ScriptMapGameScenario implements AutoCloseable {
                                                                   this.map.toString(),
                                                                   0);
 
-        return SaveGameUtils.write(this.createContext(), description);
+        return SaveGameUtils.write(context, description);
     }
 
     /**

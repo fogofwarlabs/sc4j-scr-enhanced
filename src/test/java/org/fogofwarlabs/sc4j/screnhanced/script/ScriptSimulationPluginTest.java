@@ -139,10 +139,17 @@ final class ScriptSimulationPluginTest {
     private static final int TERRAIN_SWITCH = 3;
 
     /**
-     * The frames a saved game plays before its save, and the frames the saved and the loaded game play after it.
+     * The switch the save hook test script sets when it hears a save.
+     */
+    private static final int SAVE_SWITCH = 4;
+
+    /**
+     * The frames a saved game plays before its save, the frames the saved and the loaded game play after it, and the frame of those before which
+     * the loaded game of the replay test is saved again.
      */
     private static final int SAVE_FRAMES = 30;
     private static final int CONTINUE_FRAMES = 30;
+    private static final int RESAVE_FRAME = 10;
 
     /**
      * The image type whose graphics the saved game test script replaces.
@@ -189,6 +196,25 @@ final class ScriptSimulationPluginTest {
                                                                        units.length + ' ' + alive + ' ' + (grp === null ? 'none' : grp.getId() + ':' + grp.getName()));
                                                         }
                                                         """;
+
+    /**
+     * The script of the replay test of a loaded game: it sums drawn numbers every frame, sets a switch from the sum, and prints the sum and the
+     * frame of each save it hears. After a save it adds larger steps and sets a switch ({@link #SAVE_SWITCH}).
+     */
+    private static final @NotNull String SAVE_HOOK_SCRIPT = """
+                                                            var total = 0;
+                                                            var step = 1;
+                                                            function onGameSaved(event) {
+                                                                step += 10;
+                                                                game.switches.set(4, true);
+                                                                game.print('ES saved ' + event.getFrame());
+                                                            }
+                                                            function onFrame(frame) {
+                                                                total += step * random.nextInt(1000);
+                                                                game.switches.set(1, total % 2 === 1);
+                                                                game.print('ES total ' + frame + ' ' + total);
+                                                            }
+                                                            """;
 
     /**
      * The sheets and the tile picture of the restore test, and their colour.
@@ -1287,7 +1313,7 @@ final class ScriptSimulationPluginTest {
             saved.stepFrames(SAVE_FRAMES);
 
             Assertions.assertTrue(saved.getGame().isSaveAllowed(), "a started script game can be saved");
-            Assertions.assertTrue(saved.getGame().isReplayAllowed(), "a script game records its replay until it is saved");
+            Assertions.assertTrue(saved.getGame().isReplayAllowed());
 
             SaveGameFile file = saved.save();
 
@@ -1302,8 +1328,8 @@ final class ScriptSimulationPluginTest {
                     ScriptSimulationPlugin plugin = ScriptMapGameScenario.findPlugin(first.getGame());
 
                     Assertions.assertNotNull(plugin);
-                    Assertions.assertFalse(saved.getGame().isReplayAllowed(), "a saved script game records no replay");
-                    Assertions.assertFalse(first.getGame().isReplayAllowed(), "a loaded script game records no replay");
+                    Assertions.assertTrue(saved.getGame().isReplayAllowed(), "a saved script game records its replay");
+                    Assertions.assertTrue(first.getGame().isReplayAllowed(), "a loaded script game records its replay");
                     Assertions.assertArrayEquals(file.readModSection(ExtendedSaveLayout.SOURCE_PART),
                                                  resaved.readModSection(ExtendedSaveLayout.SOURCE_PART),
                                                  "the loaded game saves the same script source");
@@ -1328,6 +1354,88 @@ final class ScriptSimulationPluginTest {
                                             "the games loaded from the save and from its re-save continue identically");
                     Assertions.assertEquals(takeScriptValues(straight), takeScriptValues(continued), "the loaded script continues the saved script");
                 }
+            }
+        }
+    }
+
+    @Test
+    void the_replay_of_a_loaded_and_saved_script_game_plays_as_the_live_game(@NotNull InstallationTestResources resources,
+                                                                             @TempDir @NotNull Path folder) throws IOException {
+        try (ScriptMapGameScenario saved = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SAVE_HOOK_SCRIPT)) {
+            saved.stepFrames(SAVE_FRAMES);
+
+            try (ScriptMapGameScenario loaded = saved.load(resources.getGameData(), saved.save())) {
+                List<Long> hashes = new ArrayList<>();
+                int startFrame = loaded.getGame().getCurrentFrame();
+
+                for (int frame = 0; frame < CONTINUE_FRAMES; frame++) {
+                    if (frame == RESAVE_FRAME) {
+                        loaded.save();
+                    }
+
+                    loaded.stepFrames(1);
+                    hashes.add(loaded.getGame().getEngineGame().computeSharedStateHash());
+                }
+
+                saved.stepFrames(1);
+
+                Assertions.assertTrue(saved.getPrints().contains("saved " + startFrame),
+                                      () -> "the saved game hears its save: " + saved.getPrints());
+                Assertions.assertFalse(loaded.getPrints().contains("saved " + startFrame),
+                                       "the loaded game does not hear the save it came from");
+                Assertions.assertTrue(loaded.getPrints().contains("saved " + (startFrame + RESAVE_FRAME)),
+                                      () -> "a loaded game hears its save: " + loaded.getPrints());
+
+                ReplayFile replay = ReplayFile.parse(loaded.writeReplay());
+                ReplayRuntime playback = RunningGameScenario.createRuntime(replay, resources.getGameData());
+                Game game = playback.getGame();
+
+                this.openGames.add(game);
+
+                playback.start(0);
+
+                Assertions.assertNotNull(replay.getSavedGame());
+                Assertions.assertEquals(startFrame, game.getCurrentFrame(), "the replay starts from the saved game");
+
+                for (int frame = 0; frame < CONTINUE_FRAMES; frame++) {
+                    Assertions.assertTrue(playback.step(0));
+                    Assertions.assertEquals(hashes.get(frame), game.getEngineGame().computeSharedStateHash(), "frame " + (startFrame + frame));
+                }
+
+                ScrTriggerContext triggers = game.getTriggerContext();
+
+                Assertions.assertNotNull(triggers);
+                Assertions.assertTrue(triggers.isSwitchSet(SAVE_SWITCH), "the script of the replay hears the save");
+            }
+        }
+    }
+
+    @Test
+    void a_game_saved_from_the_replay_of_a_script_game_loads_and_runs_on_as_the_replayed_one(@NotNull InstallationTestResources resources,
+                                                                                             @TempDir @NotNull Path folder) throws IOException {
+        try (ScriptMapGameScenario live = ScriptMapGameScenario.startMelee(resources.getGameData(), folder, SAVE_HOOK_SCRIPT)) {
+            live.stepFrames(SAVE_FRAMES + CONTINUE_FRAMES);
+
+            ReplayRuntime playback = RunningGameScenario.createRuntime(ReplayFile.parse(live.writeReplay()), resources.getGameData());
+
+            this.openGames.add(playback.getGame());
+
+            playback.start(0);
+
+            for (int frame = 0; frame < SAVE_FRAMES; frame++) {
+                Assertions.assertTrue(playback.step(0));
+            }
+
+            SaveGameFile file = live.save(new SaveGameContext(playback, 0));
+
+            try (ScriptMapGameScenario loaded = live.load(resources.getGameData(), file)) {
+                Assertions.assertEquals(playback.getGame().getCurrentFrame(), loaded.getGame().getCurrentFrame());
+
+                loaded.stepFrames(CONTINUE_FRAMES);
+
+                Assertions.assertEquals(live.getGame().getCurrentFrame(), loaded.getGame().getCurrentFrame());
+                Assertions.assertEquals(live.getPrints().getLast(), loaded.getPrints().getLast(), "the loaded script continues the replayed script");
+                Assertions.assertTrue(live.getPrints().containsAll(loaded.getPrints()), "the script does not hear a save of its replay");
             }
         }
     }
@@ -1409,7 +1517,7 @@ final class ScriptSimulationPluginTest {
                                                                                                              function onFrame(frame) {
                                                                                                                  frames++;
                                                                                                                  if (frames === 3) {
-                                                                                                                     throw new Error('stop');
+                                                                                                                     while (true) {}
                                                                                                                  }
                                                                                                              }
                                                                                                              """)) {

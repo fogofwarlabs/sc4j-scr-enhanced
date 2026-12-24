@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +38,11 @@ final class ScriptSoundCoreTest {
      */
     private static final @NotNull String SOUND_NAME = "sounds/hit.wav";
     private static final @NotNull String TEXT_NAME = "notes.txt";
+    /**
+     * The Ogg Vorbis resource ({@link SoundFileScenario#createOggVorbis()}) and the same file without its last byte.
+     */
+    private static final @NotNull String OGG_NAME = "sounds/hit.ogg";
+    private static final @NotNull String CUT_OGG_NAME = "sounds/cut.ogg";
 
     @Test
     void play_at_queues_shared_sounds_at_once_and_local_sounds_at_the_next_frame_start() throws IOException {
@@ -134,6 +140,28 @@ final class ScriptSoundCoreTest {
             Assertions.assertEquals(SfxdataDat.SOUND_COUNT, sounds.getValues(0).getSoundId(), "a sound file keeps its sound id");
             Assertions.assertEquals(LOCAL_X, sounds.getX(0));
             Assertions.assertEquals(LOCAL_Y, sounds.getY(0));
+        }
+    }
+
+    @Test
+    void get_sound_reads_an_ogg_vorbis_file() throws IOException {
+        byte[] ogg = SoundFileScenario.createOggVorbis();
+        Map<String, byte[]> files = Map.of(OGG_NAME, ogg, CUT_OGG_NAME, Arrays.copyOf(ogg, ogg.length - 1));
+        Game game = Game.create(null, new GameMap(MAP_TILE_SIZE, MAP_TILE_SIZE, 0, new int[MAP_TILE_SIZE * MAP_TILE_SIZE]), 0);
+
+        try (ScriptGameScenario scenario = new ScriptGameScenario(game, """
+                                                                        display.sound.playAt(game.map.resources.getSound('sounds/hit.ogg'), Position.of(40, 72));
+                                                                        try {
+                                                                            game.map.resources.getSound('sounds/cut.ogg');
+                                                                        } catch (error) {
+                                                                            log.info(error.name);
+                                                                        }
+                                                                        """, ScriptMapScenario.createResources(files))) {
+            scenario.getRuntime().start();
+
+            Assertions.assertEquals(List.of("Error"), scenario.getInfoMessages(), scenario.getLines()::toString);
+            Assertions.assertEquals(1, game.getUnitSounds().getCount());
+            Assertions.assertArrayEquals(ogg, scenario.getRuntime().findSoundFile(SfxdataDat.SOUND_COUNT));
         }
     }
 }

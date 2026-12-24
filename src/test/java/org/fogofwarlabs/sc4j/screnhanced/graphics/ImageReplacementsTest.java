@@ -2,7 +2,7 @@ package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
 import org.fogofwarlabs.sc4j.engine.resource.graphics.Palette;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.Picture;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.PixelLayer;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.PixelStorage;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteSheet;
 import org.fogofwarlabs.sc4j.scr.core.test.TestWorkUtils;
 import org.fogofwarlabs.sc4j.scr.game.sprite.Sprite;
@@ -107,7 +107,7 @@ final class ImageReplacementsTest {
 
         Arrays.fill(colors, 0xFFFF0000);
 
-        Picture picture = new Picture(4, 4, PixelLayer.ofRgba(colors));
+        Picture picture = new Picture(PixelStorage.ofRgba(4, 4, colors));
         PictureSheet sheet = PictureSheet.create("square.png", picture,
                                                  SheetLayout.create(4, 4, 4, 4, 1, 1, 1, SheetLayout.NO_ANCHOR, SheetLayout.NO_ANCHOR),
                                                  null, picture, null);
@@ -327,7 +327,7 @@ final class ImageReplacementsTest {
 
         Assertions.assertEquals("range.grp", read.getName());
         Assertions.assertEquals(ImageFileScenario.GRP_FRAME_COUNT, read.getFrameCount());
-        Assertions.assertEquals(1, frame.getFrameCount());
+        Assertions.assertEquals(1, frame.getLayout().getFrameCount());
         Assertions.assertSame(frame, read.getFrame(1), "a decoded frame is kept");
     }
 
@@ -372,9 +372,9 @@ final class ImageReplacementsTest {
         ImageGraphics both = ImageGraphics.of(null, hd, hd2);
         ImageGraphics hd2Only = ImageGraphics.of(null, null, hd2);
 
-        Assertions.assertEquals(1, ImageFileScenario.awaitSheet(both, ImageFileScenario.HD_SCALE).getUnitsPerTexel());
-        Assertions.assertEquals(2, ImageFileScenario.awaitSheet(both, ImageFileScenario.HD2_SCALE).getUnitsPerTexel());
-        Assertions.assertEquals(2, ImageFileScenario.awaitSheet(hd2Only, ImageFileScenario.HD_SCALE).getUnitsPerTexel(),
+        Assertions.assertEquals(1, ImageFileScenario.getUnitsPerTexel(ImageFileScenario.awaitSheet(both, ImageFileScenario.HD_SCALE)));
+        Assertions.assertEquals(2, ImageFileScenario.getUnitsPerTexel(ImageFileScenario.awaitSheet(both, ImageFileScenario.HD2_SCALE)));
+        Assertions.assertEquals(2, ImageFileScenario.getUnitsPerTexel(ImageFileScenario.awaitSheet(hd2Only, ImageFileScenario.HD_SCALE)),
                                 "HD draws the HD2 anim without an HD anim");
         Assertions.assertTrue(hd2Only.hasAnimation());
         Assertions.assertNull(hd2Only.getGrp());

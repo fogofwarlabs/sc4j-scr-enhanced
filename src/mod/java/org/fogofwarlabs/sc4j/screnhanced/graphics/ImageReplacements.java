@@ -488,7 +488,7 @@ public final class ImageReplacements {
 
     /**
      * Reads an anim from a byte range after checking that it is a single-entry anim of asset scale {@code 4} or {@code 2} with a canvas and a
-     * block-compressed {@code diffuse} layer whose textures parse; the texture sheet drawn is parsed again when the anim is first drawn.
+     * block-compressed {@code diffuse} layer whose textures parse; the sprite sheet drawn is parsed again when the anim is first drawn.
      *
      * @param data   the bytes, not copied and not changed afterwards
      * @param offset the first byte of the anim

@@ -19,8 +19,8 @@ final class PictureFileUtilsTest {
         Assertions.assertTrue(PictureFileUtils.isPicture(png));
         Assertions.assertEquals(2, picture.getWidth());
         Assertions.assertEquals(1, picture.getHeight());
-        Assertions.assertEquals(ImageFileScenario.PNG_FIRST_COLOR, picture.getColor().getValue(0));
-        Assertions.assertEquals(ImageFileScenario.PNG_SECOND_COLOR, picture.getColor().getValue(1));
+        Assertions.assertEquals(ImageFileScenario.PNG_FIRST_COLOR, picture.getColor().getValue(0, 0));
+        Assertions.assertEquals(ImageFileScenario.PNG_SECOND_COLOR, picture.getColor().getValue(1, 0));
     }
 
     @Test
@@ -29,8 +29,9 @@ final class PictureFileUtilsTest {
 
         Assertions.assertEquals(ImageFileScenario.DDS_SIDE, picture.getWidth());
         Assertions.assertEquals(ImageFileScenario.DDS_SIDE, picture.getHeight());
-        Assertions.assertEquals(ImageFileScenario.DDS_COLOR, picture.getColor().getValue(0));
-        Assertions.assertEquals(ImageFileScenario.DDS_COLOR, picture.getColor().getValue(ImageFileScenario.DDS_SIDE * ImageFileScenario.DDS_SIDE - 1));
+        Assertions.assertEquals(ImageFileScenario.DDS_COLOR, picture.getColor().getValue(0, 0));
+        Assertions.assertEquals(ImageFileScenario.DDS_COLOR,
+                                picture.getColor().getValue(ImageFileScenario.DDS_SIDE - 1, ImageFileScenario.DDS_SIDE - 1));
     }
 
     @Test

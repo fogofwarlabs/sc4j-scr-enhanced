@@ -1,9 +1,15 @@
 package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
 import org.fogofwarlabs.sc4j.base.binary.LittleEndianUtils;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.PixelLayer;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.LayerRoles;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.PixelStorage;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.SheetLayer;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteFrame;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteLayout;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteSheet;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.build.AtlasPacker;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.build.AtlasPlan;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.build.AtlasRequest;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -25,6 +31,11 @@ final class ClassicResourceIcons {
     private static final int FRAME_WIDTH_OFFSET = 2;
     private static final int FRAME_HEIGHT_OFFSET = 3;
     private static final int FRAME_DATA_OFFSET = 4;
+
+    /**
+     * The largest width and height of the atlas of the frames in pixels.
+     */
+    private static final int ATLAS_MAXIMUM_EXTENT = 16384;
 
     private static final int BYTE_MASK = 0xFF;
     private static final long DWORD_MASK = 0xFFFFFFFFL;
@@ -48,8 +59,7 @@ final class ClassicResourceIcons {
             return null;
         }
 
-        List<SpriteFrame> frames = new ArrayList<>(count);
-        int total = 0;
+        List<AtlasRequest> requests = new ArrayList<>(count);
 
         for (int frame = 0; frame < count; frame++) {
             int header = HEADER_SIZE + frame * FRAME_HEADER_SIZE;
@@ -63,20 +73,40 @@ final class ClassicResourceIcons {
                 return null;
             }
 
-            frames.add(new SpriteFrame(left, top, frameWidth, frameHeight, total));
-            total += frameWidth * frameHeight;
+            requests.add(new AtlasRequest(frameWidth, frameHeight, data << Short.SIZE | (long) frameWidth << Byte.SIZE | frameHeight));
         }
 
-        byte[] pixels = new byte[total];
+        AtlasPlan plan;
+
+        try {
+            plan = new AtlasPacker(ATLAS_MAXIMUM_EXTENT, ATLAS_MAXIMUM_EXTENT, 1, 0).pack(requests);
+        } catch (IllegalArgumentException exception) {
+            return null;
+        }
+
+        byte[] atlas = new byte[plan.getWidth() * plan.getHeight()];
+        SpriteLayout.Builder layout = SpriteLayout.builder(width, height, plan.getWidth(), plan.getHeight());
 
         for (int frame = 0; frame < count; frame++) {
-            SpriteFrame placed = frames.get(frame);
-            int data = LittleEndianUtils.readInt32(bytes, HEADER_SIZE + frame * FRAME_HEADER_SIZE + FRAME_DATA_OFFSET);
+            int header = HEADER_SIZE + frame * FRAME_HEADER_SIZE;
+            int left = bytes[header] & BYTE_MASK;
+            int top = bytes[header + FRAME_TOP_OFFSET] & BYTE_MASK;
+            int frameWidth = requests.get(frame).getWidth();
+            int frameHeight = requests.get(frame).getHeight();
+            int data = LittleEndianUtils.readInt32(bytes, header + FRAME_DATA_OFFSET);
+            int atlasX = plan.getX(frame);
+            int atlasY = plan.getY(frame);
 
-            System.arraycopy(bytes, data, pixels, placed.getPixelOffset(), placed.getWidth() * placed.getHeight());
+            for (int row = 0; row < frameHeight; row++) {
+                System.arraycopy(bytes, data + row * frameWidth, atlas, (atlasY + row) * plan.getWidth() + atlasX, frameWidth);
+            }
+
+            layout.addFrame(new SpriteFrame(left, top, frameWidth, frameHeight, atlasX, atlasY));
         }
 
-        return new SpriteSheet(width, height, 0, 0, frames, PixelLayer.ofIndexed(pixels), null, null);
+        PixelStorage pixels = PixelStorage.ofIndexed(plan.getWidth(), plan.getHeight(), atlas);
+
+        return new SpriteSheet(layout.build(), List.of(SheetLayer.of(LayerRoles.COLOR, pixels)));
     }
 
     private ClassicResourceIcons() {
