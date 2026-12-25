@@ -29,7 +29,7 @@
  * producer. ResearchCompleted: also tech. UpgradeCompleted: also upgrade, level. SpellCast: also tech, target, targetX, targetY.
  * OwnerChanged: also previousOwner. UnitLoaded, UnitUnloaded: also transport. BulletCreated, BulletHit: bullet and bulletGeneration
  * ({@link CoreBullet}), weapon, player, source, target, targetX, targetY, and missed for BulletHit. PlayerLeft: player, reason.
- * PlayerResult: player, result.
+ * PlayerResult: player, result. GameSaved: no other property.
  */
 interface CoreEventRecord {
     /** The event kind ({@link EventKind}). */
@@ -3534,7 +3534,7 @@ interface CoreResources {
     getImage(name: string): number;
 
     /**
-     * Reads a sound: a RIFF WAVE of 8-bit, 16-bit or 24-bit PCM, mono or stereo, or an Ogg Vorbis file that decodes.
+     * Reads a sound: a RIFF WAVE of 8-bit, 16-bit or 24-bit PCM, mono or stereo, or an Ogg Vorbis file.
      *
      * @returns the resource handle
      */

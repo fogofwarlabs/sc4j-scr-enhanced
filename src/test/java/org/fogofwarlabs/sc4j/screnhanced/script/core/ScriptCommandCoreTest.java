@@ -133,7 +133,7 @@ final class ScriptCommandCoreTest {
      * Encodes the channel envelope {@code {c: channel, v: null}}: an object of two properties, the integer channel and the null value.
      */
     private static byte @NotNull [] createEnvelope(int channel) {
-        return new byte[]{OBJECT_TAG, 2, 1, 'c', INTEGER_TAG, (byte) channel, 0, 0, 0, 1, 'v', NULL_TAG};
+        return new byte[]{OBJECT_TAG, 2, 0, 0, 0, 1, 0, 0, 0, 'c', INTEGER_TAG, (byte) channel, 0, 0, 0, 1, 0, 0, 0, 'v', NULL_TAG};
     }
 
     /**

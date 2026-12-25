@@ -1,5 +1,6 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.sync;
 
+import org.fogofwarlabs.sc4j.engine.script.ScriptPlainValueUtils;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -13,7 +14,7 @@ public final class ScriptCommandMessage {
      * Creates a {@link ScriptCommandMessage} instance.
      *
      * @param player the player slot of the sending player
-     * @param value  the encoded value ({@link ScriptValueUtils})
+     * @param value  the encoded value ({@link ScriptPlainValueUtils})
      */
     public ScriptCommandMessage(int player, byte @NotNull [] value) {
         this.player = player;
@@ -28,7 +29,7 @@ public final class ScriptCommandMessage {
     }
 
     /**
-     * @return the encoded value ({@link ScriptValueUtils}); the array is shared and must not be changed
+     * @return the encoded value ({@link ScriptPlainValueUtils}); the array is shared and must not be changed
      */
     public byte @NotNull [] getValue() {
         return this.value;

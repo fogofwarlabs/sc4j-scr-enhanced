@@ -1,9 +1,6 @@
 package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
-import org.fogofwarlabs.sc4j.engine.resource.graphics.Picture;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.PixelLayer;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteFrame;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteSheet;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.*;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrConsoleArt;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrConsolePlacement;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrScreenOverlay;
@@ -19,6 +16,8 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 
 /**
  * Checks that {@link ClassicConsoleGraphics} places, hides, covers, masks and pictures the console dialogs, controls, readouts and resource icons
@@ -83,6 +82,15 @@ final class ClassicConsoleGraphicsTest {
     private static final int ICON_TOP = 2;
     private static final int ICON_WIDTH = 3;
     private static final int ICON_HEIGHT = 2;
+    /**
+     * A GRP of three frames: its canvas, the left, top, width, height and pixel offset of each frame, and its pixels, which count up from
+     * {@code 1}. The last frame has the pixels of the first.
+     */
+    private static final int ICONS_WIDTH = 8;
+    private static final int ICONS_HEIGHT = 8;
+    private static final int ICONS_PIXELS = 30;
+    private static final int ICONS_SIZE = 44;
+    private static final int @NotNull [] @NotNull [] ICON_FRAMES = {{1, 2, 3, 2, 30}, {4, 1, 2, 4, 36}, {0, 5, 3, 2, 30}};
     /**
      * The Terran console area table of the tests, the owner of its first area and the owner's picture buffer.
      */
@@ -362,22 +370,77 @@ final class ClassicConsoleGraphicsTest {
 
         Assertions.assertNotNull(icons);
         Assertions.assertSame(icons, graphics.findResourceIcons(), "the same sheet while the icons are unchanged");
-        Assertions.assertEquals(1, icons.getFrameCount());
+        Assertions.assertEquals(1, icons.getLayout().getFrameCount());
 
-        SpriteFrame frame = icons.getFrame(0);
+        SpriteFrame frame = icons.getLayout().getFrame(0);
 
         Assertions.assertEquals(ICON_LEFT, frame.getX());
         Assertions.assertEquals(ICON_TOP, frame.getY());
         Assertions.assertEquals(ICON_WIDTH, frame.getWidth());
         Assertions.assertEquals(ICON_HEIGHT, frame.getHeight());
 
-        for (int pixel = 0; pixel < ICON_WIDTH * ICON_HEIGHT; pixel++) {
-            Assertions.assertEquals(pixel + 1, icons.getColor().getValue(frame.getPixelOffset() + pixel));
+        int[] values = new int[ICON_WIDTH * ICON_HEIGHT];
+
+        Assertions.assertInstanceOf(PixelStorage.class, icons.getLayer(LayerRoles.COLOR).getStorage())
+                  .copyValues(frame.getAtlasX(), frame.getAtlasY(), ICON_WIDTH, ICON_HEIGHT, values, 0);
+
+        for (int pixel = 0; pixel < values.length; pixel++) {
+            Assertions.assertEquals(pixel + 1, values[pixel]);
         }
 
         space.writeDword(ICONS, 0);
 
         Assertions.assertNull(graphics.findResourceIcons(), "no frame is not a GRP");
+    }
+
+    @Test
+    void every_frame_of_the_written_resource_icons_keeps_its_place_and_pixels() {
+        ClassicAddressSpace space = createSpace();
+        ClassicConsoleGraphics graphics = observe(space);
+        ByteBuffer grp = ByteBuffer.allocate(ICONS_SIZE).order(ByteOrder.LITTLE_ENDIAN);
+
+        grp.putShort((short) ICON_FRAMES.length).putShort((short) ICONS_WIDTH).putShort((short) ICONS_HEIGHT);
+
+        for (int[] frame : ICON_FRAMES) {
+            grp.put((byte) frame[0]).put((byte) frame[1]).put((byte) frame[2]).put((byte) frame[3]).putInt(frame[4]);
+        }
+
+        for (int pixel = 1; grp.hasRemaining(); pixel++) {
+            grp.put((byte) pixel);
+        }
+
+        for (int offset = 0; offset < ICONS_SIZE; offset += Integer.BYTES) {
+            space.writeDword(ICONS + offset, grp.getInt(offset));
+        }
+
+        SpriteSheet icons = graphics.findResourceIcons();
+
+        Assertions.assertNotNull(icons);
+
+        SpriteLayout layout = icons.getLayout();
+        PixelStorage pixels = Assertions.assertInstanceOf(PixelStorage.class, icons.getLayer(LayerRoles.COLOR).getStorage());
+
+        Assertions.assertEquals(ICONS_WIDTH, layout.getBoxWidth());
+        Assertions.assertEquals(ICONS_HEIGHT, layout.getBoxHeight());
+        Assertions.assertEquals(ICON_FRAMES.length, layout.getFrameCount());
+        Assertions.assertTrue(layout.getFrame(0).hasSamePixels(layout.getFrame(2)), "frames of the same pixels share their atlas place");
+
+        for (int index = 0; index < ICON_FRAMES.length; index++) {
+            int[] values = ICON_FRAMES[index];
+            SpriteFrame frame = layout.getFrame(index);
+            int[] shown = new int[values[2] * values[3]];
+
+            Assertions.assertEquals(values[0], frame.getX());
+            Assertions.assertEquals(values[1], frame.getY());
+            Assertions.assertEquals(values[2], frame.getWidth());
+            Assertions.assertEquals(values[3], frame.getHeight());
+
+            pixels.copyValues(frame.getAtlasX(), frame.getAtlasY(), frame.getWidth(), frame.getHeight(), shown, 0);
+
+            for (int pixel = 0; pixel < shown.length; pixel++) {
+                Assertions.assertEquals(values[4] - ICONS_PIXELS + pixel + 1, shown[pixel], "pixel " + pixel + " of frame " + index);
+            }
+        }
     }
 
     @Test
@@ -410,8 +473,8 @@ final class ClassicConsoleGraphicsTest {
         ClassicAddressSpace space = createSpace();
         ConsoleSettings settings = new ConsoleSettings();
         ClassicConsoleGraphics graphics = new ClassicConsoleGraphics(() -> settings);
-        Picture art = new Picture(2, 1, PixelLayer.ofRgba(new int[]{SCRIPT_COLOR, 0}));
-        Picture icon = new Picture(1, 1, PixelLayer.ofRgba(new int[]{SCRIPT_COLOR}));
+        Picture art = new Picture(PixelStorage.ofRgba(2, 1, new int[]{SCRIPT_COLOR, 0}));
+        Picture icon = new Picture(PixelStorage.ofRgba(1, 1, new int[]{SCRIPT_COLOR}));
 
         graphics.onAddressSpaceCreated(new ClassicMemoryView(space));
 
@@ -471,7 +534,7 @@ final class ClassicConsoleGraphicsTest {
     void minimap_only_hides_the_art_and_every_part_but_the_minimap_the_text_box_and_the_messages() {
         ConsoleSettings settings = new ConsoleSettings();
         ClassicConsoleGraphics graphics = new ClassicConsoleGraphics(() -> settings);
-        Picture art = new Picture(2, 1, PixelLayer.ofRgba(new int[]{SCRIPT_COLOR, 0}));
+        Picture art = new Picture(PixelStorage.ofRgba(2, 1, new int[]{SCRIPT_COLOR, 0}));
 
         graphics.onAddressSpaceCreated(new ClassicMemoryView(createSpace()));
         settings.setMinimapOnly(true);

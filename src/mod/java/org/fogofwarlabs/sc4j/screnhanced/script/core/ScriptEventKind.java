@@ -27,7 +27,8 @@ enum ScriptEventKind {
     BULLET_CREATED("BulletCreated", BulletCreatedEvent.class),
     BULLET_HIT("BulletHit", BulletHitEvent.class),
     PLAYER_LEFT("PlayerLeft", PlayerLeftEvent.class),
-    PLAYER_RESULT("PlayerResult", PlayerResultEvent.class);
+    PLAYER_RESULT("PlayerResult", PlayerResultEvent.class),
+    GAME_SAVED("GameSaved", GameSavedEvent.class);
 
     private static final @NotNull Map<Class<?>, ScriptEventKind> KINDS_BY_CLASS = new HashMap<>();
 

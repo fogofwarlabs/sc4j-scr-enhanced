@@ -1,7 +1,8 @@
 package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.TextureSheet;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.LayerRoles;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteSheet;
 import org.fogofwarlabs.sc4j.scr.data.resource.ScrImageAnimation;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
@@ -42,6 +43,7 @@ public final class ImageFileScenario {
      */
     static final int ANIM_HEADER_SIZE = 332;
     static final int ANIM_FRAME_TABLE = ANIM_HEADER_SIZE + 24;
+    static final int ANIM_FRAME_WIDTH = ANIM_FRAME_TABLE + 8;
     static final int ANIM_TEXTURE = ANIM_FRAME_TABLE + 16;
     static final int DDS_SIZE = 136;
     static final int ANIM_CANVAS = 16;
@@ -115,9 +117,9 @@ public final class ImageFileScenario {
      * @param scale     the asset scale drawn
      * @return the sheet
      */
-    public static @NotNull TextureSheet awaitSheet(@NotNull ScrImageAnimation animation, int scale) {
+    public static @NotNull SpriteSheet awaitSheet(@NotNull ScrImageAnimation animation, int scale) {
         long deadline = System.nanoTime() + PARSE_TIMEOUT_NANOSECONDS;
-        TextureSheet sheet = animation.findSheet(scale);
+        SpriteSheet sheet = animation.findSheet(scale);
 
         while (sheet == null && System.nanoTime() < deadline) {
             Thread.onSpinWait();
@@ -127,6 +129,16 @@ public final class ImageFileScenario {
         Assertions.assertNotNull(sheet, "the anim is parsed");
 
         return sheet;
+    }
+
+    /**
+     * Returns the layout units one texel of the colour layer of a sheet covers in each direction.
+     *
+     * @param sheet the sheet of an anim
+     * @return the units per texel
+     */
+    public static int getUnitsPerTexel(@NotNull SpriteSheet sheet) {
+        return sheet.getLayout().getAtlasWidth() / sheet.getLayer(LayerRoles.COLOR).getStorage().getWidth();
     }
 
     /**

@@ -1532,6 +1532,12 @@ interface Hooks {
     onPlayerResult?(event: PlayerResultEvent): void;
 
     /**
+     * Called at the next frame after the game was saved, on every machine and in a replay as well. The saved game does not hold the event: a
+     * game loaded from it does not call the hook for that save.
+     */
+    onGameSaved?(event: GameSavedEvent): void;
+
+    /**
      * Local code: called for a chat line the local player submitted, before it is sent.
      */
     onLocalChat?(event: LocalChatEvent): void;
@@ -7787,6 +7793,21 @@ interface PlayerResultEvent {
 }
 
 /**
+ * A save of the game ({@link Hooks.onGameSaved}).
+ */
+interface GameSavedEvent {
+    /**
+     * @returns the event's record of {@link CoreEvents.getFrameEvents}
+     */
+    getRecord(): CoreEventRecord;
+
+    /**
+     * @returns the frame the game was saved in
+     */
+    getFrame(): number;
+}
+
+/**
  * An input of the local player that a local input hook receives, seen on this machine only. Consuming it keeps it from the game.
  */
 interface LocalEvent {
@@ -8170,6 +8191,8 @@ interface EventKindTable extends ConstantTable<EventKind> {
     readonly PlayerLeft: EventKind;
     /** The event of {@link Hooks.onPlayerResult}. */
     readonly PlayerResult: EventKind;
+    /** The event of {@link Hooks.onGameSaved}. */
+    readonly GameSaved: EventKind;
 }
 
 /**

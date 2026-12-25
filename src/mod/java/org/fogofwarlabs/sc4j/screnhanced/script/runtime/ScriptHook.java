@@ -101,6 +101,10 @@ public enum ScriptHook {
      * Called with the event of a player's result.
      */
     PLAYER_RESULT("onPlayerResult"),
+    /**
+     * Called with the event of a save of the game.
+     */
+    GAME_SAVED("onGameSaved"),
 
     /**
      * Called on the local machine with the event of a chat line the local player submitted.

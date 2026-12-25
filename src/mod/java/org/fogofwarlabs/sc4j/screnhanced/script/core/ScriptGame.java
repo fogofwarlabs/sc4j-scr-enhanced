@@ -2,6 +2,7 @@ package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.base.work.WorkScope;
+import org.fogofwarlabs.sc4j.engine.script.ScriptPlainValueUtils;
 import org.fogofwarlabs.sc4j.engine.state.StateHash;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.LocalActionJournal;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
@@ -28,7 +29,6 @@ import org.fogofwarlabs.sc4j.screnhanced.script.input.ScriptButtonPress;
 import org.fogofwarlabs.sc4j.screnhanced.script.input.ScriptLocalInput;
 import org.fogofwarlabs.sc4j.screnhanced.script.sync.ScriptCommandMessage;
 import org.fogofwarlabs.sc4j.screnhanced.script.sync.ScriptCommandOutbox;
-import org.fogofwarlabs.sc4j.screnhanced.script.sync.ScriptValueUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -612,10 +612,10 @@ public final class ScriptGame {
      * Adds a completed value of the script commands to those that wait for the next frame start, after checking that it decodes.
      *
      * @param message the value
-     * @throws IllegalArgumentException if the value is not one well-formed encoded value
+     * @throws IllegalStateException if the value is not one encoded plain value
      */
     public void queueCommand(@NotNull ScriptCommandMessage message) {
-        ScriptValueUtils.decode(message.getValue());
+        ScriptPlainValueUtils.decode(message.getValue());
 
         this.commandCore.queue(message);
     }

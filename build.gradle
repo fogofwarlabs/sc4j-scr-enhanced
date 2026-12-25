@@ -230,6 +230,13 @@ tasks.register('runScriptTool', JavaExec) {
     checkScriptNatives(it)
 }
 
+// The Javadoc of the source set "mod" covers the mod's own packages, not the clone of the SC:R mod, whose Javadoc the SC:R build makes.
+tasks.withType(Javadoc).configureEach { task ->
+    if (task.name == sourceSets.mod.javadocTaskName) {
+        task.include 'org/fogofwarlabs/sc4j/screnhanced/**'
+    }
+}
+
 def modJar = tasks.named('jar')
 
 // The tests read scr-enhanced.jar and scr.jar as a user's mods/ folder has them.

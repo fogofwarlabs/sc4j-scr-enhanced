@@ -96,7 +96,7 @@ jobs:
       - name: Set up the JDK
         uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: microsoft
           java-version: 25
 
       - name: Set up Gradle

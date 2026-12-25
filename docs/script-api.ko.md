@@ -283,6 +283,7 @@ display.strings.setStatText(1, 'Marine');
 | `BulletHitEvent` | 맞거나 빗나간 총알(`onBulletHit`) | - |
 | `PlayerLeftEvent` | 게임을 나갔거나 끊긴 플레이어(`onPlayerLeft`) | - |
 | `PlayerResultEvent` | 플레이어가 받은 결과(`onPlayerResult`) | - |
+| `GameSavedEvent` | 게임 저장(`onGameSaved`) | - |
 | `LocalEvent` | 로컬 입력 훅이 받는 로컬 플레이어의 입력. 소비하면 게임에 가지 않음 | - |
 | `LocalInputEvent` | 로컬 플레이어의 키나 마우스 버튼 입력. 조합 키와 맵 위치를 가짐 | - |
 | `LocalKeyEvent` | 로컬 플레이어가 누르거나 뗀 키(`onLocalKeyDown`, `onLocalKeyUp`) | - |

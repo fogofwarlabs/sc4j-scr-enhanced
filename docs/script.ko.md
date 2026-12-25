@@ -384,7 +384,7 @@ function onStart() {
 |---|---|
 | `onStart()` | 첫 프레임에 한 번 |
 | `onFrame(frame)` | 매 프레임, 트리거보다 먼저 |
-| `onUnitCreated`, `onUnitCompleted`, `onUnitDied`, `onUnitDamaged`, `onOrderIssued`, `onTargetAcquired`, `onUnitTrained`, `onResearchCompleted`, `onUpgradeCompleted`, `onSpellCast`, `onBulletCreated`, `onBulletHit`, `onOwnerChanged`, `onUnitLoaded`, `onUnitUnloaded`, `onPlayerLeft`, `onPlayerResult` | 프레임의 이벤트마다 한 번 |
+| `onUnitCreated`, `onUnitCompleted`, `onUnitDied`, `onUnitDamaged`, `onOrderIssued`, `onTargetAcquired`, `onUnitTrained`, `onResearchCompleted`, `onUpgradeCompleted`, `onSpellCast`, `onBulletCreated`, `onBulletHit`, `onOwnerChanged`, `onUnitLoaded`, `onUnitUnloaded`, `onPlayerLeft`, `onPlayerResult`, `onGameSaved` | 프레임의 이벤트마다 한 번 |
 | `onBeforeDamage`, `onBeforeOrder`, `onBeforeTargetAcquired` | 결정. 게임 루틴 안에서, 게임은 읽기 전용. 결정만 바꿈 |
 | `onLocalKeyDown`, `onLocalKeyUp`, `onLocalMouseDown`, `onLocalMouseUp`, `onLocalChat`, `onLocalButtonPressed`, `onLocalButtonTargeted` | 로컬 플레이어의 입력, 게임이 처리하기 전. 리플레이와 관전자에게는 없음. `onLocalMouseDown`은 맵 위에서 누른 버튼만. `game.pause()` 중의 키는 `local.setKeyInputWhilePaused(true)`일 때만(5.18절) |
 | `onLocalFrame(frame)` | 이 컴퓨터가 프레임을 진행할 때마다 그 뒤에 |
@@ -1108,11 +1108,11 @@ SC4J.bat tool scr-enhanced script trace Protected.scx.sourcemap.json --log sc4j.
 - 무거운 호출: 스텝 제한이나 연료 제한의 절반 넘게 쓴 훅, 타이머, 핸들러, 불러오기는 모듈의 호출과 제한마다 240프레임(가장 빠름에서 10초)에 한 번까지 로그와 DevTools 콘솔에 경고를 남깁니다: `main.js: onFrame used 62% of the step limit.` 타이머와 채널 핸들러는 `timer spawnWave`처럼 함수 이름으로, 익명 함수는 `Timer (main.js:6)`처럼 줄로 나옵니다. 경고는 기록만 하니, 제한에 닿기 전에 그런 작업을 여러 프레임에 나누세요.
 - 재귀: 일반 호출이든 `map`이나 `Reflect.apply` 같은 내장 함수를 거치는 호출이든 보통 함수는 적어도 10,000단계까지 중첩됩니다. 더 깊은 재귀는 `RangeError`를 던집니다.
 - 메모리: 게임의 스크립트는 함께 64 MiB를 씁니다. 제한 근처에서는 쓰는 메모리가 기기마다 다를 수 있습니다. 이를 넘게 할당하는 공유 호출은 스크립트를 멈춥니다: `onFrame ran out of memory; the script stopped.` 이를 넘게 할당하는 로컬 호출은 `InternalError: out of memory`로 끝나고, 스크립트는 계속 실행됩니다. 스크립트는 이 오류를 잡을 수 없습니다.
-- 지형: 건물 아래 타일이 바뀌어도 건물은 그대로입니다. 건설할 수 없게 된 타일 위의 건물을 옮기거나 없애는 규칙은 없습니다.
+- 지형: 건물 아래 타일이 바뀌어도 건물은 그대로입니다. 건설할 수 없게 된 타일 위의 건물을 옮기거나 없애는 규칙은 없습니다. 컴퓨터 플레이어는 저장된 게임을 불러온 뒤에도 게임이 시작될 때의 지형 구역으로 계획을 세웁니다.
 - 스크립트 버튼: 게임마다 최대 256개.
 - 직접 만드는 타입: 게임마다 이미지 타입 256개, 스프라이트 타입 256개, 플링기 타입 128개. 시트의 캔버스는 가로세로 최대 255 맵 픽셀, 그림은 가로세로 최대 4096 픽셀, 맵의 시트로 만든 그래픽은 합쳐서 최대 256 MiB입니다. 그래픽이 보여 주는 서로 다른 프레임마다 텍셀 하나, 레이어 하나당 1바이트로 세고, 어떤 그래픽도 보여 주지 않는 프레임은 세지 않습니다.
 - 효과는 마법과 먼지도 쓰는 스프라이트, 이미지, 효과 슬롯을 차지합니다. 가득 차면 `createEffect`는 `null`을 돌려줍니다.
-- 저장된 게임: 스크립트가 시작된 뒤에는 게임을 저장할 수 있습니다. 저장 파일은 스크립트와 그 상태를 담고 리소스는 담지 않습니다. 불러올 때는 게임을 했던 맵 파일이나 `<install>/userdata/mods/scr-enhanced/maps/`의 맵에서 리소스를 읽습니다. 저장 파일은 같은 버전의 SC:R Enhanced와 SC4J에서만 불러오며, 스타크래프트: 리마스터와 SC:R 모드는 불러오지 않습니다. 불러온 게임은 리플레이를 기록하지 않습니다.
+- 저장된 게임: 스크립트가 시작된 뒤에는 게임을 저장할 수 있습니다. 저장 파일은 스크립트와 그 상태를 담고 리소스는 담지 않습니다. 불러올 때는 게임을 했던 맵 파일이나 `<install>/userdata/mods/scr-enhanced/maps/`의 맵에서 리소스를 읽습니다. 저장 파일은 같은 버전의 SC:R Enhanced와 SC4J에서만 불러오며, 스타크래프트: 리마스터와 SC:R 모드는 불러오지 않습니다. 불러온 게임의 리플레이는 시작한 저장 파일을 담으므로, 그 저장 파일을 불러올 수 있는 곳에서만 재생됩니다.
 - 시작 유닛: 스타크래프트: 리마스터와 같이, 맵 설정 사용(Use Map Settings) 게임은 트리거가 있든 없든 맵에서 종족이 User Selectable인 플레이어에게 본진 건물과 일꾼 넷을 주고, 그 플레이어의 미리 놓인 유닛은 중립 유닛만 남깁니다. 맵에서 종족을 정해 두거나 `onStart`에서 유닛을 지우세요.
 
 ## 9. 맵 호환성

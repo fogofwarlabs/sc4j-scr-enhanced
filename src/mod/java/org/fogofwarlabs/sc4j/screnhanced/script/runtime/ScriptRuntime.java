@@ -809,7 +809,7 @@ public final class ScriptRuntime implements AutoCloseable {
 
         try {
             this.scriptGame.queueCommand(message);
-        } catch (IllegalArgumentException exception) {
+        } catch (IllegalStateException exception) {
             this.logOutput.write(LogLevel.WARNING, this.mainName,
                                  Exceptions.format("A script command of player {0} whose value does not decode is dropped: {1}",
                                                    player, exception.getMessage()));

@@ -2,7 +2,7 @@ package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.Picture;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.PixelLayer;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.PixelStorage;
 import org.fogofwarlabs.sc4j.scr.data.format.image.DdsFile;
 import org.jetbrains.annotations.NotNull;
 
@@ -76,7 +76,7 @@ public final class PictureFileUtils {
         int height = image.getHeight();
         int[] colors = image.getRGB(0, 0, width, height, null, 0, width);
 
-        return new Picture(width, height, PixelLayer.ofRgba(colors));
+        return new Picture(PixelStorage.ofRgba(width, height, colors));
     }
 
     private static @NotNull Picture readDds(byte @NotNull [] content, @NotNull String name) throws IOException {
@@ -105,7 +105,7 @@ public final class PictureFileUtils {
                             (rgba[offset + GREEN_CHANNEL] & BYTE_MASK) << GREEN_SHIFT | rgba[offset + BLUE_CHANNEL] & BYTE_MASK;
         }
 
-        return new Picture(width, height, PixelLayer.ofRgba(colors));
+        return new Picture(PixelStorage.ofRgba(width, height, colors));
     }
 
     private static boolean startsWith(byte @NotNull [] content, byte @NotNull [] signature) {
