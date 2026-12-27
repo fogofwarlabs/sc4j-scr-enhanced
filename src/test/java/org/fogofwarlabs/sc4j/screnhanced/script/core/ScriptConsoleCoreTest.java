@@ -178,7 +178,8 @@ final class ScriptConsoleCoreTest {
                                                                                                  log.info(error(function () { timer.setPosition(1, 2); }), error(function () { apm.setChildVisible(1, false); }),
                                                                                                           error(function () { messages.setAnchor(ConsoleAnchor.Right); }), error(function () { core.console.isDialogVisible(11); }));
                                                                                                  function onLocalFrame(frame) {
-                                                                                                     display.console.setMinimapOnly(true);
+                                                                                                     apm.setVisible(false);
+                                                                                                     messages.setVisible(true);
                                                                                                      timer.setVisible(true);
                                                                                                      log.info(timer.isVisible(), apm.isVisible(), messages.isVisible(), error(function () { apm.getRectangle(); }));
                                                                                                  }
@@ -201,8 +202,8 @@ final class ScriptConsoleCoreTest {
 
             Assertions.assertNotNull(placement);
             Assertions.assertFalse(placement.isReadoutHidden(ScrConsolePlacement.Readout.GAME_TIMER), "local code shows the game timer");
-            Assertions.assertTrue(placement.isReadoutHidden(ScrConsolePlacement.Readout.APM), "minimap only hides the APM");
-            Assertions.assertFalse(placement.isReadoutHidden(ScrConsolePlacement.Readout.MESSAGES), "minimap only shows the message lines");
+            Assertions.assertTrue(placement.isReadoutHidden(ScrConsolePlacement.Readout.APM), "local code hides the APM");
+            Assertions.assertFalse(placement.isReadoutHidden(ScrConsolePlacement.Readout.MESSAGES), "local code shows the message lines");
             Assertions.assertEquals(List.of("11 7 8 9 false true false false", "RangeError RangeError RangeError RangeError",
                                             "true false true RangeError"),
                                     scenario.getInfoMessages(), scenario.getLines()::toString);
@@ -214,21 +215,22 @@ final class ScriptConsoleCoreTest {
         try (ScriptGameScenario scenario = new ScriptGameScenario(createGame(), ERROR_FUNCTION + """
                                                                                                  var art = display.console.getControl(ConsoleControl.Art);
                                                                                                  var minimap = display.console.getControl(ConsoleControl.Minimap);
+                                                                                                 var textBox = display.console.getControl(ConsoleControl.TextBox);
+                                                                                                 var messages = display.console.getControl(ConsoleControl.Messages);
                                                                                                  art.setVisible(false);
-                                                                                                 log.info(ConsoleControl.Art.getId(), art.isVisible(), core.console.isDialogVisible(10), display.console.isVisible(),
-                                                                                                          display.console.isMinimapOnly());
+                                                                                                 log.info(ConsoleControl.Art.getId(), art.isVisible(), core.console.isDialogVisible(10), display.console.isVisible());
                                                                                                  log.info(error(function () { art.setPosition(1, 2); }), error(function () { art.setAnchor(ConsoleAnchor.Right); }),
                                                                                                           error(function () { art.setChildVisible(1, false); }));
                                                                                                  display.console.setVisible(false);
                                                                                                  log.info(display.console.isVisible(), art.isVisible(), minimap.isVisible());
                                                                                                  minimap.setVisible(true);
-                                                                                                 log.info(display.console.isVisible(), display.console.isMinimapOnly());
-                                                                                                 display.console.setMinimapOnly(true);
-                                                                                                 log.info(display.console.isMinimapOnly(), display.console.getControl(ConsoleControl.TextBox).isVisible(),
-                                                                                                          display.console.getControl(ConsoleControl.Messages).isVisible());
+                                                                                                 log.info(display.console.isVisible());
+                                                                                                 textBox.setVisible(true);
+                                                                                                 messages.setVisible(true);
+                                                                                                 log.info(textBox.isVisible(), messages.isVisible());
                                                                                                  function onLocalFrame(frame) {
                                                                                                      display.console.setVisible(true);
-                                                                                                     log.info(display.console.isVisible(), art.isVisible(), display.console.isMinimapOnly());
+                                                                                                     log.info(display.console.isVisible(), art.isVisible());
                                                                                                  }
                                                                                                  """)) {
             scenario.getRuntime().start();
@@ -249,8 +251,8 @@ final class ScriptConsoleCoreTest {
             Assertions.assertNotNull(placement);
             Assertions.assertFalse(placement.isArtHidden(), "local code shows every part");
             Assertions.assertFalse(graphics.isPlayViewFullHeight());
-            Assertions.assertEquals(List.of("10 false false true false", "RangeError RangeError RangeError", "false false false", "true false",
-                                            "true true true", "true true false"),
+            Assertions.assertEquals(List.of("10 false false true", "RangeError RangeError RangeError", "false false false", "true", "true true",
+                                            "true true"),
                                     scenario.getInfoMessages(), scenario.getLines()::toString);
         }
     }

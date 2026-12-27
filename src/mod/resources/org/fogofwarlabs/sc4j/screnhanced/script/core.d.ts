@@ -4449,22 +4449,6 @@ interface CoreConsole {
     isVisible(): boolean;
 
     /**
-     * Shows the minimap, the text box and the message lines and hides the console art and every other part ({@code true}), or shows those
-     * other parts again ({@code false}).
-     *
-     * @deprecated set the parts with {@link CoreConsole.setDialogVisible}; removed in 0.4.0
-     */
-    setMinimapOnly(minimapOnly: boolean): void;
-
-    /**
-     * Returns {@code true} while the console art and every part but the minimap, the text box and the message lines are hidden and those three
-     * are shown.
-     *
-     * @deprecated read the parts with {@link CoreConsole.isDialogVisible}; removed in 0.4.0
-     */
-    isMinimapOnly(): boolean;
-
-    /**
      * Shows or hides a console part: a dialog, a readout or the console art. A shown readout is drawn as the user's option shows it.
      *
      * @param dialog the console part id, 0 to 10 ({@link ConsoleControl}); another value throws a RangeError

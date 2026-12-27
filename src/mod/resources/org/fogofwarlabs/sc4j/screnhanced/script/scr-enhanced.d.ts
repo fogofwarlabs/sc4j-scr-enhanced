@@ -6826,21 +6826,6 @@ interface Console {
     isVisible(): boolean;
 
     /**
-     * Shows the minimap, the text box and the message lines and hides the console art and every other part (true), or shows those other parts
-     * again (false).
-     *
-     * @param minimapOnly true to show only the three parts
-     * @deprecated hide the parts one by one ({@link ConsoleControlHandle.setVisible}); removed in 0.4.0
-     */
-    setMinimapOnly(minimapOnly: boolean): void;
-
-    /**
-     * @returns true while the console art and every part but the minimap, the text box and the message lines are hidden and those three are shown
-     * @deprecated read the parts one by one ({@link ConsoleControlHandle.isVisible}); removed in 0.4.0
-     */
-    isMinimapOnly(): boolean;
-
-    /**
      * @param control the console part
      * @returns the object of the console part, the same for the same part
      */

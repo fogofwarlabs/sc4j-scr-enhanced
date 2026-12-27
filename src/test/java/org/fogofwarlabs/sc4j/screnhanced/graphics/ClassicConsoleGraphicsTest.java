@@ -531,20 +531,22 @@ final class ClassicConsoleGraphicsTest {
     }
 
     @Test
-    void minimap_only_hides_the_art_and_every_part_but_the_minimap_the_text_box_and_the_messages() {
+    void parts_the_script_leaves_shown_stay_when_it_hides_the_art_and_the_others() {
         ConsoleSettings settings = new ConsoleSettings();
         ClassicConsoleGraphics graphics = new ClassicConsoleGraphics(() -> settings);
         Picture art = new Picture(PixelStorage.ofRgba(2, 1, new int[]{SCRIPT_COLOR, 0}));
 
         graphics.onAddressSpaceCreated(new ClassicMemoryView(createSpace()));
-        settings.setMinimapOnly(true);
+        settings.setConsoleVisible(false);
+        settings.setDialogVisible(ScrConsolePlacement.Dialog.MINIMAP, true);
+        settings.setDialogVisible(ScrConsolePlacement.Dialog.TEXT_BOX, true);
+        settings.setReadoutVisible(ScrConsolePlacement.Readout.MESSAGES, true);
         settings.setArt(ScrConsoleArt.CONSOLE_LEFT, art);
 
         ScrConsolePlacement placement = graphics.findConsolePlacement();
 
         Assertions.assertNotNull(placement);
         Assertions.assertTrue(placement.isArtHidden());
-        Assertions.assertTrue(settings.isMinimapOnly());
         Assertions.assertFalse(graphics.isConsoleHidden(), "the minimap is still drawn");
         Assertions.assertNull(graphics.findConsoleArt(ScrConsoleArt.CONSOLE), "the client hides the art, the plugin draws no stand-in");
         Assertions.assertSame(art, graphics.findConsoleArt(ScrConsoleArt.CONSOLE_LEFT), "a picture the script set stays");
@@ -559,18 +561,13 @@ final class ClassicConsoleGraphicsTest {
             Assertions.assertEquals(readout != ScrConsolePlacement.Readout.MESSAGES, placement.isReadoutHidden(readout), readout.name());
         }
 
-        settings.setDialogVisible(ScrConsolePlacement.Dialog.MENU, true);
-
-        Assertions.assertFalse(settings.isMinimapOnly(), "a shown menu breaks the pattern");
-
-        settings.setMinimapOnly(false);
+        settings.setConsoleVisible(true);
         placement = graphics.findConsolePlacement();
 
         Assertions.assertNotNull(placement);
         Assertions.assertFalse(placement.isArtHidden());
         Assertions.assertFalse(placement.isDialogHidden(ScrConsolePlacement.Dialog.COMMAND_CARD));
         Assertions.assertFalse(placement.isReadoutHidden(ScrConsolePlacement.Readout.GAME_TIMER));
-        Assertions.assertFalse(settings.isMinimapOnly());
     }
 
     @Test

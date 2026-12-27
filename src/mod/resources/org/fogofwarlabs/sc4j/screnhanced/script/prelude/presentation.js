@@ -228,14 +228,6 @@ definePreludeArea(function (core, prelude) {
                                  isVisible: function () {
                                      return core.console.isVisible();
                                  },
-                                 // Deprecated, removed in 0.4.0: shows only the minimap, the text box and the message lines, or the other parts
-                                 // again.
-                                 setMinimapOnly: function (minimapOnly) {
-                                     core.console.setMinimapOnly(minimapOnly === true);
-                                 },
-                                 isMinimapOnly: function () {
-                                     return core.console.isMinimapOnly();
-                                 },
                                  getControl: function (control) {
                                      var id = requireObject(control, consoleControlPrototype, 'A console control').id;
                                      var object = consoleControlObjects.find(id);
