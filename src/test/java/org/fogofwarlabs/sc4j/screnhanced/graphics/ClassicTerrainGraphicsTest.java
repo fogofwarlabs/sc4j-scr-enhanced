@@ -2,7 +2,7 @@ package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.Picture;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.PixelLayer;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.PixelStorage;
 import org.fogofwarlabs.sc4j.scr.data.format.terrain.TerrainTileset;
 import org.fogofwarlabs.sc4j.scr.game.test.SystemSnapshotScenario;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.ClassicAddressSpace;
@@ -145,8 +145,8 @@ final class ClassicTerrainGraphicsTest {
         ClassicAddressSpace space = createSpace();
         TerrainReplacements replacements = new TerrainReplacements();
         ClassicTerrainGraphics graphics = new ClassicTerrainGraphics(ClassicTerrainGraphicsTest::readInstalled, () -> replacements);
-        Picture picture = new Picture(TerrainTileset.TILE_SIZE, TerrainTileset.TILE_SIZE,
-                                      PixelLayer.ofRgba(new int[TerrainTileset.TILE_SIZE * TerrainTileset.TILE_SIZE]));
+        Picture picture = new Picture(PixelStorage.ofRgba(TerrainTileset.TILE_SIZE, TerrainTileset.TILE_SIZE,
+                                                          new int[TerrainTileset.TILE_SIZE * TerrainTileset.TILE_SIZE]));
         byte[] pixels = new byte[TerrainTileset.TILE_SIZE * TerrainTileset.TILE_SIZE];
         byte[] coverage = new byte[pixels.length];
 

@@ -1,5 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced.script;
 
+import org.fogofwarlabs.sc4j.base.system.OperatingSystemUtils;
+import org.fogofwarlabs.sc4j.install.runtime.RuntimeProgram;
 import org.fogofwarlabs.sc4j.scr.data.format.chk.ChkFile;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -30,6 +32,10 @@ final class ScriptRunnerTest {
             "jsconfig.json", "{}"
     );
     private static final long MODIFIED_TIME = 1_700_000_000_000L;
+
+    private static final @NotNull Path JAVA_HOME = Path.of("jdk");
+    private static final @NotNull String JAVA_PROGRAM = RuntimeProgram.getJavaProgram(JAVA_HOME, OperatingSystemUtils.isCurrentSystemWindows())
+                                                                      .toString();
 
     /**
      * Records the command lines it is given and returns processes that have ended with an exit value.
@@ -145,19 +151,18 @@ final class ScriptRunnerTest {
         Path map = writeMap(folder);
         Path scriptFolder = folder.resolve("script");
         RecordingStarter starter = new RecordingStarter(0);
-        Path java = Path.of("jdk", "bin", "java.exe");
 
         ScriptMapScenario.writeFolder(scriptFolder, SCRIPT_FOLDER);
 
         ScriptRunner runner = new ScriptRunner(install, map, scriptFolder, false, false, ScriptRunner.NO_INSPECT_PORT, starter);
 
         runner.pack();
-        runner.start(java);
+        runner.start(JAVA_HOME);
 
         Path runtime = install.resolve("runtime");
 
         Assertions.assertEquals(1, starter.builders.size());
-        Assertions.assertEquals(List.of(java.toString(), "-XX:-UsePerfData", "-Djava.io.tmpdir=" + runtime + "/.cache/tmp", "-cp", runtime + "/lib/*",
+        Assertions.assertEquals(List.of(JAVA_PROGRAM, "-XX:-UsePerfData", "-Djava.io.tmpdir=" + runtime + "/.cache/tmp", "-cp", runtime + "/lib/*",
                                         "org.fogofwarlabs.sc4j.runtime.RuntimeMain", "--install", install.toString(), "--mod",
                                         install.resolve("mods/scr-enhanced.jar").toString(), "--", "--ums", runner.getPackedMap().toString()),
                                 starter.builders.getFirst().command());
@@ -175,7 +180,7 @@ final class ScriptRunnerTest {
         ScriptRunner runner = new ScriptRunner(install, writeMap(folder), scriptFolder, true, false, ScriptRunner.NO_INSPECT_PORT, starter);
 
         runner.pack();
-        runner.start(Path.of("java"));
+        runner.start(JAVA_HOME);
 
         List<String> command = starter.builders.getFirst().command();
 
@@ -188,9 +193,9 @@ final class ScriptRunnerTest {
     void create_command_should_switch_the_devtools_console_on_with_a_port(@TempDir @NotNull Path folder) throws IOException {
         Path install = writeInstall(folder);
         ScriptRunner runner = new ScriptRunner(install, writeMap(folder), folder.resolve("script"), false, false, 9340, new RecordingStarter(0));
-        List<String> command = runner.createCommand(Path.of("java"));
+        List<String> command = runner.createCommand(JAVA_HOME);
 
-        Assertions.assertEquals(List.of("java", "-Dsc4j.scr-enhanced.inspect=9340"), command.subList(0, 2));
+        Assertions.assertEquals(List.of(JAVA_PROGRAM, "-Dsc4j.scr-enhanced.inspect=9340"), command.subList(0, 2));
         Assertions.assertEquals(List.of("--ums", runner.getPackedMap().toString()), command.subList(command.size() - 2, command.size()));
     }
 
@@ -210,8 +215,8 @@ final class ScriptRunnerTest {
         Path scriptFolder = folder.resolve("script");
         ScriptRunner ums = new ScriptRunner(install, map, scriptFolder, false, true, ScriptRunner.NO_INSPECT_PORT, new RecordingStarter(0));
         ScriptRunner melee = new ScriptRunner(install, map, scriptFolder, true, true, ScriptRunner.NO_INSPECT_PORT, new RecordingStarter(0));
-        List<String> umsCommand = ums.createCommand(Path.of("java"));
-        List<String> meleeCommand = melee.createCommand(Path.of("java"));
+        List<String> umsCommand = ums.createCommand(JAVA_HOME);
+        List<String> meleeCommand = melee.createCommand(JAVA_HOME);
 
         Assertions.assertEquals(List.of("--", "--ums", ums.getPackedMap().toString(), "--lan"),
                                 umsCommand.subList(umsCommand.size() - 4, umsCommand.size()));
@@ -226,10 +231,10 @@ final class ScriptRunnerTest {
                                                new RecordingStarter(0));
 
         Files.delete(install.resolve("mods/scr-enhanced.jar"));
-        Assertions.assertThrows(IOException.class, () -> runner.createCommand(Path.of("java")));
+        Assertions.assertThrows(IOException.class, () -> runner.createCommand(JAVA_HOME));
 
         Files.delete(install.resolve("runtime/bin/sc4j-runtime.launch"));
-        Assertions.assertThrows(IOException.class, () -> runner.createCommand(Path.of("java")));
+        Assertions.assertThrows(IOException.class, () -> runner.createCommand(JAVA_HOME));
     }
 
     @Test

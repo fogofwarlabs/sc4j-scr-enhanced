@@ -1,7 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.TextureSheet;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteSheet;
 import org.fogofwarlabs.sc4j.scr.data.resource.ScrImageAnimation;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -149,15 +149,15 @@ public final class ImageGraphics implements ScrImageAnimation {
     }
 
     /**
-     * Finds the texture sheet drawn at an asset scale: the anim of that scale, else the anim of the other scale. A sheet that is not prepared yet
+     * Finds the sprite sheet drawn at an asset scale: the anim of that scale, else the anim of the other scale. A sheet that is not prepared yet
      * starts its preparation and is returned once it is ready; until then the sheet returned last is returned. The same instance is returned
      * while the anim's bytes are unchanged.
      *
      * @param scale the asset scale drawn: {@code 4} for HD, {@code 2} for HD2
-     * @return the texture sheet, or {@code null} if no anim is ready
+     * @return the sprite sheet, or {@code null} if no anim is ready
      */
     @Override
-    public @Nullable TextureSheet findSheet(int scale) {
+    public @Nullable SpriteSheet findSheet(int scale) {
         EmbeddedAnim hd = this.hdAnim == null ? null : this.hdAnim.getAnim();
         EmbeddedAnim hd2 = this.hd2Anim == null ? null : this.hd2Anim.getAnim();
 

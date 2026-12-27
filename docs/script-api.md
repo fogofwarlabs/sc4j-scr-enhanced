@@ -283,6 +283,7 @@ The hooks, their order and their sides are described in [script.md section 4.1](
 | `BulletHitEvent` | A bullet that hit or missed (`onBulletHit`). | - |
 | `PlayerLeftEvent` | A player who left the game or was dropped (`onPlayerLeft`). | - |
 | `PlayerResultEvent` | The result a player received (`onPlayerResult`). | - |
+| `GameSavedEvent` | A save of the game (`onGameSaved`). | - |
 | `LocalEvent` | An input of the local player that a local input hook receives; consuming it keeps it from the game. | - |
 | `LocalInputEvent` | A key or mouse button input of the local player, with its modifiers and map position. | - |
 | `LocalKeyEvent` | A key the local player pressed or released (`onLocalKeyDown`, `onLocalKeyUp`). | - |

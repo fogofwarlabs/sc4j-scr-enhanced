@@ -1532,6 +1532,12 @@ interface Hooks {
     onPlayerResult?(event: PlayerResultEvent): void;
 
     /**
+     * Called at the next frame after the game was saved, on every machine and in a replay as well. The saved game does not hold the event: a
+     * game loaded from it does not call the hook for that save.
+     */
+    onGameSaved?(event: GameSavedEvent): void;
+
+    /**
      * Local code: called for a chat line the local player submitted, before it is sent.
      */
     onLocalChat?(event: LocalChatEvent): void;
@@ -6820,21 +6826,6 @@ interface Console {
     isVisible(): boolean;
 
     /**
-     * Shows the minimap, the text box and the message lines and hides the console art and every other part (true), or shows those other parts
-     * again (false).
-     *
-     * @param minimapOnly true to show only the three parts
-     * @deprecated hide the parts one by one ({@link ConsoleControlHandle.setVisible}); removed in 0.4.0
-     */
-    setMinimapOnly(minimapOnly: boolean): void;
-
-    /**
-     * @returns true while the console art and every part but the minimap, the text box and the message lines are hidden and those three are shown
-     * @deprecated read the parts one by one ({@link ConsoleControlHandle.isVisible}); removed in 0.4.0
-     */
-    isMinimapOnly(): boolean;
-
-    /**
      * @param control the console part
      * @returns the object of the console part, the same for the same part
      */
@@ -7787,6 +7778,21 @@ interface PlayerResultEvent {
 }
 
 /**
+ * A save of the game ({@link Hooks.onGameSaved}).
+ */
+interface GameSavedEvent {
+    /**
+     * @returns the event's record of {@link CoreEvents.getFrameEvents}
+     */
+    getRecord(): CoreEventRecord;
+
+    /**
+     * @returns the frame the game was saved in
+     */
+    getFrame(): number;
+}
+
+/**
  * An input of the local player that a local input hook receives, seen on this machine only. Consuming it keeps it from the game.
  */
 interface LocalEvent {
@@ -8170,6 +8176,8 @@ interface EventKindTable extends ConstantTable<EventKind> {
     readonly PlayerLeft: EventKind;
     /** The event of {@link Hooks.onPlayerResult}. */
     readonly PlayerResult: EventKind;
+    /** The event of {@link Hooks.onGameSaved}. */
+    readonly GameSaved: EventKind;
 }
 
 /**

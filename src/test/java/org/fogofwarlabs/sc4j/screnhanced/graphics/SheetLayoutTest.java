@@ -1,7 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
 import org.fogofwarlabs.sc4j.engine.resource.graphics.Picture;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.PixelLayer;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.PixelStorage;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -17,7 +17,7 @@ final class SheetLayoutTest {
     }
 
     private static @NotNull Picture createPicture(int width, int height) {
-        return new Picture(width, height, PixelLayer.ofRgba(new int[width * height]));
+        return new Picture(PixelStorage.ofRgba(width, height, new int[width * height]));
     }
 
 

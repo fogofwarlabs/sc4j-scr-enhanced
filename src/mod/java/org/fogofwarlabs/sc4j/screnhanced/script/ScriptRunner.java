@@ -1,23 +1,29 @@
 package org.fogofwarlabs.sc4j.screnhanced.script;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.base.system.OperatingSystemUtils;
+import org.fogofwarlabs.sc4j.install.InstallLayout;
 import org.fogofwarlabs.sc4j.install.ModFiles;
+import org.fogofwarlabs.sc4j.install.runtime.InstalledRuntimeProgram;
 import org.fogofwarlabs.sc4j.screnhanced.script.inspector.ScriptGameInspector;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.CodeSource;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.stream.Stream;
 
 /**
- * Packs a script folder into a copy of a map and starts SC:R Enhanced of an SC4J install on it, as the launcher starts the runtime:
+ * Packs a script folder into a copy of a map and starts SC:R Enhanced of an SC4J install on it, with the runtime of the install
+ * ({@link InstalledRuntimeProgram}):
  * {@snippet lang = "text":
  * <java> <the lines of <install>/runtime/bin/sc4j-runtime.launch, ${APP_HOME} being <install>/runtime>
  *     --install <install> --mod <install>/mods/scr-enhanced.jar -- --ums <packed map>
@@ -51,18 +57,7 @@ public final class ScriptRunner {
      */
     public static final int NO_INSPECT_PORT = -1;
 
-    private static final @NotNull String RUNTIME_FOLDER = "runtime";
-    private static final @NotNull String BINARY_FOLDER = "bin";
-    private static final @NotNull String LAUNCH_FILE = "sc4j-runtime.launch";
-    private static final @NotNull String APPLICATION_HOME_TOKEN = "${APP_HOME}";
-    private static final @NotNull String MODS_FOLDER = "mods";
     private static final @NotNull String JAR_EXTENSION = ".jar";
-    private static final @NotNull String USER_DATA_FOLDER = "userdata";
-    private static final @NotNull String JAVA_HOME_PROPERTY = "java.home";
-    private static final @NotNull String WINDOWS_JAVA = "java.exe";
-    private static final @NotNull String UNIX_JAVA = "java";
-    private static final @NotNull String OPERATING_SYSTEM_PROPERTY = "os.name";
-    private static final @NotNull String WINDOWS_NAME_PREFIX = "windows";
     private static final @NotNull String INSTALL_OPTION = "--install";
     private static final @NotNull String MOD_OPTION = "--mod";
     private static final @NotNull String MOD_ARGUMENTS_SEPARATOR = "--";
@@ -92,8 +87,8 @@ public final class ScriptRunner {
 
 
     /**
-     * Finds the SC4J install to run in: the value of {@value #INSTALL_PROPERTY}, else the install whose {@value #MODS_FOLDER} folder holds the
-     * jar of this class.
+     * Finds the SC4J install to run in: the value of {@value #INSTALL_PROPERTY}, else the install whose {@value InstallLayout#MODS_FOLDER} folder
+     * holds the jar of this class.
      *
      * @return the install folder, or {@code null} if neither names one
      */
@@ -115,7 +110,7 @@ public final class ScriptRunner {
             Path parent = location.getParent();
 
             if (location.getFileName().toString().endsWith(JAR_EXTENSION) && parent != null && parent.getFileName() != null &&
-                parent.getFileName().toString().equals(MODS_FOLDER)) {
+                parent.getFileName().toString().equals(InstallLayout.MODS_FOLDER)) {
                 return parent.getParent();
             }
         } catch (URISyntaxException | IllegalArgumentException exception) {
@@ -133,22 +128,13 @@ public final class ScriptRunner {
      * @return the folders in search order
      */
     public static @NotNull List<Path> getMapFolders(@NotNull Path install) {
-        Path storage = install.resolve(USER_DATA_FOLDER).resolve(MODS_FOLDER).resolve(MOD_ID);
+        ModFiles files = InstallLayout.of(install).getModFiles(MOD_ID);
 
-        return List.of(storage.resolve(ModFiles.MAPS_FOLDER), storage.resolve(RUN_FOLDER));
-    }
-
-    /**
-     * @return the Java program of the Java runtime that runs this class
-     */
-    public static @NotNull Path getJavaProgram() {
-        boolean windows = System.getProperty(OPERATING_SYSTEM_PROPERTY, "").toLowerCase(Locale.ROOT).startsWith(WINDOWS_NAME_PREFIX);
-
-        return Path.of(System.getProperty(JAVA_HOME_PROPERTY), BINARY_FOLDER, windows ? WINDOWS_JAVA : UNIX_JAVA);
+        return List.of(files.getMapsDirectory(), files.resolve(RUN_FOLDER));
     }
 
 
-    private final @NotNull Path install;
+    private final @NotNull InstallLayout install;
     private final @NotNull Path map;
     private final @NotNull Path scriptFolder;
 
@@ -179,7 +165,7 @@ public final class ScriptRunner {
             throw Exceptions.newIllegalArgumentException("The DevTools console serves no LAN game.");
         }
 
-        this.install      = install.toAbsolutePath().normalize();
+        this.install      = InstallLayout.of(install);
         this.map          = map.toAbsolutePath().normalize();
         this.scriptFolder = scriptFolder.toAbsolutePath().normalize();
 
@@ -191,8 +177,7 @@ public final class ScriptRunner {
 
         Path mapName = this.map.getFileName();
 
-        this.packedMap   = this.install.resolve(USER_DATA_FOLDER).resolve(MODS_FOLDER).resolve(MOD_ID).resolve(RUN_FOLDER)
-                                       .resolve(mapName == null ? this.map.toString() : mapName.toString());
+        this.packedMap   = this.install.getModFiles(MOD_ID).resolve(RUN_FOLDER).resolve(mapName == null ? this.map.toString() : mapName.toString());
         this.packedFiles = null;
     }
 
@@ -271,38 +256,32 @@ public final class ScriptRunner {
      * Creates the command line that starts SC:R Enhanced on the packed map, as a melee or a Use Map Settings game, hosted as a LAN game for a
      * LAN run, with the DevTools console when the run has a port for it.
      *
-     * @param javaProgram the Java program
+     * @param javaHome the Java runtime that runs the runtime of the install
      * @return the command line, one argument per element
-     * @throws IOException if the install has no runtime launch file or no SC:R Enhanced jar, or the launch file cannot be read
+     * @throws IOException if the install has no runtime launch file that can be read or no SC:R Enhanced jar
      */
-    public @NotNull List<@NotNull String> createCommand(@NotNull Path javaProgram) throws IOException {
-        Path runtime = this.install.resolve(RUNTIME_FOLDER);
-        Path launchFile = runtime.resolve(BINARY_FOLDER).resolve(LAUNCH_FILE);
-        Path modJar = this.install.resolve(MODS_FOLDER).resolve(MOD_ID + JAR_EXTENSION);
+    public @NotNull List<@NotNull String> createCommand(@NotNull Path javaHome) throws IOException {
+        InstalledRuntimeProgram program = InstalledRuntimeProgram.create(this.install, javaHome, OperatingSystemUtils.isCurrentSystemWindows());
+        Path modJar = this.install.getModsDirectory().resolve(MOD_ID + JAR_EXTENSION);
 
-        if (!Files.isRegularFile(launchFile)) {
-            throw Exceptions.newIOException("The SC4J install {0} has no runtime: {1} is missing.", this.install, launchFile);
+        if (program.getLaunchArguments() == null) {
+            throw Exceptions.newIOException("The SC4J install {0} has no runtime: {1} is missing.",
+                                            this.install.getRoot(), this.install.getRuntimeScript(InstalledRuntimeProgram.LAUNCH_FILE));
         }
 
         if (!Files.isRegularFile(modJar)) {
-            throw Exceptions.newIOException("The SC4J install {0} has no SC:R Enhanced: {1} is missing.", this.install, modJar);
+            throw Exceptions.newIOException("The SC4J install {0} has no SC:R Enhanced: {1} is missing.", this.install.getRoot(), modJar);
         }
 
-        List<String> command = new ArrayList<>();
-
-        command.add(javaProgram.toString());
+        List<String> options = new ArrayList<>();
 
         if (this.inspectPort != NO_INSPECT_PORT) {
-            command.add(SYSTEM_PROPERTY_PREFIX + ScriptGameInspector.PORT_PROPERTY + "=" + this.inspectPort);
+            options.add(SYSTEM_PROPERTY_PREFIX + ScriptGameInspector.PORT_PROPERTY + "=" + this.inspectPort);
         }
 
-        for (String line : Files.readAllLines(launchFile, StandardCharsets.UTF_8)) {
-            if (!line.isBlank()) {
-                command.add(line.strip().replace(APPLICATION_HOME_TOKEN, runtime.toString()));
-            }
-        }
+        List<String> command = new ArrayList<>(program.createArguments(options));
 
-        command.addAll(List.of(INSTALL_OPTION, this.install.toString(), MOD_OPTION, modJar.toString(), MOD_ARGUMENTS_SEPARATOR));
+        command.addAll(List.of(INSTALL_OPTION, this.install.getRoot().toString(), MOD_OPTION, modJar.toString(), MOD_ARGUMENTS_SEPARATOR));
 
         if (this.melee) {
             command.addAll(List.of(MELEE_OPTION, this.packedMap.toString(), COMPUTER_OPTION, MELEE_COMPUTER_RACES));
@@ -320,14 +299,14 @@ public final class ScriptRunner {
     /**
      * Starts SC:R Enhanced on the packed map in the install folder, with the streams of this process.
      *
-     * @param javaProgram the Java program
+     * @param javaHome the Java runtime that runs the runtime of the install
      * @return the started process
      * @throws IOException if the command line cannot be created ({@link #createCommand}) or the process cannot start
      */
-    public @NotNull Process start(@NotNull Path javaProgram) throws IOException {
-        ProcessBuilder builder = new ProcessBuilder(this.createCommand(javaProgram));
+    public @NotNull Process start(@NotNull Path javaHome) throws IOException {
+        ProcessBuilder builder = new ProcessBuilder(this.createCommand(javaHome));
 
-        builder.directory(this.install.toFile());
+        builder.directory(this.install.getRoot().toFile());
         builder.inheritIO();
 
         return this.starter.start(builder);

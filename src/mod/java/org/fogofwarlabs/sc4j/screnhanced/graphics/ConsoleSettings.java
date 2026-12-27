@@ -58,10 +58,6 @@ public final class ConsoleSettings {
         }
     }
 
-    private static boolean isMinimapOnlyPart(ScrConsolePlacement.@NotNull Dialog dialog) {
-        return dialog == ScrConsolePlacement.Dialog.MINIMAP || dialog == ScrConsolePlacement.Dialog.TEXT_BOX;
-    }
-
     /**
      * Reads an enum ordinal below a count.
      *
@@ -176,58 +172,6 @@ public final class ConsoleSettings {
 
         for (ScrConsolePlacement.Readout readout : ScrConsolePlacement.Readout.values()) {
             this.setReadoutVisible(readout, consoleVisible);
-        }
-    }
-
-    /**
-     * Tells whether the console shows only the minimap: the art and every part but the minimap, the text box and the message lines are hidden,
-     * and those three are shown. The shorthand of the script's deprecated {@code isMinimapOnly}, removed in 0.4.0.
-     *
-     * @return {@code true} if the console shows only the minimap, {@code false} otherwise
-     */
-    public boolean isMinimapOnly() {
-        if (this.artVisible) {
-            return false;
-        }
-
-        for (ScrConsolePlacement.Dialog dialog : ScrConsolePlacement.Dialog.values()) {
-            if (this.isDialogVisible(dialog) != isMinimapOnlyPart(dialog)) {
-                return false;
-            }
-        }
-
-        for (ScrConsolePlacement.Readout readout : ScrConsolePlacement.Readout.values()) {
-            if (this.isReadoutVisible(readout) != (readout == ScrConsolePlacement.Readout.MESSAGES)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * Shows the minimap, the text box and the message lines and hides the art and every other part, or shows those other parts again. The
-     * shorthand of the script's deprecated {@code setMinimapOnly}, removed in 0.4.0.
-     *
-     * @param minimapOnly {@code true} to show only the three parts, {@code false} to show the other parts again
-     */
-    public void setMinimapOnly(boolean minimapOnly) {
-        this.setArtVisible(!minimapOnly);
-
-        for (ScrConsolePlacement.Dialog dialog : ScrConsolePlacement.Dialog.values()) {
-            if (!isMinimapOnlyPart(dialog)) {
-                this.setDialogVisible(dialog, !minimapOnly);
-            } else if (minimapOnly) {
-                this.setDialogVisible(dialog, true);
-            }
-        }
-
-        for (ScrConsolePlacement.Readout readout : ScrConsolePlacement.Readout.values()) {
-            if (readout != ScrConsolePlacement.Readout.MESSAGES) {
-                this.setReadoutVisible(readout, !minimapOnly);
-            } else if (minimapOnly) {
-                this.setReadoutVisible(readout, true);
-            }
         }
     }
 

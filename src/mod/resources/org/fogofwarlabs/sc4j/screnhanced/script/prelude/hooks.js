@@ -251,6 +251,12 @@ definePreludeArea(function (core, prelude) {
                     return this.result === VictoryState.Dropped;
                 }
             }
+        },
+        GameSaved: {
+            fields: ['frame'],
+            read: function (record) {
+                return {frame: record.frame};
+            }
         }
     };
 

@@ -5,7 +5,7 @@ import org.jetbrains.annotations.NotNull;
 /**
  * An anim that an image draws in the HD and HD2 graphics instead of its installed anim ({@link ImageGraphics}): a single-entry anim of asset scale
  * {@code 4} (HD) or {@code 2} (HD2) with a canvas and a block-compressed {@code diffuse} layer, in a byte range that is not copied and never
- * changes. Its texture sheet is parsed off the drawing thread when it is first drawn, as {@link EmbeddedAnim} parses an anim in game memory, and
+ * changes. Its sprite sheet is parsed off the drawing thread when it is first drawn, as {@link EmbeddedAnim} parses an anim in game memory, and
  * kept within the anim budget of its game ({@link ImageReplacements#readAnim}).
  */
 public final class ImageAnim {

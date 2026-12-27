@@ -1,7 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
-import org.fogofwarlabs.sc4j.engine.client.audio.WaveData;
+import org.fogofwarlabs.sc4j.engine.resource.audio.EncodedSound;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.Picture;
 import org.fogofwarlabs.sc4j.engine.script.ScriptCall;
 import org.fogofwarlabs.sc4j.engine.script.ScriptException;
@@ -38,9 +38,9 @@ import java.util.function.Function;
  * folder with {@code /} separators. {@code getGrp}, {@code getAnim}, {@code getImage} and {@code getSound} return the id of a resource handle,
  * the same id for the same name, after checking the resource once: a GRP header with a readable frame table whose frames decode, a
  * single-entry anim of asset scale {@code 4} (HD) or {@code 2} (HD2) with a canvas and a {@code diffuse} layer, a PNG or DDS picture that
- * decodes ({@link PictureFileUtils}), or a sound file that decodes ({@link WaveData#decode}: a RIFF WAVE of 8-bit, 16-bit or 24-bit PCM, mono
- * or stereo, or an Ogg Vorbis file), which {@code core.sound.playResourceAt} plays ({@link ScriptSoundCore}). A missing or invalid resource
- * throws an {@code Error}.
+ * decodes ({@link PictureFileUtils}), or a sound file ({@link EncodedSound#of}: a RIFF WAVE of 8-bit, 16-bit or 24-bit PCM, mono or stereo, or
+ * an Ogg Vorbis file, whose header alone is checked), which {@code core.sound.playResourceAt} plays ({@link ScriptSoundCore}). A missing or
+ * invalid resource throws an {@code Error}.
  * <p>
  * {@code getSheet(name, frameWidth, frameHeight, frameCount, directions, scale, anchorX, anchorY, teamColor, shadow, sd)} reads a PNG or DDS
  * picture as a sheet of frames ({@link PictureSheet}, {@link SheetLayout}): {@code frameCount}, {@code anchorX} and {@code anchorY} are
@@ -1499,16 +1499,16 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
     }
 
     /**
-     * Reads a sound file and checks that it decodes.
+     * Reads a sound file and checks its format.
      *
      * @param name the resource name
      * @return the sound file
-     * @throws IOException if the file is no sound file that decodes
+     * @throws IOException if the file is neither a RIFF WAVE of PCM nor an Ogg Vorbis file
      */
     private byte @NotNull [] readSound(@NotNull String name) throws IOException {
         byte[] content = this.resources.read(this.requireEntry(name));
 
-        WaveData.decode(content);
+        EncodedSound.of(content);
 
         return content;
     }

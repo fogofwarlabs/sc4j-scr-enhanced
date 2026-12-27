@@ -1,5 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
+import org.fogofwarlabs.sc4j.engine.script.ScriptNull;
+import org.fogofwarlabs.sc4j.engine.script.ScriptPlainValueUtils;
 import org.fogofwarlabs.sc4j.engine.state.StateHash;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
@@ -11,7 +13,6 @@ import org.fogofwarlabs.sc4j.scr.game.unit.UnitPool;
 import org.fogofwarlabs.sc4j.screnhanced.script.sync.ScriptCommandMessage;
 import org.fogofwarlabs.sc4j.screnhanced.script.sync.ScriptCommandOutbox;
 import org.fogofwarlabs.sc4j.screnhanced.script.sync.ScriptCommands;
-import org.fogofwarlabs.sc4j.screnhanced.script.sync.ScriptValueUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -21,7 +22,7 @@ import java.util.*;
 /**
  * Defines {@code core.command}: the script commands, mod commands that carry one value from one machine to the scripts of every machine.
  * <p>
- * {@code submit(value)} encodes the value ({@link ScriptValueUtils}) and queues its commands for the local player's outgoing turn
+ * {@code submit(value)} encodes the value ({@link ScriptPlainValueUtils}) and queues its commands for the local player's outgoing turn
  * ({@link ScriptCommandOutbox}): when the turn is full they wait for the next one, and in a replay, for an observer and while the local code's
  * effects are held back ({@link ScriptGame#isEffectsHeldBack()}) they are dropped. It changes no game state and works anywhere; shared code,
  * which runs on every machine, submits once per machine of a human player. The mod commands of the players join into values
@@ -199,7 +200,8 @@ final class ScriptCommandCore {
      */
     void define(@NotNull ScriptCoreNamespace namespace) {
         namespace.define("submit", 1, call -> {
-            byte[] value = ScriptValueUtils.encode(call.getPlainValue(0));
+            Object submitted = call.getPlainValue(0);
+            byte[] value = ScriptPlainValueUtils.encode(submitted == null ? ScriptNull.INSTANCE : submitted);
 
             if (!this.scriptGame.isEffectsHeldBack()) {
                 this.outbox.add(ScriptCommands.split(value));
@@ -216,7 +218,7 @@ final class ScriptCommandCore {
                 Map<String, Object> record = new LinkedHashMap<>();
 
                 record.put("player", command.message.getPlayer());
-                record.put("value", ScriptValueUtils.decode(command.message.getValue()));
+                record.put("value", ScriptPlainValueUtils.decode(command.message.getValue()));
                 record.put("selection", createNumbers(command.units));
                 record.put("selectionGenerations", createNumbers(command.generations));
 

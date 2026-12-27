@@ -3,6 +3,7 @@ package org.fogofwarlabs.sc4j.screnhanced.script.core;
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.engine.script.ScriptCall;
 import org.fogofwarlabs.sc4j.engine.script.ScriptException;
+import org.fogofwarlabs.sc4j.engine.script.ScriptPlainValueUtils;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
 import org.fogofwarlabs.sc4j.scr.data.type.constant.ButtonSetIds;
@@ -14,7 +15,6 @@ import org.fogofwarlabs.sc4j.scr.game.trigger.eud.region.LocalView;
 import org.fogofwarlabs.sc4j.screnhanced.script.input.ScriptButtonPress;
 import org.fogofwarlabs.sc4j.screnhanced.script.input.ScriptInputKind;
 import org.fogofwarlabs.sc4j.screnhanced.script.input.ScriptLocalInput;
-import org.fogofwarlabs.sc4j.screnhanced.script.sync.ScriptValueUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -183,7 +183,7 @@ final class ScriptLocalCore {
 
     /**
      * Writes the waiting inputs and the current local frame's inputs into a state snapshot as their encoded records
-     * ({@link ScriptValueUtils#encode}).
+     * ({@link ScriptPlainValueUtils#encode}).
      *
      * @param writer the writer of the snapshot
      */
@@ -192,7 +192,7 @@ final class ScriptLocalCore {
             writer.writeInt(inputs.size());
 
             for (Map<String, Object> input : inputs) {
-                writer.writeBytes(ScriptValueUtils.encode(input));
+                writer.writeBytes(ScriptPlainValueUtils.encode(input));
             }
         }
     }
@@ -214,8 +214,8 @@ final class ScriptLocalCore {
                 Object record;
 
                 try {
-                    record = ScriptValueUtils.decode(reader.readByteArray());
-                } catch (IllegalArgumentException exception) {
+                    record = ScriptPlainValueUtils.decode(reader.readByteArray());
+                } catch (IllegalStateException exception) {
                     throw Exceptions.newIOException(exception, "The state snapshot holds a local input record that does not decode.");
                 }
 

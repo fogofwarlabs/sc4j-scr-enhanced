@@ -29,7 +29,7 @@
  * producer. ResearchCompleted: also tech. UpgradeCompleted: also upgrade, level. SpellCast: also tech, target, targetX, targetY.
  * OwnerChanged: also previousOwner. UnitLoaded, UnitUnloaded: also transport. BulletCreated, BulletHit: bullet and bulletGeneration
  * ({@link CoreBullet}), weapon, player, source, target, targetX, targetY, and missed for BulletHit. PlayerLeft: player, reason.
- * PlayerResult: player, result.
+ * PlayerResult: player, result. GameSaved: no other property.
  */
 interface CoreEventRecord {
     /** The event kind ({@link EventKind}). */
@@ -3534,7 +3534,7 @@ interface CoreResources {
     getImage(name: string): number;
 
     /**
-     * Reads a sound: a RIFF WAVE of 8-bit, 16-bit or 24-bit PCM, mono or stereo, or an Ogg Vorbis file that decodes.
+     * Reads a sound: a RIFF WAVE of 8-bit, 16-bit or 24-bit PCM, mono or stereo, or an Ogg Vorbis file.
      *
      * @returns the resource handle
      */
@@ -4447,22 +4447,6 @@ interface CoreConsole {
      * Returns {@code true} while any console part is shown, {@code false} when the script hid every part.
      */
     isVisible(): boolean;
-
-    /**
-     * Shows the minimap, the text box and the message lines and hides the console art and every other part ({@code true}), or shows those
-     * other parts again ({@code false}).
-     *
-     * @deprecated set the parts with {@link CoreConsole.setDialogVisible}; removed in 0.4.0
-     */
-    setMinimapOnly(minimapOnly: boolean): void;
-
-    /**
-     * Returns {@code true} while the console art and every part but the minimap, the text box and the message lines are hidden and those three
-     * are shown.
-     *
-     * @deprecated read the parts with {@link CoreConsole.isDialogVisible}; removed in 0.4.0
-     */
-    isMinimapOnly(): boolean;
 
     /**
      * Shows or hides a console part: a dialog, a readout or the console art. A shown readout is drawn as the user's option shows it.

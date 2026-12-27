@@ -5,6 +5,7 @@ import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.base.work.WorkService;
 import org.fogofwarlabs.sc4j.base.work.WorkSettings;
 import org.fogofwarlabs.sc4j.engine.script.inspector.ScriptInspector;
+import org.fogofwarlabs.sc4j.install.runtime.RuntimeProgram;
 import org.fogofwarlabs.sc4j.scr.client.glue.lobby.FileBrowserScreen;
 import org.fogofwarlabs.sc4j.scr.data.format.chk.ChkFile;
 import org.fogofwarlabs.sc4j.scr.data.format.mpq.MpqArchive;
@@ -509,7 +510,7 @@ public final class ScriptTool {
 
         printPacked(output, runner.pack(), runner.getPackedMap());
 
-        Process process = runner.start(ScriptRunner.getJavaProgram());
+        Process process = runner.start(RuntimeProgram.getCurrentJavaHome());
 
         if (inspectPort != ScriptRunner.NO_INSPECT_PORT) {
             output.println(Exceptions.format("DevTools console on {0}:{1} once the game runs: open chrome://inspect and add {0}:{1} to its targets.",

@@ -1,9 +1,6 @@
 package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
-import org.fogofwarlabs.sc4j.engine.resource.graphics.Palette;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.Picture;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.PixelLayer;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteSheet;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.*;
 import org.fogofwarlabs.sc4j.scr.core.test.TestWorkUtils;
 import org.fogofwarlabs.sc4j.scr.game.sprite.Sprite;
 import org.fogofwarlabs.sc4j.scr.game.sprite.SpriteImage;
@@ -107,7 +104,7 @@ final class ImageReplacementsTest {
 
         Arrays.fill(colors, 0xFFFF0000);
 
-        Picture picture = new Picture(4, 4, PixelLayer.ofRgba(colors));
+        Picture picture = new Picture(PixelStorage.ofRgba(4, 4, colors));
         PictureSheet sheet = PictureSheet.create("square.png", picture,
                                                  SheetLayout.create(4, 4, 4, 4, 1, 1, 1, SheetLayout.NO_ANCHOR, SheetLayout.NO_ANCHOR),
                                                  null, picture, null);
@@ -117,6 +114,24 @@ final class ImageReplacementsTest {
         return replacements.createSheetGraphics(sheet, frames, converter.createGrp(sheet, frames), converter.createShadowGrp(sheet, frames));
     }
 
+
+    @Test
+    void read_anim_should_accept_a_frame_that_leaves_its_texture() throws IOException {
+        Game game = createGame();
+        UnitPool pool = game.getUnitSystem().requireUnitPool();
+        ImageReplacements replacements = new ImageReplacements(TestWorkUtils.getScope(),
+                                                               () -> pool, () -> null,
+                                                               () -> PLAY_START, IMAGE_TYPE_COUNT, imageType -> imageType == IMAGE_TYPE);
+        byte[] anim = ImageFileScenario.createAnim(ImageFileScenario.HD_SCALE);
+
+        anim[ImageFileScenario.ANIM_FRAME_WIDTH] = (byte) (2 * ImageFileScenario.ANIM_FRAME_SIZE);
+
+        ImageGraphics graphics = ImageGraphics.of(null, replacements.readAnim(anim, 0, anim.length, "wide.anim"), null);
+        SpriteFrame frame = ImageFileScenario.awaitSheet(graphics, ImageFileScenario.HD_SCALE).getLayout().getFrame(0);
+
+        Assertions.assertEquals(ImageFileScenario.ANIM_FRAME_SIZE, frame.getWidth(), "the frame is cut at the edge of the texture");
+        Assertions.assertEquals(ImageFileScenario.ANIM_FRAME_SIZE, frame.getHeight());
+    }
 
     @Test
     void play_image_should_draw_frame_sets_by_game_frame_until_they_end() throws IOException {
@@ -327,7 +342,7 @@ final class ImageReplacementsTest {
 
         Assertions.assertEquals("range.grp", read.getName());
         Assertions.assertEquals(ImageFileScenario.GRP_FRAME_COUNT, read.getFrameCount());
-        Assertions.assertEquals(1, frame.getFrameCount());
+        Assertions.assertEquals(1, frame.getLayout().getFrameCount());
         Assertions.assertSame(frame, read.getFrame(1), "a decoded frame is kept");
     }
 
@@ -372,9 +387,9 @@ final class ImageReplacementsTest {
         ImageGraphics both = ImageGraphics.of(null, hd, hd2);
         ImageGraphics hd2Only = ImageGraphics.of(null, null, hd2);
 
-        Assertions.assertEquals(1, ImageFileScenario.awaitSheet(both, ImageFileScenario.HD_SCALE).getUnitsPerTexel());
-        Assertions.assertEquals(2, ImageFileScenario.awaitSheet(both, ImageFileScenario.HD2_SCALE).getUnitsPerTexel());
-        Assertions.assertEquals(2, ImageFileScenario.awaitSheet(hd2Only, ImageFileScenario.HD_SCALE).getUnitsPerTexel(),
+        Assertions.assertEquals(1, ImageFileScenario.getUnitsPerTexel(ImageFileScenario.awaitSheet(both, ImageFileScenario.HD_SCALE)));
+        Assertions.assertEquals(2, ImageFileScenario.getUnitsPerTexel(ImageFileScenario.awaitSheet(both, ImageFileScenario.HD2_SCALE)));
+        Assertions.assertEquals(2, ImageFileScenario.getUnitsPerTexel(ImageFileScenario.awaitSheet(hd2Only, ImageFileScenario.HD_SCALE)),
                                 "HD draws the HD2 anim without an HD anim");
         Assertions.assertTrue(hd2Only.hasAnimation());
         Assertions.assertNull(hd2Only.getGrp());

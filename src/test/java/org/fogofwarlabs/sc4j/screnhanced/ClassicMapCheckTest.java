@@ -102,7 +102,8 @@ final class ClassicMapCheckTest {
 
                     SpriteSheet icons = console.findResourceIcons();
 
-                    Assertions.assertTrue(icons == null || icons.getFrameCount() >= RESOURCE_ICON_FRAMES, "the written resource icons lack frames");
+                    Assertions.assertTrue(icons == null || icons.getLayout().getFrameCount() >= RESOURCE_ICON_FRAMES,
+                                          "the written resource icons lack frames");
                 }
 
                 if (plugin instanceof ClassicTerrainGraphics terrain) {

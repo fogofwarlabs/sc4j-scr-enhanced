@@ -119,10 +119,10 @@ final class ScriptGraphicsTest {
             Assertions.assertInstanceOf(ImageGrp.class, marineSheet);
             Assertions.assertEquals(ImageFileScenario.GRP_FRAME_COUNT, marineSheet.getFrameCount());
             Assertions.assertNotNull(marineAnimation);
-            Assertions.assertEquals(1, ImageFileScenario.awaitSheet(marineAnimation, ImageFileScenario.HD_SCALE).getUnitsPerTexel());
+            Assertions.assertEquals(1, ImageFileScenario.getUnitsPerTexel(ImageFileScenario.awaitSheet(marineAnimation, ImageFileScenario.HD_SCALE)));
             Assertions.assertNull(graphics.findImageSheet(otherImage), "the Marine's own graphics without a GRP keep the installed GRP");
             Assertions.assertNotNull(otherAnimation);
-            Assertions.assertEquals(2, ImageFileScenario.awaitSheet(otherAnimation, ImageFileScenario.HD_SCALE).getUnitsPerTexel());
+            Assertions.assertEquals(2, ImageFileScenario.getUnitsPerTexel(ImageFileScenario.awaitSheet(otherAnimation, ImageFileScenario.HD_SCALE)));
 
             ScriptSimulationPlugin plugin = ScriptMapGameScenario.findPlugin(game);
 

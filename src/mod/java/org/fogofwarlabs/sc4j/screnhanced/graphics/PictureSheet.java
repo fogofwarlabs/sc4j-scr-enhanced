@@ -55,7 +55,7 @@ public final class PictureSheet {
     private static int @NotNull [] readColors(@NotNull Picture picture) {
         int[] colors = new int[picture.getWidth() * picture.getHeight()];
 
-        picture.getColor().copyValues(0, colors, 0, colors.length);
+        picture.getColor().copyValues(0, 0, picture.getWidth(), picture.getHeight(), colors, 0);
 
         return colors;
     }

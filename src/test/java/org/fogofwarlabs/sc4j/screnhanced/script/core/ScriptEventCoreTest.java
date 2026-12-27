@@ -1,5 +1,6 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
+import org.fogofwarlabs.sc4j.scr.game.extension.simulation.GameSavedEvent;
 import org.fogofwarlabs.sc4j.scr.game.extension.simulation.PlayerLeftEvent;
 import org.fogofwarlabs.sc4j.scr.game.extension.simulation.PlayerResultEvent;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
@@ -20,6 +21,7 @@ final class ScriptEventCoreTest {
 
     private static final int VICTORY = 3;
     private static final int LEFT_REASON = 6;
+    private static final int SAVE_GAME_ID = 7;
 
     /**
      * Creates a game without game data and with an empty unit pool.
@@ -63,6 +65,20 @@ final class ScriptEventCoreTest {
     }
 
     @Test
+    void a_save_of_the_game_calls_its_hook_at_the_next_frame() throws IOException {
+        try (ScriptGameScenario scenario = new ScriptGameScenario(createGame(), """
+                                                                                function onGameSaved(event) { log.info('saved ' + event.getFrame()); }
+                                                                                """)) {
+            scenario.getRuntime().start();
+            scenario.getRuntime().queueEvent(new GameSavedEvent(SAVE_GAME_ID), 3);
+            scenario.getRuntime().runFrame(4);
+            scenario.getRuntime().runFrame(5);
+
+            Assertions.assertEquals(List.of("saved 3"), scenario.getInfoMessages(), scenario.getLines()::toString);
+        }
+    }
+
+    @Test
     void kinds_are_named_by_id_and_match_the_event_kind_table() throws IOException {
         try (ScriptGameScenario scenario = new ScriptGameScenario(createGame(), """
                                                                                 var names = [];
@@ -80,7 +96,7 @@ final class ScriptEventCoreTest {
 
             Assertions.assertEquals(List.of("UnitCreated UnitCompleted UnitDied UnitDamaged OrderIssued TargetAcquired UnitTrained ResearchCompleted " +
                                             "UpgradeCompleted SpellCast OwnerChanged UnitLoaded UnitUnloaded BulletCreated BulletHit PlayerLeft " +
-                                            "PlayerResult", "RangeError"), scenario.getInfoMessages(), scenario.getLines()::toString);
+                                            "PlayerResult GameSaved", "RangeError"), scenario.getInfoMessages(), scenario.getLines()::toString);
         }
     }
 }

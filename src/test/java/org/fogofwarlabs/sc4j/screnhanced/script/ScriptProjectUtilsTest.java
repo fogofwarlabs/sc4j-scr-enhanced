@@ -97,7 +97,7 @@ final class ScriptProjectUtilsTest {
     private static final @NotNull List<String> EVENT_KINDS = List.of("UnitCreated", "UnitCompleted", "UnitDied", "UnitDamaged", "OrderIssued",
                                                                      "TargetAcquired", "UnitTrained", "ResearchCompleted", "UpgradeCompleted",
                                                                      "SpellCast", "OwnerChanged", "UnitLoaded", "UnitUnloaded", "BulletCreated",
-                                                                     "BulletHit", "PlayerLeft", "PlayerResult");
+                                                                     "BulletHit", "PlayerLeft", "PlayerResult", "GameSaved");
     /**
      * The instances of the upper API that the prelude makes over a stub {@code core}, by their interface.
      */

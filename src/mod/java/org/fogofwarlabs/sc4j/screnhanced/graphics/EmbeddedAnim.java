@@ -3,7 +3,7 @@ package org.fogofwarlabs.sc4j.screnhanced.graphics;
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.base.work.WorkLane;
 import org.fogofwarlabs.sc4j.base.work.WorkScope;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.TextureSheet;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteSheet;
 import org.fogofwarlabs.sc4j.scr.data.format.image.AnimFile;
 import org.fogofwarlabs.sc4j.scr.data.resource.importer.AnimTextureUtils;
 import org.jetbrains.annotations.NotNull;
@@ -20,7 +20,7 @@ import java.util.concurrent.Future;
 
 /**
  * An anim in game memory at an address: a single-entry anim of asset scale {@code 4} or {@code 2} with a canvas and a block-compressed
- * {@code diffuse} layer. Its bytes are read through the memory view when its sheet is first asked for and parsed into a texture sheet by the
+ * {@code diffuse} layer. Its bytes are read through the memory view when its sheet is first asked for and parsed into a sprite sheet by the
  * parser of its cache; a write to the bytes read reads them again on the next use, and the sheet parsed last stays the result until the new one
  * is ready. Bytes that are no such anim give no sheet until they are written again.
  * <p>
@@ -84,7 +84,7 @@ final class EmbeddedAnim {
          * @return the future of the parsed sheet
          * @throws IllegalStateException if the work scope of the parser is closed
          */
-        private @NotNull Future<TextureSheet> submit(@NotNull Callable<TextureSheet> parse) {
+        private @NotNull Future<SpriteSheet> submit(@NotNull Callable<SpriteSheet> parse) {
             return this.parser.submit(PARSER_NAME, parse);
         }
 
@@ -128,18 +128,18 @@ final class EmbeddedAnim {
     }
 
     /**
-     * Parses anim bytes into the texture sheet of its one entry.
+     * Parses anim bytes into the sprite sheet of its one entry.
      *
      * @param data the anim bytes
-     * @return the texture sheet
+     * @return the sprite sheet
      * @throws IOException if the bytes are no single-entry HD or HD2 anim with a canvas and a block-compressed {@code diffuse} layer
      */
-    static @NotNull TextureSheet parse(byte @NotNull [] data) throws IOException {
+    static @NotNull SpriteSheet parse(byte @NotNull [] data) throws IOException {
         return AnimTextureUtils.createSheet(readFile(data));
     }
 
     /**
-     * Checks that anim bytes parse into a texture sheet ({@link #parse}), and reads their asset scale.
+     * Checks that anim bytes parse into a sprite sheet ({@link #parse}), and reads their asset scale.
      *
      * @param data the anim bytes
      * @return the asset scale: {@value #HD_SCALE} or {@value #HD2_SCALE}
@@ -175,19 +175,19 @@ final class EmbeddedAnim {
 
 
     /**
-     * Finds the texture sheet drawn at an asset scale: the anim of that scale, else the anim of the other scale. A sheet that is not parsed yet
+     * Finds the sprite sheet drawn at an asset scale: the anim of that scale, else the anim of the other scale. A sheet that is not parsed yet
      * starts its parse and is not returned until it is ready; meanwhile the anim of the drawn scale gives the sheet it parsed last, and the
      * anim of the other scale is asked only when the drawn scale has no anim or its anim parses nothing.
      *
      * @param scale   the asset scale drawn: {@value #HD_SCALE} for HD, {@value #HD2_SCALE} for HD2
      * @param hdAnim  the HD anim, or {@code null} for none
      * @param hd2Anim the HD2 anim, or {@code null} for none
-     * @return the texture sheet, or {@code null} if no anim is ready
+     * @return the sprite sheet, or {@code null} if no anim is ready
      */
-    static @Nullable TextureSheet findSheet(int scale, @Nullable EmbeddedAnim hdAnim, @Nullable EmbeddedAnim hd2Anim) {
+    static @Nullable SpriteSheet findSheet(int scale, @Nullable EmbeddedAnim hdAnim, @Nullable EmbeddedAnim hd2Anim) {
         EmbeddedAnim first = scale == HD2_SCALE ? hd2Anim : hdAnim;
         EmbeddedAnim second = scale == HD2_SCALE ? hdAnim : hd2Anim;
-        TextureSheet sheet = first == null ? null : first.findSheet();
+        SpriteSheet sheet = first == null ? null : first.findSheet();
 
         if (sheet != null || first != null && first.isParsing() || second == null) {
             return sheet;
@@ -216,12 +216,12 @@ final class EmbeddedAnim {
     /**
      * The parse of the bytes read last, or {@code null} while none runs.
      */
-    private @Nullable Future<TextureSheet> parsing;
+    private @Nullable Future<SpriteSheet> parsing;
     private int parsedSize;
     /**
      * The sheet parsed last, or {@code null} before one is ready or when the bytes read last were no anim.
      */
-    private @Nullable TextureSheet sheet;
+    private @Nullable SpriteSheet sheet;
 
     /**
      * The bytes the builder made, {@code null} before; read and written by the parser only.
@@ -268,13 +268,13 @@ final class EmbeddedAnim {
     }
 
     /**
-     * Finds the anim's texture sheet: the sheet parsed last, reading and parsing the bytes again first if they were written since.
+     * Finds the anim's sprite sheet: the sheet parsed last, reading and parsing the bytes again first if they were written since.
      *
-     * @return the texture sheet, or {@code null} until one is ready or when the bytes are no anim
+     * @return the sprite sheet, or {@code null} until one is ready or when the bytes are no anim
      * @throws IllegalStateException if the work scope of the cache's parser is closed
      */
-    @Nullable TextureSheet findSheet() {
-        Future<TextureSheet> current = this.parsing;
+    @Nullable SpriteSheet findSheet() {
+        Future<SpriteSheet> current = this.parsing;
 
         if (current != null && current.isDone()) {
             this.parsing = null;
@@ -329,10 +329,10 @@ final class EmbeddedAnim {
     /**
      * Builds the anim bytes once, on the parser, and parses them.
      *
-     * @return the texture sheet
+     * @return the sprite sheet
      * @throws Exception if the builder throws or the bytes are no anim
      */
-    private @NotNull TextureSheet build() throws Exception {
+    private @NotNull SpriteSheet build() throws Exception {
         byte[] data = this.built;
 
         if (data == null && this.builder != null) {

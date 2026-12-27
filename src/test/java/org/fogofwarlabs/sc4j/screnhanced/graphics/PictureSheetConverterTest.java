@@ -2,7 +2,7 @@ package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
 import org.fogofwarlabs.sc4j.engine.resource.graphics.Palette;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.Picture;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.PixelLayer;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.PixelStorage;
 import org.fogofwarlabs.sc4j.scr.data.format.image.AnimFile;
 import org.fogofwarlabs.sc4j.scr.data.format.image.GrpFile;
 import org.jetbrains.annotations.NotNull;
@@ -59,8 +59,8 @@ final class PictureSheetConverterTest {
             }
         }
 
-        Picture picture = new Picture(side * 2, side, PixelLayer.ofRgba(colors));
-        Picture teamColor = new Picture(side * 2, side, PixelLayer.ofRgba(team));
+        Picture picture = new Picture(PixelStorage.ofRgba(side * 2, side, colors));
+        Picture teamColor = new Picture(PixelStorage.ofRgba(side * 2, side, team));
         SheetLayout layout = SheetLayout.create(side * 2, side, side, side, SheetLayout.ALL_FRAMES, 1, scale, SheetLayout.NO_ANCHOR,
                                                 SheetLayout.NO_ANCHOR);
 
@@ -121,14 +121,14 @@ final class PictureSheetConverterTest {
         }
 
         byte[] coverage = new byte[TILE_SIZE * TILE_SIZE];
-        byte[] pixels = converter.quantizeTile(new Picture(side, side, PixelLayer.ofRgba(colors)), coverage);
+        byte[] pixels = converter.quantizeTile(new Picture(PixelStorage.ofRgba(side, side, colors)), coverage);
 
         Assertions.assertEquals(PictureSheetConverter.LAST_COLOR_INDEX, pixels[0] & BYTE_MASK);
         Assertions.assertEquals(1, coverage[TILE_SIZE / 2 - 1]);
         Assertions.assertEquals(0, coverage[TILE_SIZE / 2]);
         Assertions.assertEquals(0, pixels[TILE_SIZE - 1]);
 
-        Picture uneven = new Picture(TILE_SIZE + 1, TILE_SIZE, PixelLayer.ofRgba(new int[(TILE_SIZE + 1) * TILE_SIZE]));
+        Picture uneven = new Picture(PixelStorage.ofRgba(TILE_SIZE + 1, TILE_SIZE, new int[(TILE_SIZE + 1) * TILE_SIZE]));
 
         Assertions.assertThrows(IllegalArgumentException.class, () -> converter.quantizeTile(uneven, new byte[TILE_SIZE * TILE_SIZE]));
     }

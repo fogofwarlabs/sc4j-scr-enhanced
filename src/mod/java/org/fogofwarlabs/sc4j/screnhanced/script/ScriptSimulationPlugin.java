@@ -21,7 +21,6 @@ import org.fogofwarlabs.sc4j.scr.game.save.SaveGameContext;
 import org.fogofwarlabs.sc4j.scr.game.save.SaveGameUtils;
 import org.fogofwarlabs.sc4j.scr.game.save.SaveLayout;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
-import org.fogofwarlabs.sc4j.scr.game.state.GameSetup;
 import org.fogofwarlabs.sc4j.scr.game.trigger.ScrTriggerContext;
 import org.fogofwarlabs.sc4j.scr.game.unit.Unit;
 import org.fogofwarlabs.sc4j.screnhanced.graphics.*;
@@ -67,8 +66,8 @@ import java.util.Map;
  * Once the script started, the game can be saved in the extended layout ({@link ExtendedSaveLayout}), with the script's source and its state
  * as trailer parts ({@link #createSaveParts}); a game whose script stopped saves without the machine's memory. A game loaded from such a file
  * gets a plugin that waits for its state ({@link #createLoaded}): until the saved state is read ({@link #readSavedState}) it runs no frame,
- * hears no event, decides nothing and takes no mod command. The replay of a loaded game is not recorded, nor the replay of a game that was
- * saved: a replay holds no Save Game command, while the save changes the game and the script hears it.
+ * hears no event, decides nothing and takes no mod command. A replay of a loaded game holds the saved game, from which its playback creates
+ * such a plugin as well, and a replay of a saved game saves again where the game was saved.
  */
 public final class ScriptSimulationPlugin implements ScrSimulationPlugin, SnapshotContributor, StateHashContributor, ImageReplacementSource,
                                                      TerrainReplacementSource, ConsoleSettingsSource, ExtendedSaveState {
@@ -106,11 +105,6 @@ public final class ScriptSimulationPlugin implements ScrSimulationPlugin, Snapsh
     private int lastFrame;
 
     /**
-     * Whether the game was saved ({@link #createSaveParts}), so its replay is not recorded.
-     */
-    private boolean saved;
-
-    /**
      * Whether the plugin of a loaded game waits for its saved state ({@link #readSavedState}).
      */
     private boolean awaitingState;
@@ -140,8 +134,6 @@ public final class ScriptSimulationPlugin implements ScrSimulationPlugin, Snapsh
 
         this.started   = false;
         this.lastFrame = 0;
-
-        this.saved = false;
 
         this.awaitingState = false;
         this.pendingState  = null;
@@ -366,25 +358,9 @@ public final class ScriptSimulationPlugin implements ScrSimulationPlugin, Snapsh
     }
 
     /**
-     * Tells whether the replay of the live game is recorded while this plugin runs it; a replay is recorded only when every plugin allows it
-     * ({@link Game#isReplayAllowed()}), so a plugin whose game a replay would not play back returns {@code false}. The SC:R mod asks when it
-     * writes the replay of a live game.
-     * <p>
-     * The replay of a game loaded from a saved game ({@link GameSetup#getSavedGameStart()}) is not recorded, nor the replay of a game that was
-     * saved ({@link #createSaveParts}).
-     *
-     * @return {@code true} if the replay is recorded, {@code false} otherwise
-     */
-    @Override
-    public boolean allowsReplay() {
-        return this.game.getSetup().getSavedGameStart() == null && !this.saved;
-    }
-
-    /**
      * Creates the tagged trailer parts of the plugin's state, before anything of the game is written or changed.
      * <p>
-     * Marks the game as saved, so its replay is not recorded ({@link #allowsReplay()}): the save goes on and changes the game even if the parts
-     * cannot be created. Creates the source part ({@link ExtendedSaveLayout#SOURCE_PART}) and the state part ({@link ExtendedSaveLayout#STATE_PART},
+     * Creates the source part ({@link ExtendedSaveLayout#SOURCE_PART}) and the state part ({@link ExtendedSaveLayout#STATE_PART},
      * {@link ScriptSaveState}).
      *
      * @param context the running game
@@ -396,8 +372,6 @@ public final class ScriptSimulationPlugin implements ScrSimulationPlugin, Snapsh
         if (!this.allowsSave() || this.awaitingState) {
             throw Exceptions.newIllegalStateException("The script of the game cannot be saved now.");
         }
-
-        this.saved = true;
 
         Map<String, byte[]> parts = new LinkedHashMap<>();
 

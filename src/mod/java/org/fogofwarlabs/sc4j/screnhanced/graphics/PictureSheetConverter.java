@@ -320,7 +320,7 @@ public final class PictureSheetConverter {
 
                 for (int y = mapY * blockHeight; y < (mapY + 1) * blockHeight; y++) {
                     for (int x = mapX * blockWidth; x < (mapX + 1) * blockWidth; x++) {
-                        int color = picture.getColor().getValue(y * picture.getWidth() + x);
+                        int color = picture.getColor().getValue(x, y);
                         int pixelAlpha = color >>> ALPHA_SHIFT;
 
                         alpha += pixelAlpha;

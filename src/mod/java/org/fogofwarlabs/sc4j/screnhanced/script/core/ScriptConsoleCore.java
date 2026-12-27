@@ -17,9 +17,7 @@ import java.util.List;
  * memory gives, the script's setting winning for each item it set. The functions run in shared and local code; shared code sets the console of
  * every machine, local code only the local one. They change no game state.
  * <p>
- * {@code setVisible(visible)} (shows or hides every console part) and {@code isVisible()} (any part shown); {@code setMinimapOnly(minimapOnly)}
- * and {@code isMinimapOnly()} (deprecated, removed in 0.4.0: only the minimap, the text box and the message lines shown, or the other parts
- * shown again);
+ * {@code setVisible(visible)} (shows or hides every console part) and {@code isVisible()} (any part shown);
  * {@code setDialogVisible(part, visible)} and {@code isDialogVisible(part)} for the console parts: the dialogs of
  * {@link ScrConsolePlacement.Dialog} in order, then the readouts of {@link ScrConsolePlacement.Readout} in order, then the console art
  * ({@value #ART_PART});
@@ -85,12 +83,6 @@ final class ScriptConsoleCore {
             return null;
         });
         namespace.define("isVisible", 0, call -> this.settings.isConsoleVisible());
-        namespace.define("setMinimapOnly", 1, call -> {
-            this.settings.setMinimapOnly(call.getBoolean(0));
-
-            return null;
-        });
-        namespace.define("isMinimapOnly", 0, call -> this.settings.isMinimapOnly());
         namespace.define("setDialogVisible", 2, call -> {
             int part = readPart(call);
             boolean visible = call.getBoolean(1);

@@ -98,6 +98,10 @@ Such a computer has the slot's map race. Where the map lets the player choose, i
 
 In the in-game chat line, Left and Right move the caret, Home and End jump to the start and the end, and Shift extends the selection. While the chat line takes these keys, they do not scroll the map.
 
+### Continue a replay
+
+In a replay, `/save <player> <name>` saves the replayed game at that moment. Load Game continues it as that player, `1` to `8`. The replay plays on.
+
 ## Install
 
 1. Install [SC4J](https://github.com/fogofwarlabs/sc4j).

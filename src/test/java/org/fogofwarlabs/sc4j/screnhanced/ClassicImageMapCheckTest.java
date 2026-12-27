@@ -1,6 +1,6 @@
 package org.fogofwarlabs.sc4j.screnhanced;
 
-import org.fogofwarlabs.sc4j.engine.resource.graphics.TextureSheet;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteSheet;
 import org.fogofwarlabs.sc4j.scr.content.ScrRaceIds;
 import org.fogofwarlabs.sc4j.scr.core.test.ExternalInput;
 import org.fogofwarlabs.sc4j.scr.core.test.RequiresInstallation;
@@ -15,6 +15,7 @@ import org.fogofwarlabs.sc4j.scr.game.sprite.SpriteImage;
 import org.fogofwarlabs.sc4j.scr.game.sprite.SpriteImagePool;
 import org.fogofwarlabs.sc4j.scr.game.state.GameData;
 import org.fogofwarlabs.sc4j.scr.game.test.LiveMapGameScenario;
+import org.fogofwarlabs.sc4j.screnhanced.graphics.ImageFileScenario;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -158,7 +159,7 @@ final class ClassicImageMapCheckTest {
 
                 if (animation != null) {
                     for (int scale : new int[]{HD_SCALE, HD2_SCALE}) {
-                        TextureSheet sheet = animation.findSheet(scale);
+                        SpriteSheet sheet = animation.findSheet(scale);
 
                         while (sheet == null && System.nanoTime() < deadline) {
                             Thread.onSpinWait();
@@ -166,7 +167,8 @@ final class ClassicImageMapCheckTest {
                         }
 
                         found.add("image " + image.getImageTypeId() + " scale " + scale + ": " +
-                                  (sheet == null ? "no anim" : sheet.getFrameCount() + " frames, " + sheet.getUnitsPerTexel() + " units per texel") +
+                                  (sheet == null ? "no anim" : sheet.getLayout().getFrameCount() + " frames, " +
+                                                               ImageFileScenario.getUnitsPerTexel(sheet) + " units per texel") +
                                   (plugin.findImageSheet(image) == null ? "" : ", with a GRP"));
                     }
                 }
