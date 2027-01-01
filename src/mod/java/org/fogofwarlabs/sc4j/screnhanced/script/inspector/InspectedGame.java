@@ -1,14 +1,11 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.inspector;
 
 import org.fogofwarlabs.sc4j.engine.script.ScriptDebugger;
-import org.fogofwarlabs.sc4j.engine.script.ScriptException;
 import org.fogofwarlabs.sc4j.engine.script.inspector.ScriptInspectorContext;
 import org.fogofwarlabs.sc4j.engine.script.inspector.ScriptInspectorTarget;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
-import org.fogofwarlabs.sc4j.screnhanced.script.runtime.ScriptConsole;
-import org.fogofwarlabs.sc4j.screnhanced.script.runtime.ScriptRuntime;
+import org.fogofwarlabs.sc4j.screnhanced.script.runtime.MapScript;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
@@ -17,61 +14,16 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Represents a game as a target of the engine's script inspector: its script runtime, the console on it and the execution contexts that
- * DevTools evaluates in. A single-player game has a context of shared code, the default one, and a context of local code; any other game,
- * such as a replay, has the local context only. The prelude files are the host's own code.
+ * Represents a game as a target of the engine's script inspector: its map script and the execution contexts that DevTools evaluates in. A
+ * single-player game has a context of shared code, the default one, and a context of local code; any other game, such as a replay, has the local
+ * context only. The files of the script API are the host's own code. A tick in which the debugger paused is not stopped, whatever its duration.
  */
 final class InspectedGame implements ScriptInspectorTarget {
     private static final @NotNull String NAME = "SC:R Enhanced script";
 
-    private static final @NotNull String SHARED_NAME = "Shared code";
-    private static final @NotNull String LOCAL_NAME = "Local code";
-
-    private static final @NotNull String PRELUDE_FOLDER = "prelude/";
-
-    /**
-     * Represents an execution context of the console: console code runs in it as shared or as local code; an inspection always runs as local
-     * code.
-     */
-    private static final class ConsoleContext implements ScriptInspectorContext {
-        private final @NotNull ScriptConsole console;
-        private final boolean local;
-
-        private ConsoleContext(@NotNull ScriptConsole console, boolean local) {
-            this.console = console;
-            this.local   = local;
-        }
-
-        /**
-         * @return the name of the context
-         */
-        @Override
-        public @NotNull String getName() {
-            return this.local ? LOCAL_NAME : SHARED_NAME;
-        }
-
-        /**
-         * Runs console code in the scope object of the context. The inspector calls it on the host's thread between the calls of the machine, or
-         * on any thread within a pause of the debugger.
-         *
-         * @param debugger   the debugger of the target's machine
-         * @param inspection whether the code only reads values
-         * @param call       the code, which operates the debugger
-         * @param <T>        the type of the result
-         * @return the result of the code
-         * @throws ScriptException       if the code runs out of memory or budget
-         * @throws IllegalStateException if the machine is closed
-         */
-        @Override
-        public <T> @Nullable T run(@NotNull ScriptDebugger debugger, boolean inspection, @NotNull ConsoleCall<T> call) throws ScriptException {
-            return this.console.run(this.local || inspection, call::run);
-        }
-    }
-
-
     private final @NotNull Game game;
-    private final @NotNull ScriptRuntime runtime;
-    private final @NotNull ScriptConsole console;
+    private final @NotNull MapScript script;
+    private final @NotNull ScriptDebugger debugger;
     private final boolean shared;
 
     private final @NotNull Map<String, String> sources;
@@ -82,23 +34,23 @@ final class InspectedGame implements ScriptInspectorTarget {
     /**
      * Creates an {@link InspectedGame} instance with its execution contexts.
      *
-     * @param game    the game
-     * @param runtime the script runtime of the game
-     * @param console the console on the runtime
-     * @param shared  whether the game is a single-player game, whose console runs shared code by default
+     * @param game     the game
+     * @param script   the map script of the game
+     * @param debugger the debugger of the script machine
+     * @param shared   whether the game is a single-player game, whose console runs shared code by default
      */
-    InspectedGame(@NotNull Game game, @NotNull ScriptRuntime runtime, @NotNull ScriptConsole console, boolean shared) {
-        this.game    = game;
-        this.runtime = runtime;
-        this.console = console;
-        this.shared  = shared;
+    InspectedGame(@NotNull Game game, @NotNull MapScript script, @NotNull ScriptDebugger debugger, boolean shared) {
+        this.game     = game;
+        this.script   = script;
+        this.debugger = debugger;
+        this.shared   = shared;
 
         this.sources  = new LinkedHashMap<>();
-        this.contexts = shared ? List.of(new ConsoleContext(console, false), new ConsoleContext(console, true))
-                               : List.of(new ConsoleContext(console, true));
+        this.contexts = shared ? List.of(script.createConsoleContext(false), script.createConsoleContext(true))
+                               : List.of(script.createConsoleContext(true));
 
-        for (Map.Entry<String, byte[]> script : runtime.getScripts().entrySet()) {
-            this.sources.put(script.getKey(), new String(script.getValue(), StandardCharsets.UTF_8));
+        for (Map.Entry<String, byte[]> source : script.getScripts().entrySet()) {
+            this.sources.put(source.getKey(), new String(source.getValue(), StandardCharsets.UTF_8));
         }
 
         this.announced = false;
@@ -117,7 +69,7 @@ final class InspectedGame implements ScriptInspectorTarget {
      */
     @Override
     public @NotNull ScriptDebugger getDebugger() {
-        return this.console.getDebugger();
+        return this.debugger;
     }
 
     /**
@@ -137,14 +89,14 @@ final class InspectedGame implements ScriptInspectorTarget {
     }
 
     /**
-     * Tells whether a file belongs to the host's own code.
+     * Checks whether a file belongs to the host's own code.
      *
      * @param fileName the file name, as the machine evaluated the file
      * @return {@code true} if the file is of the host's own code, {@code false} otherwise; by default {@code false}
      */
     @Override
     public boolean isHostFile(@NotNull String fileName) {
-        return fileName.startsWith(PRELUDE_FOLDER);
+        return this.script.isHostFile(fileName);
     }
 
     /**
@@ -155,10 +107,10 @@ final class InspectedGame implements ScriptInspectorTarget {
     }
 
     /**
-     * @return the script runtime of the game
+     * @return the map script of the game
      */
-    @NotNull ScriptRuntime getRuntime() {
-        return this.runtime;
+    @NotNull MapScript getScript() {
+        return this.script;
     }
 
     /**
@@ -180,5 +132,16 @@ final class InspectedGame implements ScriptInspectorTarget {
      */
     void setAnnounced() {
         this.announced = true;
+    }
+
+
+    /**
+     * Called when the debugger pauses the machine, on the thread of the machine and before the connections receive the pause. A breakpoint whose
+     * condition is {@code false} does not pause. The call of the machine continues after the pause, so its duration includes the pause. The running
+     * tick refuses a stop from then on.
+     */
+    @Override
+    public void onPaused() {
+        this.game.getEngineGame().getTickRunner().refuseStop();
     }
 }

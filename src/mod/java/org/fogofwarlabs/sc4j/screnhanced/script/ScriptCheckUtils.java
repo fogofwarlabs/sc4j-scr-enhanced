@@ -1,6 +1,8 @@
 package org.fogofwarlabs.sc4j.screnhanced.script;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.base.file.LocalFile;
+import org.fogofwarlabs.sc4j.base.file.LocalFolder;
 import org.fogofwarlabs.sc4j.engine.script.ScriptException;
 import org.fogofwarlabs.sc4j.engine.script.ScriptMachine;
 import org.fogofwarlabs.sc4j.engine.script.ScriptMachineSettings;
@@ -19,8 +21,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.*;
 import java.util.regex.Pattern;
 
@@ -113,8 +113,8 @@ public final class ScriptCheckUtils {
      * @return the findings: the manifest and the folder first, then the scripts and the resources by name, each by line
      * @throws IOException if the path is not a folder or a file of it cannot be read
      */
-    public static @NotNull List<@NotNull ScriptFinding> check(@NotNull ScriptHost host, @NotNull Path folder) throws IOException {
-        if (!Files.isDirectory(folder)) {
+    public static @NotNull List<@NotNull ScriptFinding> check(@NotNull ScriptHost host, @NotNull LocalFolder folder) throws IOException {
+        if (!folder.exists()) {
             throw Exceptions.newIOException("The script folder {0} is not a folder.", folder);
         }
 
@@ -177,11 +177,11 @@ public final class ScriptCheckUtils {
      *
      * @return the manifest, or {@code null} if the folder has none or it is not valid
      */
-    private static @Nullable ScriptManifest checkManifest(@NotNull Path folder, @NotNull Map<String, byte[]> scripts,
+    private static @Nullable ScriptManifest checkManifest(@NotNull LocalFolder folder, @NotNull Map<String, byte[]> scripts,
                                                           @NotNull List<ScriptFinding> findings) throws IOException {
-        Path manifestFile = folder.resolve(ScriptManifest.FILE_NAME);
+        LocalFile manifestFile = folder.getFile(ScriptManifest.FILE_NAME);
 
-        if (!Files.isRegularFile(manifestFile)) {
+        if (!manifestFile.exists()) {
             findings.add(new ScriptFinding(ScriptManifest.FILE_NAME, ScriptFinding.NO_LINE, Severity.ERROR,
                                            Exceptions.format("The script folder has no {0}.", ScriptManifest.FILE_NAME)));
 
@@ -191,7 +191,7 @@ public final class ScriptCheckUtils {
         ScriptManifest manifest;
 
         try {
-            manifest = ScriptManifest.parse(Files.readAllBytes(manifestFile));
+            manifest = ScriptManifest.parse(manifestFile.readAllBytes());
         } catch (IOException exception) {
             findings.add(new ScriptFinding(ScriptManifest.FILE_NAME, ScriptFinding.NO_LINE, Severity.ERROR, exception.getMessage()));
 
@@ -245,7 +245,7 @@ public final class ScriptCheckUtils {
                 findings.addAll(scriptFindings);
             }
         } finally {
-            host.closeMachine(machine);
+            machine.close();
         }
     }
 
@@ -419,7 +419,8 @@ public final class ScriptCheckUtils {
 
         if (isCoreDat(member.getObject())) {
             if (ScriptDatTables.findTable(name) == null) {
-                findings.add(new ScriptFinding(scriptName, property.getLine(), Severity.ERROR, Exceptions.format("core.dat has no table {0}.", name)));
+                findings.add(new ScriptFinding(scriptName, property.getLine(), Severity.ERROR,
+                                               Exceptions.format("core.dat has no table {0}.", name)));
             }
 
             return;
@@ -486,7 +487,8 @@ public final class ScriptCheckUtils {
         }
 
         findings.add(new ScriptFinding(scriptName, property.getLine(), Severity.ERROR,
-                                       Exceptions.format("local.{0} throws in {1}, which is shared code: read it in a local hook (onLocal*, onRender).",
+                                       Exceptions.format("local.{0} throws in {1}, which is shared code: read it in a local hook " +
+                                                         "(onLocal*, onRender).",
                                                          property.getName(), place)));
     }
 

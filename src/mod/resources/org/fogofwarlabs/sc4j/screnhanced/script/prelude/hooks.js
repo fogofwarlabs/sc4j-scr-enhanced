@@ -72,6 +72,7 @@ definePreludeArea(function (core, prelude) {
     var BULLET_FIELDS = ['frame', 'bullet', 'weapon', 'player', 'source', 'target', 'targetPosition'];
     var LOCAL_KEY_FIELDS = ['key', 'modifiers', 'mousePosition'];
     var LOCAL_BUTTON_FIELDS = ['button', 'modifiers', 'mousePosition'];
+    var LOCAL_WHEEL_FIELDS = ['delta', 'modifiers', 'mousePosition'];
     var COMMAND_BUTTON_FIELDS = ['buttonSet', 'button', 'position', 'condition', 'conditionValue', 'action', 'actionValue', 'queued', 'hotkey'];
 
     // Copies methods onto a prototype.
@@ -260,8 +261,8 @@ definePreludeArea(function (core, prelude) {
         }
     };
 
-    // The local inputs: the key or button, the modifier mask and the map position under the pointer, or null while unknown; the chat line.
-    // consume() keeps the press or the chat line from the game: it marks the record consumed, which the entry point returns.
+    // The local inputs: the key, button or wheel turn, the modifier mask and the map position under the pointer, or null while unknown; the chat
+    // line. consume() keeps the press, the turn or the chat line from the game: it marks the record consumed, which the entry point returns.
     var consumeMethods = {
         consume: function () {
             this.record.consumed = true;
@@ -305,6 +306,14 @@ definePreludeArea(function (core, prelude) {
         return fields;
     }
 
+    function readWheelFields(record) {
+        var fields = readInputFields(record);
+
+        fields.delta = record.delta;
+
+        return fields;
+    }
+
     // The command card button of a press or a target: its set, the button of the set's table (null for none), its position, condition and
     // action with their values, and whether Shift was held and a hotkey pressed it; a target also has the targeted unit (null for the
     // ground) and the targeted map position.
@@ -327,6 +336,7 @@ definePreludeArea(function (core, prelude) {
         KeyUp: {fields: LOCAL_KEY_FIELDS, read: readKeyFields, methods: modifierMethods},
         MouseDown: {fields: LOCAL_BUTTON_FIELDS, read: readButtonFields, methods: modifierMethods},
         MouseUp: {fields: LOCAL_BUTTON_FIELDS, read: readButtonFields, methods: modifierMethods},
+        MouseWheel: {fields: LOCAL_WHEEL_FIELDS, read: readWheelFields, methods: modifierMethods},
         Chat: {
             fields: ['text'],
             read: function (record) {

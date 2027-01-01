@@ -79,7 +79,8 @@ jobs:
             runner: ubuntu-24.04-arm
           - platform: macos-arm64
             runner: macos-latest
-    runs-on: ${{ matrix.runner }}
+    # GitHub has too few macOS machines: a repeated macOS job runs on the Mac of the project, which also repeats the jobs without a machine.
+    runs-on: ${{ matrix.runner == 'macos-latest' && github.run_attempt > 1 && github.repository_owner == 'fogofwarlabs' && 'sc4j-mac' || matrix.runner }}
     timeout-minutes: 120
     defaults:
       run:

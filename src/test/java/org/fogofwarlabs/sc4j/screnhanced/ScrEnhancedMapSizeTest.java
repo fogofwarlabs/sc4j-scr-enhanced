@@ -1,6 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced;
 
 import org.fogofwarlabs.sc4j.base.binary.LittleEndianUtils;
+import org.fogofwarlabs.sc4j.base.file.LocalFile;
 import org.fogofwarlabs.sc4j.scr.data.format.chk.ChkFile;
 import org.fogofwarlabs.sc4j.scr.data.format.mpq.MpqArchive;
 import org.fogofwarlabs.sc4j.scr.data.format.mpq.MpqCryptoUtils;
@@ -202,13 +203,13 @@ final class ScrEnhancedMapSizeTest {
 
         try (URLClassLoader loader = new URLClassLoader(new URL[]{jar.toUri().toURL()}, shared)) {
             Class<?> archiveClass = loader.loadClass(ARCHIVE_CLASS_NAME);
-            Method open = archiveClass.getMethod("open", Path.class);
+            Method open = archiveClass.getMethod("open", LocalFile.class);
             Method readFile = archiveClass.getMethod("readFile", String.class);
 
             Assertions.assertSame(loader, archiveClass.getClassLoader());
 
             try {
-                return (byte[]) readFile.invoke(open.invoke(null, map), SCENARIO_NAME);
+                return (byte[]) readFile.invoke(open.invoke(null, LocalFile.of(map)), SCENARIO_NAME);
             } catch (InvocationTargetException exception) {
                 if (exception.getCause() instanceof Exception cause) {
                     throw cause;

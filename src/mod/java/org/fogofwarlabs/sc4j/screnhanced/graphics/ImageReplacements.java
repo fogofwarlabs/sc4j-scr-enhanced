@@ -1,6 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.base.work.WorkLane;
 import org.fogofwarlabs.sc4j.base.work.WorkScope;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
@@ -27,16 +28,17 @@ import java.util.function.Supplier;
  * overlay, draw the unit's graphics too. A unit's graphics win over those of the image type.
  * <p>
  * A unit's graphics last while its unit pool slot holds the same unit (the slot is allocated and keeps its generation), its death animation
- * included; {@link #removeFreedUnits()} forgets those of freed slots. The replacements change only what is drawn, never the simulation.
+ * included; {@link #removeFreedUnits()} removes those of freed slots. The replacements change only what is drawn, never the simulation.
  * <p>
- * One image of the image pool takes graphics, a frame and a draw function of its own while its slot holds the same image (the slot keeps its
- * generation, {@link SpriteImagePool#getGeneration(int)}). Its graphics win over those of its unit and of its image type. Its frame and its
- * draw function last until the image's own drawn frame, or its own draw function, changes: the next change of the image's own state replaces
- * them, as for an EUD write of the image's entry ({@link ClassicImageGraphics}). A held frame ({@link #holdImageFrame}) stays through those
- * changes until it is released.
+ * One image of the image pool may have graphics, a frame and a draw function of its own while its slot holds the same image (the slot keeps its
+ * generation, {@link SpriteImagePool#getGeneration(int)}). Its graphics win over those of its unit and of its image type. Its frame and its draw
+ * function last until the image's own drawn frame, or its own draw function, changes: the next change of the image's own state replaces them, as for
+ * an EUD write of the image's entry ({@link ClassicImageGraphics}). A held frame ({@link #holdImageFrame}) stays through those changes until it is
+ * released.
  * <p>
  * The GRPs and anims are read from byte ranges that are not copied ({@link #readGrp}, {@link #readAnim}); the parsed anims of the game are kept
- * within {@code 256} MiB, as those of the classic image graphics.
+ * within {@code 256} MiB, as those of the classic image graphics. The sprite sheets of picture sheets ({@link #createSheetGraphics}) are kept as
+ * long as their graphics and are not part of these {@code 256} MiB.
  * <p>
  * One image may play frame sets ({@link #playImage}): from the game frame of the call, each frame set is drawn for a number of game frames, of
  * the image's own graphics or of other graphics, then the image draws its own frame and graphics again, or the frame sets start over for a
@@ -376,6 +378,23 @@ public final class ImageReplacements {
     }
 
     /**
+     * Finds the image a shadow image is the shadow of: the main image of its sprite.
+     *
+     * @param image an image of a sprite
+     * @return the main image, or {@code null} if the image is no shadow image below another main image
+     */
+    private static @Nullable SpriteImage findShadowedImage(@NotNull SpriteImage image) {
+        if (image.getModifier() != SpriteImage.MODIFIER_SHADOW) {
+            return null;
+        }
+
+        Sprite sprite = image.getSprite();
+        SpriteImage main = sprite == null ? null : sprite.getMainImage();
+
+        return main == null || main == image || main.getModifier() == SpriteImage.MODIFIER_SHADOW ? null : main;
+    }
+
+    /**
      * Checks whether a sprite is the sprite of a unit or of its subunit.
      */
     private static boolean isUnitSprite(@NotNull Unit unit, @NotNull Sprite sprite) {
@@ -394,6 +413,10 @@ public final class ImageReplacements {
     private final @NotNull IntSupplier frames;
     private final @NotNull IntPredicate turning;
 
+    /**
+     * The serial lane that parses the anims and converts the picture sheets.
+     */
+    private final @NotNull WorkLane parser;
     private final EmbeddedAnim.@NotNull Cache animations;
 
     /**
@@ -430,7 +453,7 @@ public final class ImageReplacements {
     /**
      * Creates an {@link ImageReplacements} instance without replacements over the native image types, whose plays stay at their first frame set.
      *
-     * @param work  the work scope that the anims are parsed in
+     * @param work  the work scope that the sprite sheets are prepared in
      * @param units the game's unit pool, {@code null} before the game has one
      */
     public ImageReplacements(@NotNull WorkScope work, @NotNull Supplier<@Nullable UnitPool> units) {
@@ -440,12 +463,12 @@ public final class ImageReplacements {
     /**
      * Creates an {@link ImageReplacements} instance without replacements.
      *
-     * @param work           the work scope that the anims are parsed in
+     * @param work           the work scope that the sprite sheets are prepared in
      * @param units          the game's unit pool, {@code null} before the game has one
      * @param sprites        the game's sprite pool, which holds the sprites of remains; {@code null} before the game has one
      * @param frames         the game's current frame, which times the plays
      * @param imageTypeCount the number of image types that take graphics, the native ones first
-     * @param turning        tells whether an image type has Graphic Turns, which makes graphics of unknown frame sets turn
+     * @param turning        returns whether an image type has Graphic Turns, which makes graphics of unknown frame sets turn
      */
     public ImageReplacements(@NotNull WorkScope work,
                              @NotNull Supplier<@Nullable UnitPool> units, @NotNull Supplier<@Nullable SpritePool> sprites,
@@ -455,7 +478,8 @@ public final class ImageReplacements {
         this.frames  = frames;
         this.turning = turning;
 
-        this.animations = new EmbeddedAnim.Cache(EmbeddedAnim.createParser(work), ClassicImageGraphics.ANIMATION_BUDGET);
+        this.parser     = EmbeddedAnim.createParser(work);
+        this.animations = new EmbeddedAnim.Cache(this.parser, ClassicImageGraphics.ANIMATION_BUDGET);
 
         this.typeGraphics     = new ImageGraphics[imageTypeCount];
         this.typeAnimations   = new Playback[imageTypeCount];
@@ -512,8 +536,8 @@ public final class ImageReplacements {
     }
 
     /**
-     * Creates the graphics of frames of a sheet ({@link ImageGraphics#ofSheet}): the GRP made already, and an anim built on a worker thread when
-     * it is first drawn ({@link PictureSheetConverter#createAnim}), whose parsed sheet is kept within the anim budget of the game.
+     * Creates the graphics of frames of a sheet ({@link ImageGraphics#ofSheet}): the GRP made already, and a sprite sheet created on a worker
+     * thread when it is first drawn ({@link PictureSheetConverter#createSheet}).
      *
      * @param sheet     the sheet
      * @param frames    the sheet frame of each frame of the graphics
@@ -525,19 +549,16 @@ public final class ImageReplacements {
     public @NotNull ImageGraphics createSheetGraphics(@NotNull PictureSheet sheet, int @NotNull [] frames, byte @NotNull [] grp,
                                                       byte @Nullable [] shadowGrp) throws IOException {
         int scale = sheet.getLayout().getScale() == EmbeddedAnim.HD_SCALE ? EmbeddedAnim.HD_SCALE : EmbeddedAnim.HD2_SCALE;
-        int[] copied = frames.clone();
         ImageGraphics shadow = null;
 
         if (shadowGrp != null) {
-            ImageAnim shadowAnim = new ImageAnim(sheet.getName(), scale,
-                                                 new EmbeddedAnim(() -> PictureSheetConverter.createAnim(sheet, copied, true), this.animations));
+            ImageAnim shadowAnim = new ImageAnim(sheet.getName(), scale, new PreparedPictureSheet(sheet, frames, true, this.parser));
 
             shadow = ImageGraphics.ofSheet(ImageGrp.read(shadowGrp, 0, shadowGrp.length, sheet.getName()), shadowAnim,
                                            sheet.getLayout().getDirections(), null);
         }
 
-        ImageAnim anim = new ImageAnim(sheet.getName(), scale,
-                                       new EmbeddedAnim(() -> PictureSheetConverter.createAnim(sheet, copied, false), this.animations));
+        ImageAnim anim = new ImageAnim(sheet.getName(), scale, new PreparedPictureSheet(sheet, frames, false, this.parser));
 
         return ImageGraphics.ofSheet(ImageGrp.read(grp, 0, grp.length, sheet.getName()), anim, sheet.getLayout().getDirections(), shadow);
     }
@@ -638,18 +659,8 @@ public final class ImageReplacements {
      * @return the main image, or {@code null} if the image follows none
      */
     private @Nullable SpriteImage findShadowMain(@NotNull SpriteImage image) {
-        if (image.getModifier() != SpriteImage.MODIFIER_SHADOW) {
-            return null;
-        }
-
-        Sprite sprite = image.getSprite();
-        SpriteImage main = sprite == null ? null : sprite.getMainImage();
-
-        if (main == null || main == image || main.getModifier() == SpriteImage.MODIFIER_SHADOW) {
-            return null;
-        }
-
-        ImageGraphics graphics = this.findGraphics(main);
+        SpriteImage main = findShadowedImage(image);
+        ImageGraphics graphics = main == null ? null : this.findGraphics(main);
 
         return graphics != null && graphics.isSheet() ? main : null;
     }
@@ -756,12 +767,7 @@ public final class ImageReplacements {
     public void replaceUnitImage(@NotNull Unit unit, int imageTypeId, @NotNull ImageGraphics graphics) {
         this.requireImageTypeId(imageTypeId);
 
-        UnitPool pool = this.requireUnitPool();
-
-        if (!pool.isAllocated(unit.getIndex())) {
-            throw Exceptions.newIllegalArgumentException("The unit slot {0} is not allocated.", unit.getIndex());
-        }
-
+        UnitPool pool = this.requireUnitPool(unit);
         UnitReplacement replacement = this.findUnitReplacement(unit, imageTypeId);
 
         if (replacement != null) {
@@ -843,12 +849,7 @@ public final class ImageReplacements {
     }
 
     private @NotNull UnitParts placeUnitParts(@NotNull Unit unit) {
-        UnitPool pool = this.requireUnitPool();
-
-        if (!pool.isAllocated(unit.getIndex())) {
-            throw Exceptions.newIllegalArgumentException("The unit slot {0} is not allocated.", unit.getIndex());
-        }
-
+        UnitPool pool = this.requireUnitPool(unit);
         UnitParts parts = this.findUnitParts(pool, unit);
 
         if (parts == null) {
@@ -871,7 +872,7 @@ public final class ImageReplacements {
     }
 
     /**
-     * Hears that a unit died: when the unit, or the image type of its sprite's main image, has remains graphics, the images its sprite gets from
+     * Called when a unit died: when the unit, or the image type of its sprite's main image, has remains graphics, the images its sprite gets from
      * now on draw them.
      *
      * @param unit the dying unit, which still holds its sprite
@@ -907,7 +908,7 @@ public final class ImageReplacements {
     }
 
     /**
-     * Hears that an image's iscript created a sprite: a sprite created by a sprite of remains is one too, every image of it drawing the remains
+     * Called when an image's iscript created a sprite: a sprite created by a sprite of remains is one too, every image of it drawing the remains
      * graphics.
      *
      * @param sprite       the sprite pool slot of the created sprite
@@ -1025,7 +1026,7 @@ public final class ImageReplacements {
     }
 
     /**
-     * Forgets the graphics of the units whose slot was freed or holds another unit, the overrides of the images whose slot was freed or holds
+     * Removes the graphics of the units whose slot was freed or holds another unit, the overrides of the images whose slot was freed or holds
      * another image, the sprites of remains whose slot was freed or holds another sprite, and the plays that ended.
      */
     public void removeFreedUnits() {
@@ -1094,6 +1095,7 @@ public final class ImageReplacements {
         List<Integer> remainsSlots = new ArrayList<>(this.remainsSprites.keySet());
 
         Collections.sort(remainsSlots);
+
         writer.writeInt(remainsSlots.size());
 
         for (int slot : remainsSlots) {
@@ -1114,6 +1116,7 @@ public final class ImageReplacements {
         List<Integer> imageSlots = new ArrayList<>(this.imageOverrides.keySet());
 
         Collections.sort(imageSlots);
+
         writer.writeInt(imageSlots.size());
 
         for (int slot : imageSlots) {
@@ -1197,6 +1200,7 @@ public final class ImageReplacements {
             RemainsSprite remains = new RemainsSprite(generation, deathImages, references.require(reader, ImageGraphics.class));
 
             System.arraycopy(deathGenerations, 0, remains.deathGenerations, 0, deathGenerations.length);
+
             this.remainsSprites.put(slot, remains);
         }
 
@@ -1266,14 +1270,10 @@ public final class ImageReplacements {
      * @return the graphics, or {@code null} if the image is no shadow image below another main image or neither has shadow graphics
      */
     private @Nullable ImageGraphics findShadowGraphics(@NotNull SpriteImage image) {
-        if (image.getModifier() != SpriteImage.MODIFIER_SHADOW) {
-            return null;
-        }
-
+        SpriteImage main = findShadowedImage(image);
         Sprite sprite = image.getSprite();
-        SpriteImage main = sprite == null ? null : sprite.getMainImage();
 
-        if (main == null || main == image || main.getModifier() == SpriteImage.MODIFIER_SHADOW) {
+        if (main == null || sprite == null) {
             return null;
         }
 
@@ -1417,11 +1417,23 @@ public final class ImageReplacements {
         }
     }
 
-    private @NotNull UnitPool requireUnitPool() {
+    /**
+     * Returns the game's unit pool after checking that it holds a unit.
+     *
+     * @param unit the unit
+     * @return the unit pool
+     * @throws IllegalArgumentException if the unit's slot is not allocated
+     * @throws IllegalStateException    if the game has no unit pool
+     */
+    private @NotNull UnitPool requireUnitPool(@NotNull Unit unit) {
         UnitPool pool = this.units.get();
 
         if (pool == null) {
             throw Exceptions.newIllegalStateException("The game has no unit pool.");
+        }
+
+        if (!pool.isAllocated(unit.getIndex())) {
+            throw Exceptions.newIllegalArgumentException("The unit slot {0} is not allocated.", unit.getIndex());
         }
 
         return pool;

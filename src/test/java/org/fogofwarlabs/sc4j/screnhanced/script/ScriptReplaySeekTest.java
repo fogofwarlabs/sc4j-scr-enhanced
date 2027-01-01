@@ -5,6 +5,7 @@ import org.fogofwarlabs.sc4j.engine.session.ReplayPlayer;
 import org.fogofwarlabs.sc4j.engine.timeline.Timeline;
 import org.fogofwarlabs.sc4j.scr.core.test.RequiresInstallation;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrGamePluginSystem;
+import org.fogofwarlabs.sc4j.scr.game.extension.ScrSimulationPluginSystem;
 import org.fogofwarlabs.sc4j.scr.game.replay.ScrReplayFormat;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
 import org.fogofwarlabs.sc4j.scr.game.test.GameResourcesExtension;
@@ -47,6 +48,7 @@ final class ScriptReplaySeekTest {
                                                       }
                                                   }
                                                   """;
+
     /**
      * The frames of the live game, and the ticks a seek back goes from and to, with a snapshot between them
      * ({@link ReplayPlayer#DEFAULT_SNAPSHOT_INTERVAL}).
@@ -76,8 +78,13 @@ final class ScriptReplaySeekTest {
         return player.getSimulation().getGame().computeStateHash();
     }
 
-    private static byte @NotNull [] capturePluginState(@NotNull ReplayPlayer player) throws IOException {
-        return SystemSnapshotScenario.captureSnapshot(player.getSimulation().getGame().getSystem(ScrGamePluginSystem.KEY));
+    private static byte @NotNull [] @NotNull [] capturePluginState(@NotNull ReplayPlayer player) throws IOException {
+        org.fogofwarlabs.sc4j.engine.game.Game game = player.getSimulation().getGame();
+
+        return new byte[][]{
+                SystemSnapshotScenario.captureSnapshot(game.getSystem(ScrSimulationPluginSystem.KEY)),
+                SystemSnapshotScenario.captureSnapshot(game.getSystem(ScrGamePluginSystem.KEY))
+        };
     }
 
 
@@ -92,7 +99,7 @@ final class ScriptReplaySeekTest {
 
         Assertions.assertNotNull(timeline, "the mod's game plugins leave a game without a script able to snapshot");
         Assertions.assertNull(ScriptMapGameScenario.findPlugin(game));
-        Assertions.assertTrue(Arrays.stream(game.getPlugins()).anyMatch(ClassicImageGraphics.class::isInstance));
+        Assertions.assertTrue(Arrays.stream(game.getGamePlugins().getPlugins()).anyMatch(ClassicImageGraphics.class::isInstance));
 
         player.seek(SEEK_FROM_TICK);
         player.seek(SEEK_TO_TICK);
@@ -130,7 +137,7 @@ final class ScriptReplaySeekTest {
         Assertions.assertEquals(1, timeline.getCosts().getRestoreCount());
         Assertions.assertSame(game, findGame(player), "the seek back restores the same game");
         Assertions.assertNotNull(plugin);
-        Assertions.assertFalse(plugin.getRuntime().isStopped());
+        Assertions.assertFalse(plugin.getScript().isStopped());
         Assertions.assertEquals(computeStateHash(straight), computeStateHash(player));
         Assertions.assertArrayEquals(capturePluginState(straight), capturePluginState(player));
 

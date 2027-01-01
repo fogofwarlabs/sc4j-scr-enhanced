@@ -11,7 +11,7 @@ import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrConsoleArt;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrConsolePlacement;
-import org.fogofwarlabs.sc4j.scr.game.extension.ScrGamePlugin;
+import org.fogofwarlabs.sc4j.scr.game.extension.ScrConsolePlugin;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrScreenOverlay;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.ClassicMemoryView;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.ClassicStorageChanges;
@@ -31,31 +31,30 @@ import java.util.function.Supplier;
  * console and its dialogs are shown over the game screen.
  * <p>
  * The dialogs are the dialog files of {@link ClassicDialogStructure#DIALOGS} at the addresses their pointers hold. A dialog whose rectangle was
- * written is moved to its left and top; a dialog whose picture size was written shows that picture, one palette index per pixel, rows from the
- * top, at its rectangle instead of its controls: the dialog is covered ({@link ScrConsolePlacement#coverDialog}), not drawn but still hit and
- * still taking its hotkeys, and stands centered at that rectangle, where its picture is. A control whose rectangle differs from its loaded one is
- * moved to its left and top in its dialog; a control without {@link ClassicDialogStructure#VISIBLE_FLAG} is hidden. The owners of the console
- * areas ({@link ClassicConsoleAreaStructure}) show their pictures the same way once their picture sizes were written. The console transparency
- * ({@link ClassicMemory#CONSOLE_TRANSPARENCY_DATA}) holds, for every screen row, pairs of BYTE counts of skipped and shown pixels and a zero pair at
- * the row's end; once written, the console, its dialogs and the pictures are shown only at its shown pixels.
+ * written is moved to its left and top; a dialog whose picture size was written shows that picture, one palette index per pixel, rows from the top,
+ * at its rectangle instead of its controls: the dialog is covered ({@link ScrConsolePlacement#coverDialog}), not drawn but still hit and still
+ * receiving its hotkeys, and is placed at that rectangle in the centered classic screen, where its picture is. A control whose rectangle differs from
+ * its loaded one is moved to its left and top in its dialog; a control without {@link ClassicDialogStructure#VISIBLE_FLAG} is hidden. The owners of
+ * the console areas ({@link ClassicConsoleAreaStructure}) show their pictures the same way once their picture sizes were written. The console
+ * transparency ({@link ClassicMemory#CONSOLE_TRANSPARENCY_DATA}) holds, for every screen row, pairs of BYTE counts of skipped and shown pixels and a
+ * zero pair at the row's end; once written, the console, its dialogs and the pictures are shown only at its shown pixels.
  * <p>
  * The resource icons are the GRP at the address {@link ClassicMemory#RESOURCE_ICONS} holds ({@link ClassicResourceIcons}); once written, the
  * console draws its frames instead of the installed icons.
  * <p>
- * The console settings of the game's map script ({@link ConsoleSettings}) are merged item by item: what the script set for an item wins over
- * EUD memory, and EUD memory still drives every item the script never set. The items are each dialog's visibility (a script setting wins over a
- * dialog that EUD memory covers by its picture size), each dialog's position and anchor (win over the dialog's written rectangle, except for a
- * covered dialog, which stays at its picture), each control's visibility and position (win over the control's flags and rectangle), each console
- * art file ({@link ScrConsoleArt}; a script picture is drawn over the installed file's place, and a replaced frame file of the shown graphics
- * shows the whole frame instead of the transparency-masked art, the transparency still masking the dialogs) and each resource icon (a script
- * picture wins over the frame of the GRP in memory). The dialog pictures and the transparency come from EUD memory alone; the visibility of the
- * console art and of the readouts ({@link ScrConsolePlacement.Readout}) comes from the script alone. The console is hidden while the script hides
- * every part.
+ * The console settings of the game's map script ({@link ConsoleSettings}) are merged item by item: what the script set for an item wins over EUD
+ * memory, and the items it never set follow EUD memory. The items are each dialog's visibility (a script setting wins over a dialog that EUD memory
+ * covers by its picture size), each dialog's position and anchor (win over the dialog's written rectangle, except for a covered dialog, which stays
+ * at its picture), each control's visibility and position (win over the control's flags and rectangle), each console art file ({@link ScrConsoleArt};
+ * a script picture is drawn over the installed file's place, and a replaced frame file of the shown graphics shows the whole frame instead of the
+ * transparency-masked art, the transparency still masking the dialogs) and each resource icon (a script picture wins over the frame of the GRP in
+ * memory). The dialog pictures and the transparency come from EUD memory alone; the visibility of the console art and of the readouts
+ * ({@link ScrConsolePlacement.Readout}) comes from the script alone. The console is hidden while the script hides every part.
  * <p>
  * The plugin observes the writes through the game's memory view and never changes the game. The observed bytes and what the map wrote are its
  * part of the game snapshot ({@link #writeSnapshot}).
  */
-public final class ClassicConsoleGraphics implements ScrGamePlugin, SnapshotContributor {
+public final class ClassicConsoleGraphics implements ScrConsolePlugin, SnapshotContributor {
     /**
      * The placement names of the dialogs of {@link ClassicDialogStructure#DIALOGS}, in their order.
      */
@@ -166,6 +165,21 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin, SnapshotCont
         }
     }
 
+    /**
+     * Stores the bytes of a written DWORD that lie in a buffer.
+     *
+     * @param bytes  the buffer
+     * @param offset the offset of the DWORD from the start of the buffer
+     * @param value  the DWORD
+     */
+    private static void storeDword(byte @NotNull [] bytes, int offset, int value) {
+        for (int index = 0; index < Integer.BYTES; index++) {
+            if (offset + index >= 0 && offset + index < bytes.length) {
+                bytes[offset + index] = (byte) (value >>> index * BYTE_SHIFT & BYTE_MASK);
+            }
+        }
+    }
+
 
     private final @NotNull Supplier<@Nullable ConsoleSettings> settingsSource;
     private @Nullable ConsoleSettings settings;
@@ -208,7 +222,7 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin, SnapshotCont
 
         this.settingsSource = settingsSource;
         this.settings       = null;
-        this.settingsChange = -1;
+        this.settingsChange = -1L;
 
         this.attached = false;
 
@@ -240,7 +254,7 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin, SnapshotCont
      * drops the address space and a later access or restore creates a new one; the plugin may observe writes and read memory through the view
      * from then on.
      * <p>
-     * Forgets what the plugin observed of an earlier address space, then observes the dialogs, their picture buffers, the console transparency
+     * Drops what the plugin observed of an earlier address space, then observes the dialogs, their picture buffers, the console transparency
      * and the resource icons.
      *
      * @param memory the read-only view of the address space
@@ -251,16 +265,9 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin, SnapshotCont
 
         this.attached = true;
 
-        byte[] pointer = new byte[Integer.BYTES];
-
         for (int index = 0; index < ClassicDialogStructure.DIALOGS.size(); index++) {
             ClassicDialogStructure structure = ClassicDialogStructure.DIALOGS.get(index);
-
-            if (memory.read(structure.getPointer(), pointer, 0, pointer.length) != pointer.length) {
-                continue;
-            }
-
-            int base = LittleEndianUtils.readInt32(pointer, 0);
+            int base = ClassicMemory.readPointer(memory, structure.getPointer());
             byte[] image = new byte[structure.getSize()];
 
             if (base == 0 || memory.read(base, image, 0, image.length) != image.length) {
@@ -274,25 +281,23 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin, SnapshotCont
 
         memory.observeWrites(ClassicMemory.CONSOLE_TRANSPARENCY_DATA, ClassicMemory.TRANSPARENCY_DATA_SIZE, this::onTransparencyWrite);
 
-        if (memory.read(ClassicMemory.RESOURCE_ICONS, pointer, 0, pointer.length) == pointer.length) {
-            int base = LittleEndianUtils.readInt32(pointer, 0);
+        int resourceIcons = ClassicMemory.readPointer(memory, ClassicMemory.RESOURCE_ICONS);
 
-            if (base != 0 && memory.read(base, this.icons, 0, this.icons.length) == this.icons.length) {
-                this.iconChanges = new ClassicStorageChanges(this.icons);
-                this.iconsBase   = base;
+        if (resourceIcons != 0 && memory.read(resourceIcons, this.icons, 0, this.icons.length) == this.icons.length) {
+            this.iconChanges = new ClassicStorageChanges(this.icons);
+            this.iconsBase   = resourceIcons;
 
-                memory.observeWrites(base, this.icons.length, this::onIconWrite);
-            }
+            memory.observeWrites(resourceIcons, this.icons.length, this::onIconWrite);
         }
     }
 
     /**
      * Tests whether this part can write its state concurrently with the other parts of its game that answer {@code true}
-     * ({@link StateSnapshotBuffer#capture}). Such a part's {@link #writeSnapshot} only reads, or changes
-     * only state that no other part's {@link #writeSnapshot}, {@link StateHashContributor#contributeStateHash} or
-     * getter reads, and writes the same values on any thread. It never runs while the game runs a tick or while the same part writes its state for
-     * another capture. A part made of other contributors answers for them too ({@link SnapshotContributor#isConcurrentCaptureReady}). A part that
-     * answers {@code false} is written alone, after every part before it and before every part after it, as a single writer writes it.
+     * ({@link StateSnapshotBuffer#capture}). Such a part's {@link #writeSnapshot} only reads, or changes only state that no other part's
+     * {@link #writeSnapshot}, {@link StateHashContributor#contributeStateHash} or getter reads, and writes the same values on any thread. It
+     * never runs while the game runs a tick or while the same part writes its state for another capture. A part made of other contributors
+     * answers for them too ({@link SnapshotContributor#isConcurrentCaptureReady}). A part that answers {@code false} is written alone, after
+     * every part before it and before every part after it, as a single writer writes it.
      * <p>
      * Writing reads only this part's own state and changes only the kept digests of its observed bytes ({@link ClassicStorageChanges}).
      *
@@ -396,7 +401,7 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin, SnapshotCont
     }
 
     /**
-     * Forgets the observed address space: no observed dialog, transparency or resource icons and nothing the map wrote, as before the address space
+     * Drops the observed address space: no observed dialog, transparency or resource icons and nothing the map wrote, as before the address space
      * was created.
      */
     private void reset() {
@@ -474,6 +479,7 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin, SnapshotCont
 
     private void observe(@NotNull ClassicMemoryView memory, @NotNull ObservedDialog observed) {
         this.dialogs.add(observed);
+
         memory.observeWrites(observed.base, observed.image.length, (address, value) -> this.onDialogWrite(observed, address, value));
 
         if (observed.pictureBase != 0) {
@@ -579,7 +585,7 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin, SnapshotCont
             return null;
         }
 
-        long change = current == null ? -1 : current.getChangeCount();
+        long change = current == null ? -1L : current.getChangeCount();
 
         if (this.changed || change != this.settingsChange) {
             this.changed        = false;
@@ -592,9 +598,9 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin, SnapshotCont
     }
 
     /**
-     * Brings the placement to the written dialogs, controls, transparency and pictures and to the script's art, dialog and readout settings:
-     * the minimap size is the script's; a dialog is covered when the script did not set its visibility and EUD memory gave it a picture, and then
-     * is moved to its rectangle in the centered classic screen, written or loaded, where its picture is drawn; any other dialog takes the script's
+     * Updates the placement from the written dialogs, controls, transparency and pictures and from the script's art, dialog and readout settings: the
+     * minimap size is the script's; a dialog is covered when the script did not set its visibility and EUD memory gave it a picture, and then is
+     * moved to its rectangle in the centered classic screen, written or loaded, where its picture is drawn; any other dialog gets the script's
      * anchor, is hidden when the script hid it, and is else moved to the script's position, else to its written rectangle, else restored to its
      * installed place; the controls are placed the same way ({@link #placeControls}). The art is hidden while the script hides it
      * ({@link ConsoleSettings#isArtVisible}), and a readout while the script does not let it show ({@link ConsoleSettings#isReadoutVisible}).
@@ -609,7 +615,7 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin, SnapshotCont
             boolean visibilitySet = current != null && current.isDialogVisibilitySet(dialog);
             boolean covered = !visibilitySet && observed != null && observed.pictureWritten;
 
-            // A covered dialog stands where its picture is drawn: at its rectangle in the centered classic screen.
+            // A covered dialog is placed where its picture is drawn: at its rectangle in the centered classic screen.
             this.placement.setDialogAnchor(dialog, current == null || covered ? ScrConsolePlacement.Anchor.CENTER : current.getDialogAnchor(dialog));
 
             if (visibilitySet && !current.isDialogVisible(dialog)) {
@@ -795,44 +801,26 @@ public final class ClassicConsoleGraphics implements ScrGamePlugin, SnapshotCont
     }
 
     private void onPictureWrite(@NotNull ObservedDialog observed, int address, int value) {
-        int offset = address - observed.pictureBase;
-
         observed.pictureChanges.prepareWrite();
 
-        for (int index = 0; index < Integer.BYTES; index++) {
-            if (offset + index >= 0 && offset + index < observed.picture.length) {
-                observed.picture[offset + index] = (byte) (value >>> index * BYTE_SHIFT & BYTE_MASK);
-            }
-        }
+        storeDword(observed.picture, address - observed.pictureBase, value);
 
         this.changed |= observed.pictureWritten;
     }
 
     private void onIconWrite(int address, int value) {
-        int offset = address - this.iconsBase;
-
         this.iconChanges.prepareWrite();
 
-        for (int index = 0; index < Integer.BYTES; index++) {
-            if (offset + index >= 0 && offset + index < this.icons.length) {
-                this.icons[offset + index] = (byte) (value >>> index * BYTE_SHIFT & BYTE_MASK);
-            }
-        }
+        storeDword(this.icons, address - this.iconsBase, value);
 
         this.iconsWritten = true;
         this.iconsChanged = true;
     }
 
     private void onTransparencyWrite(int address, int value) {
-        int offset = address - ClassicMemory.CONSOLE_TRANSPARENCY_DATA;
-
         this.transparencyChanges.prepareWrite();
 
-        for (int index = 0; index < Integer.BYTES; index++) {
-            if (offset + index >= 0 && offset + index < this.transparency.length) {
-                this.transparency[offset + index] = (byte) (value >>> index * BYTE_SHIFT & BYTE_MASK);
-            }
-        }
+        storeDword(this.transparency, address - ClassicMemory.CONSOLE_TRANSPARENCY_DATA, value);
 
         this.transparencyWritten = true;
         this.written             = true;

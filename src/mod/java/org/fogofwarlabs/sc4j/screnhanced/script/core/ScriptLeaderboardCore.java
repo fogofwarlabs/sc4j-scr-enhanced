@@ -2,6 +2,8 @@ package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
 import org.fogofwarlabs.sc4j.engine.script.ScriptCall;
 import org.fogofwarlabs.sc4j.engine.script.ScriptException;
+import org.fogofwarlabs.sc4j.engine.script.ScriptNamespace;
+import org.fogofwarlabs.sc4j.engine.script.ScriptRefusalException;
 import org.fogofwarlabs.sc4j.scr.game.trigger.ScrTriggerContext;
 import org.fogofwarlabs.sc4j.scr.game.trigger.TriggerActionIds;
 import org.jetbrains.annotations.NotNull;
@@ -39,8 +41,8 @@ final class ScriptLeaderboardCore {
      *
      * @param namespace the namespace
      */
-    void define(@NotNull ScriptCoreNamespace namespace) {
-        namespace.define("show", 4, call -> {
+    void define(@NotNull ScriptNamespace namespace) {
+        namespace.defineFunction("show", 4, call -> {
             this.scriptGame.checkWritable();
 
             int type = call.getInt(0);
@@ -53,13 +55,13 @@ final class ScriptLeaderboardCore {
 
             return null;
         });
-        namespace.define("showAt", 5, call -> {
+        namespace.defineFunction("showAt", 5, call -> {
             this.scriptGame.checkWritable();
 
             int type = call.getInt(0);
 
             if (type != TriggerActionIds.LEADERBOARD_CONTROL_AT_LOCATION && type != TriggerActionIds.LEADERBOARD_GOAL_CONTROL_AT_LOCATION) {
-                throw ScriptCoreException.newRangeError("The leaderboard type {0} is not a leaderboard at a location.", type);
+                throw ScriptRefusalException.newRangeError("The leaderboard type {0} is not a leaderboard at a location.", type);
             }
 
             int location = ScriptCoreUtils.readLocationId(call, 1);
@@ -72,7 +74,7 @@ final class ScriptLeaderboardCore {
 
             return null;
         });
-        namespace.define("showGreed", 1, call -> {
+        namespace.defineFunction("showGreed", 1, call -> {
             this.scriptGame.checkWritable();
 
             int goal = call.getInt(0);
@@ -82,12 +84,12 @@ final class ScriptLeaderboardCore {
             return null;
         });
 
-        namespace.define("areComputersIncluded", 0, call -> {
+        namespace.defineFunction("areComputersIncluded", 0, call -> {
             ScrTriggerContext triggers = this.scriptGame.requireTriggerContext();
 
             return triggers.areLeaderboardComputersIncluded();
         });
-        namespace.define("setComputersIncluded", 1, call -> {
+        namespace.defineFunction("setComputersIncluded", 1, call -> {
             this.scriptGame.checkWritable();
 
             boolean included = call.getBoolean(0);
@@ -102,8 +104,8 @@ final class ScriptLeaderboardCore {
      * Reads the operand of a leaderboard without a location by its type: a unit operand for control and kills, a resource type for resources, a
      * score type for points.
      *
-     * @throws ScriptException     if the operand is not an integer
-     * @throws ScriptCoreException if the type is not a leaderboard without a location or the operand does not fit the type
+     * @throws ScriptException        if the operand is not an integer
+     * @throws ScriptRefusalException if the type is not a leaderboard without a location or the operand does not fit the type
      */
     private int readOperand(int type, @NotNull ScriptCall call) throws ScriptException {
         return switch (type) {
@@ -111,7 +113,7 @@ final class ScriptLeaderboardCore {
                  TriggerActionIds.LEADERBOARD_GOAL_KILLS -> ScriptCoreUtils.readUnitOperand(call, 1);
             case TriggerActionIds.LEADERBOARD_RESOURCES, TriggerActionIds.LEADERBOARD_GOAL_RESOURCES -> ScriptCoreUtils.readResourceType(call, 1);
             case TriggerActionIds.LEADERBOARD_POINTS, TriggerActionIds.LEADERBOARD_GOAL_POINTS -> ScriptCoreUtils.readScoreType(call, 1);
-            default -> throw ScriptCoreException.newRangeError("The leaderboard type {0} is not a leaderboard without a location.", type);
+            default -> throw ScriptRefusalException.newRangeError("The leaderboard type {0} is not a leaderboard without a location.", type);
         };
     }
 }

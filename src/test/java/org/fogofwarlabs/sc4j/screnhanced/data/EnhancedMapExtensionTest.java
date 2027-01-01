@@ -1,5 +1,6 @@
 package org.fogofwarlabs.sc4j.screnhanced.data;
 
+import org.fogofwarlabs.sc4j.base.file.LocalFile;
 import org.fogofwarlabs.sc4j.scr.client.glue.lobby.FileBrowserScreen;
 import org.fogofwarlabs.sc4j.scr.data.extension.ScrDataExtensionUtils;
 import org.junit.jupiter.api.Assertions;
@@ -13,11 +14,11 @@ import java.util.List;
  */
 final class EnhancedMapExtensionTest {
     @Test
-    void the_scr_mod_takes_the_declared_map_extension() {
+    void the_scr_mod_accepts_the_declared_map_extension() {
         Assertions.assertEquals(List.of(".sce"), ScrDataExtensionUtils.getExtraMapFileExtensions());
-        Assertions.assertTrue(FileBrowserScreen.isMapFile(Path.of("Arena.sce")));
-        Assertions.assertTrue(FileBrowserScreen.isMapFile(Path.of("maps", "ARENA.SCE")));
-        Assertions.assertTrue(FileBrowserScreen.isMapFile(Path.of("Arena.scx")));
-        Assertions.assertFalse(FileBrowserScreen.isMapFile(Path.of("Arena.rep")));
+        Assertions.assertTrue(FileBrowserScreen.isMapFile(LocalFile.of(Path.of("Arena.sce"))));
+        Assertions.assertTrue(FileBrowserScreen.isMapFile(LocalFile.of(Path.of("maps", "ARENA.SCE"))));
+        Assertions.assertTrue(FileBrowserScreen.isMapFile(LocalFile.of(Path.of("Arena.scx"))));
+        Assertions.assertFalse(FileBrowserScreen.isMapFile(LocalFile.of(Path.of("Arena.rep"))));
     }
 }

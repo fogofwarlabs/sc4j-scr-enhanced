@@ -47,7 +47,7 @@ definePreludeArea(function (core, prelude) {
     var RESOURCE_TYPE_NAMES = ['Minerals', 'Gas', 'MineralsAndGas', 'Supply'];
     var ALLIANCE_NAMES = ['Enemy', 'Ally', 'AlliedVictory'];
     // The kinds of the records of core.local.getInputEvents and of the decide entry point, in the ids the runtime gives them.
-    var INPUT_KIND_NAMES = ['KeyDown', 'KeyUp', 'MouseDown', 'MouseUp', 'Chat', 'ButtonPressed', 'ButtonTargeted'];
+    var INPUT_KIND_NAMES = ['KeyDown', 'KeyUp', 'MouseDown', 'MouseUp', 'MouseWheel', 'Chat', 'ButtonPressed', 'ButtonTargeted'];
     var DECISION_KIND_NAMES = ['Damage', 'Order', 'TargetAcquired'];
     // The game speeds by their index in the frame duration table.
     var GAME_SPEED_NAMES = ['Slowest', 'Slower', 'Slow', 'Normal', 'Fast', 'Faster', 'Fastest'];
@@ -370,7 +370,7 @@ definePreludeArea(function (core, prelude) {
     var mouseButtonPrototype = create(typePrototype);
     var Key = createConstantTable(keyPrototype, createKeyNames(), KEY_COUNT, 'Key ');
     var MouseButton = createConstantTable(mouseButtonPrototype, MOUSE_BUTTON_NAMES, MOUSE_BUTTON_NAMES.length, 'Button ');
-    // The bits of the modifier mask of a local key or mouse button event.
+    // The bits of the modifier mask of a local key, mouse button or mouse wheel event.
     var Modifier = freeze({Shift: 1, Control: 2, Alt: 4});
 
     // The operands of the trigger counters: the unit groups after the unit types, the score types, the resource types and the alliances, with

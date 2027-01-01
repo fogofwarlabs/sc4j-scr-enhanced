@@ -34,8 +34,7 @@ final class PauseNoticeExtensionTest {
     void find_pause_notice_text_should_follow_a_korean_client() {
         PauseNoticeExtension.Plugin plugin = new PauseNoticeExtension.Plugin();
 
-        Assertions.assertEquals(NetworkText.PAUSED.format(KOREAN, PLAYER_NAME),
+        Assertions.assertEquals("Player A 님이 게임을 일시 정지했습니다.",
                                 plugin.findPauseNoticeText(new PauseNotice(PLAYER_SLOT, true, PauseNotice.UNCOUNTED), PLAYER_NAME, KOREAN));
-        Assertions.assertNotEquals(NetworkText.PAUSED.format(ENGLISH, PLAYER_NAME), NetworkText.PAUSED.format(KOREAN, PLAYER_NAME));
     }
 }

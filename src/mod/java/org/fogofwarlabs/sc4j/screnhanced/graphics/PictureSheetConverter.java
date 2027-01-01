@@ -1,18 +1,24 @@
 package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.Palette;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.Picture;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.*;
+import org.fogofwarlabs.sc4j.engine.resource.texel.ByteContent;
+import org.fogofwarlabs.sc4j.engine.resource.texel.TexelFormat;
 import org.fogofwarlabs.sc4j.scr.data.format.image.ImageFileWriterUtils;
 import org.fogofwarlabs.sc4j.scr.data.format.terrain.TerrainTileset;
+import org.fogofwarlabs.sc4j.scr.data.resource.importer.AnimTextureUtils;
+import org.fogofwarlabs.sc4j.scr.data.resource.importer.ScrFrameProperties;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
+import java.lang.foreign.MemorySegment;
 import java.util.*;
 
 /**
  * Converts the frames of a {@link PictureSheet} into the formats the renderers and the simulation read: an SD GRP quantized to a tileset palette
- * and an HD or HD2 anim with a block-compressed {@code diffuse} layer and, for a sheet with a team colour picture, a {@code teamcolor} layer.
+ * and an HD or HD2 {@link SpriteSheet} with a block-compressed {@link LayerRoles#COLOR} layer and, for a sheet with a team colour picture, a
+ * {@link LayerRoles#TEAM_MASK} layer.
  * <p>
  * Each output frame is the frame of the sheet that {@code frames} names for it; a sheet frame may be named more than once. A map pixel of a GRP
  * frame is the block of {@code scale} by {@code scale} picture pixels it covers: it is opaque when the block's mean alpha is at least
@@ -20,8 +26,9 @@ import java.util.*;
  * {@value #TEAM_STRENGTH}, and else the nearest palette entry from {@value #FIRST_COLOR_INDEX} to {@value #LAST_COLOR_INDEX}, outside the team
  * colours and the colour cycling ranges. The GRP depends on the pixels, the layout and the palette only.
  * <p>
- * The anim holds each sheet frame once in an atlas of cells padded to multiples of {@code 4} texels; a scale {@code 4} sheet makes an HD anim, a
- * scale {@code 2} sheet an HD2 anim and a scale {@code 1} sheet an HD2 anim with each pixel doubled. Every frame is placed by its canvas offset.
+ * The sprite sheet holds each sheet frame once in an atlas of cells padded to multiples of {@code 4} texels, in the layout units of an imported
+ * anim ({@link AnimTextureUtils#UNIT_SCALE}). A scale {@code 4} sheet makes an HD sprite sheet, a scale {@code 2} sheet an HD2 sprite sheet and a
+ * scale {@code 1} sheet an HD2 sprite sheet with each pixel doubled. Every frame is placed by its canvas offset.
  */
 public final class PictureSheetConverter {
     /**
@@ -71,33 +78,26 @@ public final class PictureSheetConverter {
     private static final int CHANNEL_COUNT = 256;
 
     /**
-     * The scale of the HD anims and of the HD2 anims.
+     * The texels of a side of a {@link TexelFormat#BC3} block.
      */
-    private static final int HD_SCALE = 4;
-    private static final int HD2_SCALE = 2;
+    private static final int BLOCK_SIZE = TexelFormat.BLOCK_DIMENSION;
     /**
-     * The texels of a DXT5 block side.
-     */
-    private static final int BLOCK_SIZE = 4;
-    /**
-     * The widest atlas an anim gets, in texels.
+     * The largest atlas of a sprite sheet, in texels.
      */
     private static final int MAXIMUM_ATLAS_WIDTH = 8192;
-
-    private static final @NotNull String DIFFUSE_LAYER = "diffuse";
-    private static final @NotNull String TEAM_COLOR_LAYER = "teamcolor";
+    private static final int MAXIMUM_ATLAS_HEIGHT = 16384;
 
     /**
-     * Counts the bytes of the block-compressed layers of the anims of frames of a sheet ({@link #createAnim}): one byte per texel and layer of
-     * the atlas cell of each distinct sheet frame, the shadow anim included.
+     * Counts the bytes of the block-compressed layers of the sprite sheets of frames of a sheet ({@link #createSheet}): one byte per texel and
+     * layer of the atlas cell of each distinct sheet frame, the sprite sheet of the shadow picture included.
      *
      * @param layout    the frame layout
-     * @param frames    the sheet frame of each anim frame
+     * @param frames    the sheet frame of each sprite frame
      * @param teamColor whether the sheet has a team colour picture
      * @param shadow    whether the sheet has a shadow picture
      * @return the bytes
      */
-    public static long countAnimBytes(@NotNull SheetLayout layout, int @NotNull [] frames, boolean teamColor, boolean shadow) {
+    public static long countSheetBytes(@NotNull SheetLayout layout, int @NotNull [] frames, boolean teamColor, boolean shadow) {
         int factor = getTexelFactor(layout.getScale());
         long cell = (long) roundToBlock(layout.getFrameWidth() * factor) * roundToBlock(layout.getFrameHeight() * factor);
         int layers = 1 + (teamColor ? 1 : 0) + (shadow ? 1 : 0);
@@ -107,18 +107,17 @@ public final class PictureSheetConverter {
     }
 
     /**
-     * Creates the anim of frames of a sheet.
+     * Creates the sprite sheet of frames of a sheet.
      *
      * @param sheet  the sheet
-     * @param frames the sheet frame of each anim frame
-     * @param shadow {@code true} for the anim of the shadow picture, {@code false} for that of the picture
-     * @return the anim bytes
-     * @throws IllegalArgumentException if a frame is outside the sheet
+     * @param frames the sheet frame of each sprite frame, at least one
+     * @param shadow {@code true} for the sprite sheet of the shadow picture, {@code false} for that of the picture
+     * @return the created {@link SpriteSheet} instance
+     * @throws IllegalArgumentException if there is no frame, a frame is outside the sheet or the atlas is higher than {@value #MAXIMUM_ATLAS_HEIGHT} texels
      */
-    public static byte @NotNull [] createAnim(@NotNull PictureSheet sheet, int @NotNull [] frames, boolean shadow) {
+    public static @NotNull SpriteSheet createSheet(@NotNull PictureSheet sheet, int @NotNull [] frames, boolean shadow) {
         SheetLayout layout = sheet.getLayout();
         int scale = layout.getScale();
-        int animScale = scale == HD_SCALE ? HD_SCALE : HD2_SCALE;
         int factor = getTexelFactor(scale);
         int cellWidth = roundToBlock(layout.getFrameWidth() * factor);
         int cellHeight = roundToBlock(layout.getFrameHeight() * factor);
@@ -133,6 +132,12 @@ public final class PictureSheetConverter {
         int rows = (cells.size() + columns - 1) / columns;
         int atlasWidth = columns * cellWidth;
         int atlasHeight = rows * cellHeight;
+
+        if (atlasHeight < 1 || atlasHeight > MAXIMUM_ATLAS_HEIGHT) {
+            throw Exceptions.newIllegalArgumentException("The {0} frames of the sheet {1} need an atlas of {2} by {3} texels.",
+                                                         cells.size(), sheet.getName(), atlasWidth, atlasHeight);
+        }
+
         boolean team = !shadow && sheet.hasTeamColor();
         byte[] diffuse = new byte[atlasWidth * atlasHeight * ImageFileWriterUtils.RGBA_BYTES];
         byte[] teamLayer = team ? new byte[diffuse.length] : null;
@@ -142,66 +147,100 @@ public final class PictureSheetConverter {
             int cellX = cell.getValue() % columns * cellWidth;
             int cellY = cell.getValue() / columns * cellHeight;
 
-            for (int y = 0; y < layout.getFrameHeight() * factor; y++) {
-                for (int x = 0; x < layout.getFrameWidth() * factor; x++) {
-                    int pictureX = x / factor;
-                    int pictureY = y / factor;
-                    int offset = ((cellY + y) * atlasWidth + cellX + x) * ImageFileWriterUtils.RGBA_BYTES;
-
-                    if (shadow) {
-                        diffuse[offset + 3] = (byte) sheet.getShadowCoverage(frame, pictureX, pictureY);
-                    } else {
-                        int color = sheet.getColor(frame, pictureX, pictureY);
-
-                        diffuse[offset]     = (byte) (color >>> RED_SHIFT);
-                        diffuse[offset + 1] = (byte) (color >>> GREEN_SHIFT);
-                        diffuse[offset + 2] = (byte) color;
-                        diffuse[offset + 3] = (byte) (color >>> ALPHA_SHIFT);
-                    }
-
-                    if (teamLayer != null) {
-                        byte strength = (byte) sheet.getTeamStrength(frame, pictureX, pictureY);
-
-                        teamLayer[offset]     = strength;
-                        teamLayer[offset + 1] = strength;
-                        teamLayer[offset + 2] = strength;
-                        teamLayer[offset + 3] = strength;
-                    }
-                }
-            }
+            drawFrame(sheet, frame, shadow, diffuse, teamLayer, (cellY * atlasWidth + cellX) * ImageFileWriterUtils.RGBA_BYTES, atlasWidth);
         }
 
-        int unitsPerTexel = ImageFileWriterUtils.ANIM_UNIT_SCALE / animScale;
-        int frameWidthUnits = layout.getFrameWidth() / scale * ImageFileWriterUtils.ANIM_UNIT_SCALE;
-        int frameHeightUnits = layout.getFrameHeight() / scale * ImageFileWriterUtils.ANIM_UNIT_SCALE;
-        List<int[]> values = new ArrayList<>();
+        int unitsPerTexel = AnimTextureUtils.UNIT_SCALE / (scale * factor);
+        int canvasWidth = layout.getCanvasWidth() * AnimTextureUtils.UNIT_SCALE;
+        int canvasHeight = layout.getCanvasHeight() * AnimTextureUtils.UNIT_SCALE;
+        SpriteLayout.Builder spriteLayout = new SpriteLayout.Builder(canvasWidth, canvasHeight,
+                                                                     atlasWidth * unitsPerTexel, atlasHeight * unitsPerTexel)
+                .setAnchor(canvasWidth / 2, canvasHeight / 2)
+                .setUnitsPerPixel(AnimTextureUtils.UNIT_SCALE);
 
-        for (int frame : frames) {
-            int cell = cells.get(frame);
+        for (int index = 0; index < frames.length; index++) {
+            int cell = cells.get(frames[index]);
 
-            values.add(new int[]{cell % columns * cellWidth * unitsPerTexel, cell / columns * cellHeight * unitsPerTexel,
-                                 layout.getPaddingLeft() * ImageFileWriterUtils.ANIM_UNIT_SCALE,
-                                 layout.getPaddingTop() * ImageFileWriterUtils.ANIM_UNIT_SCALE, frameWidthUnits, frameHeightUnits,
-                                 ImageFileWriterUtils.ANIM_FRAME_CANVAS_PLACED});
+            spriteLayout.addFrame(new SpriteFrame(layout.getPaddingLeft() * AnimTextureUtils.UNIT_SCALE,
+                                                  layout.getPaddingTop() * AnimTextureUtils.UNIT_SCALE,
+                                                  layout.getFrameWidth() * factor * unitsPerTexel, layout.getFrameHeight() * factor * unitsPerTexel,
+                                                  cell % columns * cellWidth * unitsPerTexel, cell / columns * cellHeight * unitsPerTexel));
+            spriteLayout.setValue(ScrFrameProperties.FLAGS, index, ScrFrameProperties.CANVAS_PLACED);
         }
 
-        Map<String, byte[]> layers = new LinkedHashMap<>();
+        List<SheetLayer> layers = new ArrayList<>();
 
-        layers.put(DIFFUSE_LAYER, ImageFileWriterUtils.encodeDxt5(atlasWidth, atlasHeight, diffuse, true));
+        layers.add(SheetLayer.of(LayerRoles.COLOR, compress(atlasWidth, atlasHeight, diffuse, true)));
 
         if (teamLayer != null) {
-            layers.put(TEAM_COLOR_LAYER, ImageFileWriterUtils.encodeDxt5(atlasWidth, atlasHeight, teamLayer));
+            layers.add(SheetLayer.of(LayerRoles.TEAM_MASK, compress(atlasWidth, atlasHeight, teamLayer, false)));
         }
 
-        return ImageFileWriterUtils.encodeAnim(animScale, layout.getCanvasWidth() * ImageFileWriterUtils.ANIM_UNIT_SCALE,
-                                               layout.getCanvasHeight() * ImageFileWriterUtils.ANIM_UNIT_SCALE, values, layers);
+        return new SpriteSheet(spriteLayout.build(), layers);
     }
 
     /**
-     * @return the anim texels per picture pixel of a sheet scale: {@code 2} for scale {@code 1}, else {@code 1}
+     * Draws a frame of a sheet into its atlas cell.
+     *
+     * @param sheet      the sheet
+     * @param frame      the sheet frame
+     * @param shadow     {@code true} to draw the shadow picture, {@code false} for the picture
+     * @param diffuse    the RGBA bytes of the colour layer
+     * @param teamLayer  the RGBA bytes of the team colour layer, or {@code null} if the sprite sheet has none
+     * @param cellOffset the byte offset of the top left texel of the cell
+     * @param atlasWidth the width of the atlas in texels
+     */
+    private static void drawFrame(@NotNull PictureSheet sheet, int frame, boolean shadow, byte @NotNull [] diffuse, byte @Nullable [] teamLayer,
+                                  int cellOffset, int atlasWidth) {
+        SheetLayout layout = sheet.getLayout();
+        int factor = getTexelFactor(layout.getScale());
+
+        for (int y = 0; y < layout.getFrameHeight() * factor; y++) {
+            for (int x = 0; x < layout.getFrameWidth() * factor; x++) {
+                int pictureX = x / factor;
+                int pictureY = y / factor;
+                int offset = cellOffset + (y * atlasWidth + x) * ImageFileWriterUtils.RGBA_BYTES;
+
+                if (shadow) {
+                    diffuse[offset + 3] = (byte) sheet.getShadowCoverage(frame, pictureX, pictureY);
+                } else {
+                    int color = sheet.getColor(frame, pictureX, pictureY);
+
+                    diffuse[offset]     = (byte) (color >>> RED_SHIFT);
+                    diffuse[offset + 1] = (byte) (color >>> GREEN_SHIFT);
+                    diffuse[offset + 2] = (byte) color;
+                    diffuse[offset + 3] = (byte) (color >>> ALPHA_SHIFT);
+                }
+
+                if (teamLayer != null) {
+                    byte strength = (byte) sheet.getTeamStrength(frame, pictureX, pictureY);
+
+                    teamLayer[offset]     = strength;
+                    teamLayer[offset + 1] = strength;
+                    teamLayer[offset + 2] = strength;
+                    teamLayer[offset + 3] = strength;
+                }
+            }
+        }
+    }
+
+    /**
+     * Compresses the pixels of an atlas to {@link TexelFormat#BC3} blocks ({@link ImageFileWriterUtils#encodeDxt5}).
+     */
+    private static @NotNull BlockStorage compress(int width, int height, byte @NotNull [] rgba, boolean coverageAlpha) {
+        // The blocks are the end of the DDS file, after its header.
+        byte[] texture = ImageFileWriterUtils.encodeDxt5(width, height, rgba, coverageAlpha);
+        long blockBytes = TexelFormat.BC3.getLevelSize(width, height, 0);
+        MemorySegment blocks = MemorySegment.ofArray(texture).asSlice(texture.length - blockBytes);
+
+        return BlockStorage.of(TexelFormat.BC3, width, height, List.of(ByteContent.wrap(blocks)));
+    }
+
+    /**
+     * @return the atlas texels per picture pixel of a sheet scale: {@code 2} for scale {@code 1}, else {@code 1}
      */
     private static int getTexelFactor(int scale) {
-        return scale == 1 ? HD2_SCALE : 1;
+        return scale == 1 ? EmbeddedAnim.HD2_SCALE : 1;
     }
 
     private static int roundToBlock(int value) {
@@ -349,6 +388,8 @@ public final class PictureSheetConverter {
     /**
      * Quantizes one frame onto its canvas.
      *
+     * @param sheet  the sheet
+     * @param frame  the sheet frame
      * @param shadow {@code true} to quantize the shadow picture, {@code false} for the picture
      * @return the palette indices on the canvas, row-major, {@code 0} transparent
      */

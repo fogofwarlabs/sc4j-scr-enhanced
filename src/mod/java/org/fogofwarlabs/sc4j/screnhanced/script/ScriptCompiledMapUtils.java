@@ -1,6 +1,8 @@
 package org.fogofwarlabs.sc4j.screnhanced.script;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.base.file.LocalFile;
+import org.fogofwarlabs.sc4j.base.file.LocalFolder;
 import org.fogofwarlabs.sc4j.base.json.JsonReader;
 import org.fogofwarlabs.sc4j.base.json.JsonWriterUtils;
 import org.jetbrains.annotations.NotNull;
@@ -9,8 +11,6 @@ import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.*;
 
 /**
@@ -111,7 +111,7 @@ public final class ScriptCompiledMapUtils {
      * @return the script content with the map inside
      * @throws IOException if the named map is not a file, cannot be read or is not a source map
      */
-    public static byte @NotNull [] inlineMap(@NotNull Path folder, @NotNull String scriptName, byte @NotNull [] content) throws IOException {
+    public static byte @NotNull [] inlineMap(@NotNull LocalFolder folder, @NotNull String scriptName, byte @NotNull [] content) throws IOException {
         String text = new String(content, StandardCharsets.UTF_8);
         String reference = findReference(text);
 
@@ -126,22 +126,22 @@ public final class ScriptCompiledMapUtils {
         }
 
         int folderEnd = scriptName.lastIndexOf(NAME_SEPARATOR);
-        Path scriptFolder = folderEnd < 0 ? folder : folder.resolve(scriptName.substring(0, folderEnd));
-        Path mapFile;
+        String scriptFolder = folderEnd < 0 ? "" : scriptName.substring(0, folderEnd + 1);
+        LocalFile mapFile;
 
         try {
             String fileName = URLDecoder.decode(reference.replace("+", "%2B"), StandardCharsets.UTF_8);
 
-            mapFile = fileName.indexOf(SCHEME_SEPARATOR) < 0 ? scriptFolder.resolve(fileName).normalize() : null;
+            mapFile = fileName.indexOf(SCHEME_SEPARATOR) < 0 ? folder.findFile(scriptFolder + fileName) : null;
         } catch (IllegalArgumentException exception) {
             mapFile = null;
         }
 
-        if (mapFile == null || !Files.isRegularFile(mapFile)) {
+        if (mapFile == null) {
             throw Exceptions.newIOException("The script {0} names the source map {1}, which is not a file.", scriptName, reference);
         }
 
-        byte[] map = Files.readAllBytes(mapFile);
+        byte[] map = mapFile.readAllBytes();
 
         readLines(scriptName, map, new ScriptSourceMap());
 

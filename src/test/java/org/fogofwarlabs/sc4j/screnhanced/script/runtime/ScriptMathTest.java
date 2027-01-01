@@ -91,7 +91,7 @@ final class ScriptMathTest {
             script.append("log.info(bits(").append(expression).append("));\n");
         }
 
-        try (ScriptRuntimeScenario scenario = ScriptRuntimeScenario.start(script.toString())) {
+        try (MapScriptScenario scenario = MapScriptScenario.start(script.toString())) {
             return scenario.getInfoMessages();
         }
     }
@@ -126,13 +126,14 @@ final class ScriptMathTest {
         Assertions.assertEquals(List.of(), mismatches, () -> String.join("\n", mismatches));
     }
 
+
     @Test
     void math_has_the_standard_members() throws IOException {
-        try (ScriptRuntimeScenario scenario = ScriptRuntimeScenario.start("""
-                                                                          log.info(Object.getOwnPropertyNames(Math).sort().join(','));
-                                                                          log.info(Object.prototype.toString.call(Math), Math.E === 2.718281828459045, Math.PI === 3.141592653589793, Math.LN2, Math.LN10,
-                                                                                   Math.LOG2E, Math.LOG10E, Math.SQRT1_2, Math.SQRT2, Math.max.length, Math.hypot.length, Math.random.length);
-                                                                          """)) {
+        try (MapScriptScenario scenario = MapScriptScenario.start("""
+                                                                  log.info(Object.getOwnPropertyNames(Math).sort().join(','));
+                                                                  log.info(Object.prototype.toString.call(Math), Math.E === 2.718281828459045, Math.PI === 3.141592653589793, Math.LN2, Math.LN10,
+                                                                           Math.LOG2E, Math.LOG10E, Math.SQRT1_2, Math.SQRT2, Math.max.length, Math.hypot.length, Math.random.length);
+                                                                  """)) {
             Assertions.assertEquals("E,LN10,LN2,LOG10E,LOG2E,PI,SQRT1_2,SQRT2,abs,acos,acosh,asin,asinh,atan,atan2,atanh,cbrt,ceil,clz32,cos," +
                                     "cosh,exp,expm1,f16round,floor,fround,hypot,imul,log,log10,log1p,log2,max,min,pow,random,round,sign,sin," +
                                     "sinh,sqrt,sumPrecise,tan,tanh,trunc", scenario.getInfoMessages().getFirst());
@@ -255,13 +256,13 @@ final class ScriptMathTest {
 
     @Test
     void math_converts_every_argument_in_order() throws IOException {
-        try (ScriptRuntimeScenario scenario = ScriptRuntimeScenario.start("""
-                                                                          const order = [];
-                                                                          const value = name => ({ valueOf() { order.push(name); return NaN; } });
-                                                                          Math.max(value('a'), value('b'), value('c'));
-                                                                          Math.atan2(value('d'), value('e'));
-                                                                          log.info(order.join(''));
-                                                                          """)) {
+        try (MapScriptScenario scenario = MapScriptScenario.start("""
+                                                                  const order = [];
+                                                                  const value = name => ({ valueOf() { order.push(name); return NaN; } });
+                                                                  Math.max(value('a'), value('b'), value('c'));
+                                                                  Math.atan2(value('d'), value('e'));
+                                                                  log.info(order.join(''));
+                                                                  """)) {
             Assertions.assertEquals(List.of("abcde"), scenario.getInfoMessages(), scenario.getLines()::toString);
         }
     }

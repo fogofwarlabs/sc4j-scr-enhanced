@@ -49,7 +49,7 @@ public final class ScriptMapScenario {
      * @param scenario the content of {@code staredit\scenario.chk}
      * @return the archive bytes
      */
-    static byte @NotNull [] createMap(byte @NotNull [] scenario) {
+    public static byte @NotNull [] createMap(byte @NotNull [] scenario) {
         Map<String, byte[]> files = new LinkedHashMap<>();
         String listfile = ChkFile.ARCHIVE_ENTRY + LISTFILE_LINE_SEPARATOR + SOUND_NAME + LISTFILE_LINE_SEPARATOR;
 
@@ -114,7 +114,7 @@ public final class ScriptMapScenario {
      * @param payload the payload
      * @return the header and the payload
      */
-    static byte @NotNull [] createSection(@NotNull String name, byte @NotNull [] payload) {
+    public static byte @NotNull [] createSection(@NotNull String name, byte @NotNull [] payload) {
         return createSection(name, payload.length, payload);
     }
 
@@ -159,7 +159,7 @@ public final class ScriptMapScenario {
      * @param files  the UTF-8 file texts by name relative to the folder, with {@code /} separators
      * @throws IOException if a file cannot be written
      */
-    static void writeFolder(@NotNull Path folder, @NotNull Map<String, String> files) throws IOException {
+    public static void writeFolder(@NotNull Path folder, @NotNull Map<String, String> files) throws IOException {
         for (Map.Entry<String, String> file : files.entrySet()) {
             Path path = folder.resolve(file.getKey());
 
@@ -175,7 +175,7 @@ public final class ScriptMapScenario {
      * @return the UTF-8 file texts by name relative to the folder, with {@code /} separators, ordered by name
      * @throws IOException if a file cannot be read
      */
-    static @NotNull Map<String, String> readFolder(@NotNull Path folder) throws IOException {
+    public static @NotNull Map<String, String> readFolder(@NotNull Path folder) throws IOException {
         Map<String, String> files = new TreeMap<>();
 
         try (Stream<Path> paths = Files.walk(folder)) {

@@ -3,7 +3,6 @@ package org.fogofwarlabs.sc4j.screnhanced.script.core;
 import org.fogofwarlabs.sc4j.scr.content.ScrOrderIds;
 import org.fogofwarlabs.sc4j.scr.game.extension.simulation.*;
 import org.fogofwarlabs.sc4j.scr.game.unit.Unit;
-import org.fogofwarlabs.sc4j.scr.game.unit.UnitHandle;
 import org.fogofwarlabs.sc4j.scr.game.unit.UnitPool;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -28,69 +27,69 @@ final class ScriptSimulationUtils {
     /**
      * Creates the record of an event.
      *
-     * @param pool      the unit pool
-     * @param kind      the kind of the event
-     * @param event     the event
-     * @param frame     the frame the event happened in
-     * @param positionX the x position in map pixels of the unit of a death when the event was queued
-     * @param positionY the y position in map pixels of the unit of a death when the event was queued
+     * @param generations the generations of the unit slots
+     * @param kind        the kind of the event
+     * @param event       the event
+     * @param frame       the frame the event happened in
+     * @param positionX   the x position in map pixels of the unit of a death when the event was queued
+     * @param positionY   the y position in map pixels of the unit of a death when the event was queued
      * @return the record
      */
-    static @NotNull Map<String, Object> createEventRecord(@NotNull UnitPool pool, @NotNull ScriptEventKind kind, @NotNull SimulationEvent event,
-                                                          int frame, int positionX, int positionY) {
+    static @NotNull Map<String, Object> createEventRecord(@NotNull ScriptUnitGenerations generations, @NotNull ScriptEventKind kind,
+                                                          @NotNull SimulationEvent event, int frame, int positionX, int positionY) {
         Map<String, Object> values = new LinkedHashMap<>();
 
         values.put(KIND_PROPERTY, kind.ordinal());
         values.put("frame", frame);
 
         switch (event) {
-            case UnitCreatedEvent created -> putMainUnit(values, pool, created.getUnit());
-            case UnitCompletedEvent completed -> putMainUnit(values, pool, completed.getUnit());
+            case UnitCreatedEvent created -> putMainUnit(values, generations, created.getUnit());
+            case UnitCompletedEvent completed -> putMainUnit(values, generations, completed.getUnit());
             case UnitDiedEvent died -> {
-                putMainUnit(values, pool, died.getUnit());
-                putUnit(values, pool, "killer", died.getKiller());
+                putMainUnit(values, generations, died.getUnit());
+                putUnit(values, generations, "killer", died.getKiller());
                 values.put("killerPlayer", died.getKillerPlayer());
                 values.put("weapon", died.getWeapon());
                 values.put("x", positionX);
                 values.put("y", positionY);
             }
             case UnitDamagedEvent damaged -> {
-                putMainUnit(values, pool, damaged.getTarget());
-                putUnit(values, pool, "source", damaged.getSource());
+                putMainUnit(values, generations, damaged.getTarget());
+                putUnit(values, generations, "source", damaged.getSource());
                 values.put("sourcePlayer", damaged.getSourcePlayer());
                 values.put("weapon", damaged.getWeapon());
                 values.put("amount", damaged.getDamage());
             }
             case OrderIssuedEvent order -> {
-                putMainUnit(values, pool, order.getUnit());
+                putMainUnit(values, generations, order.getUnit());
                 values.put("order", order.getOrderId());
-                putUnit(values, pool, "target", order.getTarget());
+                putUnit(values, generations, "target", order.getTarget());
                 values.put("targetX", order.getPositionX());
                 values.put("targetY", order.getPositionY());
                 values.put("buildType", order.getTargetUnitType());
                 values.put("queued", order.isQueued());
             }
             case TargetAcquiredEvent acquired -> {
-                putMainUnit(values, pool, acquired.getUnit());
-                putUnit(values, pool, "target", acquired.getTarget());
+                putMainUnit(values, generations, acquired.getUnit());
+                putUnit(values, generations, "target", acquired.getTarget());
             }
             case UnitTrainedEvent trained -> {
-                putMainUnit(values, pool, trained.getUnit());
-                putUnit(values, pool, "producer", trained.getProducer());
+                putMainUnit(values, generations, trained.getUnit());
+                putUnit(values, generations, "producer", trained.getProducer());
             }
             case ResearchCompletedEvent research -> {
-                putMainUnit(values, pool, research.getUnit());
+                putMainUnit(values, generations, research.getUnit());
                 values.put("tech", research.getTechnology());
             }
             case UpgradeCompletedEvent upgrade -> {
-                putMainUnit(values, pool, upgrade.getUnit());
+                putMainUnit(values, generations, upgrade.getUnit());
                 values.put("upgrade", upgrade.getUpgrade());
                 values.put("level", upgrade.getLevel());
             }
             case SpellCastEvent spell -> {
-                putMainUnit(values, pool, spell.getCaster());
+                putMainUnit(values, generations, spell.getCaster());
                 values.put("tech", spell.getTechnology());
-                putUnit(values, pool, "target", spell.getTarget());
+                putUnit(values, generations, "target", spell.getTarget());
                 values.put("targetX", spell.getPositionX());
                 values.put("targetY", spell.getPositionY());
             }
@@ -99,8 +98,8 @@ final class ScriptSimulationUtils {
                 values.put("bullet" + GENERATION_SUFFIX, bullet.getBulletGeneration());
                 values.put("weapon", bullet.getWeapon());
                 values.put("player", bullet.getOwnerIndex());
-                putUnit(values, pool, "source", bullet.getSource());
-                putUnit(values, pool, "target", bullet.getTarget());
+                putUnit(values, generations, "source", bullet.getSource());
+                putUnit(values, generations, "target", bullet.getTarget());
                 values.put("targetX", bullet.getTargetX());
                 values.put("targetY", bullet.getTargetY());
             }
@@ -109,24 +108,24 @@ final class ScriptSimulationUtils {
                 values.put("bullet" + GENERATION_SUFFIX, bullet.getBulletGeneration());
                 values.put("weapon", bullet.getWeapon());
                 values.put("player", bullet.getOwnerIndex());
-                putUnit(values, pool, "source", bullet.getSource());
-                putUnit(values, pool, "target", bullet.getTarget());
+                putUnit(values, generations, "source", bullet.getSource());
+                putUnit(values, generations, "target", bullet.getTarget());
                 values.put("targetX", bullet.getTargetX());
                 values.put("targetY", bullet.getTargetY());
                 values.put("missed", bullet.isMissed());
             }
             case OwnerChangedEvent owner -> {
-                putMainUnit(values, pool, owner.getUnit());
+                putMainUnit(values, generations, owner.getUnit());
                 values.put("previousOwner", owner.getPreviousOwner());
                 values.put("owner", owner.getOwner());
             }
             case UnitLoadedEvent loaded -> {
-                putMainUnit(values, pool, loaded.getUnit());
-                putUnit(values, pool, "transport", loaded.getTransport());
+                putMainUnit(values, generations, loaded.getUnit());
+                putUnit(values, generations, "transport", loaded.getTransport());
             }
             case UnitUnloadedEvent unloaded -> {
-                putMainUnit(values, pool, unloaded.getUnit());
-                putUnit(values, pool, "transport", unloaded.getTransport());
+                putMainUnit(values, generations, unloaded.getUnit());
+                putUnit(values, generations, "transport", unloaded.getTransport());
             }
             case PlayerLeftEvent left -> {
                 values.put("player", left.getPlayerIndex());
@@ -146,12 +145,12 @@ final class ScriptSimulationUtils {
     /**
      * Creates the record of a decision with the decision's current values.
      *
-     * @param pool     the unit pool
-     * @param kind     the kind of the decision
-     * @param decision the decision
+     * @param generations the generations of the unit slots
+     * @param kind        the kind of the decision
+     * @param decision    the decision
      * @return the record
      */
-    static @NotNull Map<String, Object> createDecisionRecord(@NotNull UnitPool pool, @NotNull ScriptDecisionKind kind,
+    static @NotNull Map<String, Object> createDecisionRecord(@NotNull ScriptUnitGenerations generations, @NotNull ScriptDecisionKind kind,
                                                              @NotNull SimulationDecision decision) {
         Map<String, Object> values = new LinkedHashMap<>();
 
@@ -159,17 +158,17 @@ final class ScriptSimulationUtils {
 
         switch (decision) {
             case WeaponDamageDecision damage -> {
-                putMainUnit(values, pool, damage.getTarget());
-                putUnit(values, pool, "source", damage.getSource());
+                putMainUnit(values, generations, damage.getTarget());
+                putUnit(values, generations, "source", damage.getSource());
                 values.put("sourcePlayer", damage.getSourcePlayer());
                 values.put("weapon", damage.getWeapon());
                 values.put("amount", damage.getDamage());
                 values.put("cancelled", damage.isCancelled());
             }
             case OrderDecision order -> {
-                putMainUnit(values, pool, order.getUnit());
+                putMainUnit(values, generations, order.getUnit());
                 values.put("order", order.getOrderId());
-                putUnit(values, pool, "target", order.getTargetUnit());
+                putUnit(values, generations, "target", order.getTargetUnit());
                 values.put("targetX", order.getPositionX());
                 values.put("targetY", order.getPositionY());
                 values.put("requestedX", order.getRequestedPositionX());
@@ -177,11 +176,11 @@ final class ScriptSimulationUtils {
                 values.put("buildType", order.getTargetUnitType());
                 values.put("queued", order.isQueued());
                 values.put("inserted", order.isInserted());
-                values.put("rejected", order.isRejected());
+                values.put("rejected", order.isCancelled());
             }
             case TargetAcquisitionDecision target -> {
-                putMainUnit(values, pool, target.getUnit());
-                putUnit(values, pool, "target", target.getTarget());
+                putMainUnit(values, generations, target.getUnit());
+                putUnit(values, generations, "target", target.getTarget());
             }
             default -> {
             }
@@ -194,11 +193,13 @@ final class ScriptSimulationUtils {
      * Copies the values the decision hooks left in a decision record back into the decision. A changed target unit must be a live unit of
      * the generation the record names; any other target leaves the decision's target unit as it is.
      *
-     * @param record   the decision record
-     * @param pool     the unit pool
-     * @param decision the decision
+     * @param record      the decision record
+     * @param pool        the unit pool
+     * @param generations the generations of the unit slots
+     * @param decision    the decision
      */
-    static void applyDecision(@NotNull Map<String, ?> record, @NotNull UnitPool pool, @NotNull SimulationDecision decision) {
+    static void applyDecision(@NotNull Map<String, ?> record, @NotNull UnitPool pool, @NotNull ScriptUnitGenerations generations,
+                              @NotNull SimulationDecision decision) {
         switch (decision) {
             case WeaponDamageDecision damage -> {
                 int amount = readInteger(record, "amount", damage.getDamage());
@@ -216,11 +217,11 @@ final class ScriptSimulationUtils {
                     order.setOrderId(orderId);
                 }
 
-                order.setTargetUnit(readTargetUnit(record, pool, order.getTargetUnit()));
+                order.setTargetUnit(readTargetUnit(record, pool, generations, order.getTargetUnit()));
                 order.setPosition(readInteger(record, "targetX", order.getPositionX()), readInteger(record, "targetY", order.getPositionY()));
-                order.setRejected(readBoolean(record, "rejected", order.isRejected()));
+                order.setCancelled(readBoolean(record, "rejected", order.isCancelled()));
             }
-            case TargetAcquisitionDecision target -> target.setTarget(readTargetUnit(record, pool, target.getTarget()));
+            case TargetAcquisitionDecision target -> target.setTarget(readTargetUnit(record, pool, generations, target.getTarget()));
             default -> {
             }
         }
@@ -229,8 +230,8 @@ final class ScriptSimulationUtils {
     /**
      * Puts the main unit of an event or a decision: its slot, generation, captured type and captured owner.
      */
-    private static void putMainUnit(@NotNull Map<String, Object> values, @NotNull UnitPool pool, @NotNull SimulationUnit unit) {
-        putUnit(values, pool, "unit", unit);
+    private static void putMainUnit(@NotNull Map<String, Object> values, @NotNull ScriptUnitGenerations generations, @NotNull SimulationUnit unit) {
+        putUnit(values, generations, "unit", unit);
         values.put("unitType", unit.getUnitType());
         values.put("owner", unit.getOwnerIndex());
     }
@@ -238,41 +239,41 @@ final class ScriptSimulationUtils {
     /**
      * Puts a captured unit: its slot and the slot's generation when it was captured.
      */
-    private static void putUnit(@NotNull Map<String, Object> values, @NotNull UnitPool pool, @NotNull String name, @Nullable SimulationUnit unit) {
-        int id = unit == null ? ScriptCoreUtils.NO_ID : UnitHandle.getPoolIndex(unit.getHandle(), pool.getCapacity());
-        int generation = unit == null ? ScriptCoreUtils.NO_ID : UnitHandle.getGeneration(unit.getHandle(), pool.getCapacity());
-
-        values.put(name, id);
-        values.put(name + GENERATION_SUFFIX, generation);
+    private static void putUnit(@NotNull Map<String, Object> values, @NotNull ScriptUnitGenerations generations,
+                                @NotNull String name, @Nullable SimulationUnit unit) {
+        values.put(name, unit == null ? ScriptCoreUtils.NO_ID : unit.getUnit().getIndex());
+        values.put(name + GENERATION_SUFFIX, unit == null ? ScriptCoreUtils.NO_ID : generations.getGeneration(unit));
     }
 
     /**
      * Puts a unit with its slot's current generation.
      */
-    private static void putUnit(@NotNull Map<String, Object> values, @NotNull UnitPool pool, @NotNull String name, @Nullable Unit unit) {
+    private static void putUnit(@NotNull Map<String, Object> values, @NotNull ScriptUnitGenerations generations,
+                                @NotNull String name, @Nullable Unit unit) {
         values.put(name, unit == null ? ScriptCoreUtils.NO_ID : unit.getIndex());
-        values.put(name + GENERATION_SUFFIX, unit == null ? ScriptCoreUtils.NO_ID : pool.getGeneration(unit.getIndex()));
+        values.put(name + GENERATION_SUFFIX, unit == null ? ScriptCoreUtils.NO_ID : generations.getGeneration(unit.getIndex()));
     }
 
     /**
      * Reads the target unit of a decision record: the current target while the record names its slot and generation, no unit for
      * {@code -1}, otherwise the live unit the record names.
      */
-    private static @Nullable Unit readTargetUnit(@NotNull Map<String, ?> record, @NotNull UnitPool pool, @Nullable Unit current) {
+    private static @Nullable Unit readTargetUnit(@NotNull Map<String, ?> record, @NotNull UnitPool pool, @NotNull ScriptUnitGenerations generations,
+                                                 @Nullable Unit current) {
         int currentId = current == null ? ScriptCoreUtils.NO_ID : current.getIndex();
         int id = readInteger(record, "target", currentId);
-        int currentGeneration = current == null ? ScriptCoreUtils.NO_ID : pool.getGeneration(currentId);
+        int currentGeneration = current == null ? ScriptCoreUtils.NO_ID : generations.getGeneration(currentId);
         int generation = readInteger(record, "target" + GENERATION_SUFFIX, currentGeneration);
 
         if (id == ScriptCoreUtils.NO_ID) {
             return null;
         }
 
-        if (id == currentId && current != null && generation == pool.getGeneration(currentId)) {
+        if (id == currentId && current != null && generation == generations.getGeneration(currentId)) {
             return current;
         }
 
-        return ScriptUnitCore.isLive(pool, id) && pool.getGeneration(id) == generation ? pool.getUnit(id) : current;
+        return ScriptUnitCore.isLive(pool, id) && generations.getGeneration(id) == generation ? pool.getUnit(id) : current;
     }
 
     /**
@@ -287,7 +288,7 @@ final class ScriptSimulationUtils {
 
         double value = number.doubleValue();
 
-        return value >= Integer.MIN_VALUE && value <= Integer.MAX_VALUE && value == StrictMath.floor(value) ? (int) value : fallback;
+        return ScriptCoreUtils.isInteger(value) ? (int) value : fallback;
     }
 
     /**

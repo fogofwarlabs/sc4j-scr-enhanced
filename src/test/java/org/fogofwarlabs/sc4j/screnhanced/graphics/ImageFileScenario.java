@@ -11,7 +11,6 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
@@ -53,11 +52,17 @@ public final class ImageFileScenario {
      */
     static final @NotNull String DIFFUSE_LAYER_NAME = "diffuse";
 
+    /**
+     * The offsets of the frame data addresses in {@link #createGrp(int)}.
+     */
+    static final int GRP_FIRST_FRAME_DATA_OFFSET = 10;
+    static final int GRP_SECOND_FRAME_DATA_OFFSET = 18;
+
     private static final int GRP_SIZE = 44;
     /**
-     * The time {@link #awaitSheet} waits for an anim parse.
+     * The time {@link #awaitSheet} waits for a sprite sheet.
      */
-    private static final long PARSE_TIMEOUT_NANOSECONDS = 10_000_000_000L;
+    private static final long SHEET_TIMEOUT_NANOSECONDS = 10_000_000_000L;
 
     /**
      * Creates a two-frame GRP on a 4x3 canvas whose frame data addresses count from a base: frame {@code 0} is a 2x2 rectangle (palette indices
@@ -99,26 +104,20 @@ public final class ImageFileScenario {
         anim.putInt(ANIM_TEXTURE).putInt(DDS_SIZE).putShort((short) ANIM_FRAME_SIZE).putShort((short) ANIM_FRAME_SIZE);
         anim.putShort((short) 0).putShort((short) 0).putShort((short) 6).putShort((short) 6);
         anim.putShort((short) ANIM_FRAME_SIZE).putShort((short) ANIM_FRAME_SIZE).putInt(1);
-        anim.putInt(0x20534444).putInt(124).putInt(0).putInt(ANIM_FRAME_SIZE).putInt(ANIM_FRAME_SIZE);
-        anim.position(ANIM_TEXTURE + 28);
-        anim.putInt(1);
-        anim.position(ANIM_TEXTURE + 80);
-        anim.putInt(4).putInt(0x31545844);
-        anim.position(ANIM_TEXTURE + 128);
-        anim.putShort((short) 0xF800).putShort((short) 0x001F).putInt(0);
+        anim.put(createDds());
 
         return anim.array();
     }
 
     /**
-     * Asks anims for the sheet of a scale until a parse gives one.
+     * Calls {@link ScrImageAnimation#findSheet} until the sprite sheet of a scale is prepared.
      *
-     * @param animation the anims
+     * @param animation the graphics
      * @param scale     the asset scale drawn
      * @return the sheet
      */
     public static @NotNull SpriteSheet awaitSheet(@NotNull ScrImageAnimation animation, int scale) {
-        long deadline = System.nanoTime() + PARSE_TIMEOUT_NANOSECONDS;
+        long deadline = System.nanoTime() + SHEET_TIMEOUT_NANOSECONDS;
         SpriteSheet sheet = animation.findSheet(scale);
 
         while (sheet == null && System.nanoTime() < deadline) {
@@ -126,7 +125,7 @@ public final class ImageFileScenario {
             sheet = animation.findSheet(scale);
         }
 
-        Assertions.assertNotNull(sheet, "the anim is parsed");
+        Assertions.assertNotNull(sheet, "the sprite sheet is prepared");
 
         return sheet;
     }
@@ -134,7 +133,7 @@ public final class ImageFileScenario {
     /**
      * Returns the layout units one texel of the colour layer of a sheet covers in each direction.
      *
-     * @param sheet the sheet of an anim
+     * @param sheet the sprite sheet
      * @return the units per texel
      */
     public static int getUnitsPerTexel(@NotNull SpriteSheet sheet) {
@@ -148,18 +147,11 @@ public final class ImageFileScenario {
      */
     public static byte @NotNull [] createPng() {
         BufferedImage image = new BufferedImage(2, 1, BufferedImage.TYPE_INT_ARGB);
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
 
         image.setRGB(0, 0, PNG_FIRST_COLOR);
         image.setRGB(1, 0, PNG_SECOND_COLOR);
 
-        try {
-            ImageIO.write(image, "png", output);
-        } catch (IOException exception) {
-            throw new UncheckedIOException(exception);
-        }
-
-        return output.toByteArray();
+        return writePng(image);
     }
 
     /**
@@ -172,13 +164,24 @@ public final class ImageFileScenario {
      */
     public static byte @NotNull [] createPng(int width, int height, int color) {
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
 
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
                 image.setRGB(x, y, color);
             }
         }
+
+        return writePng(image);
+    }
+
+    /**
+     * Writes an image as a PNG.
+     *
+     * @param image the image
+     * @return the PNG bytes
+     */
+    public static byte @NotNull [] writePng(@NotNull BufferedImage image) {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
 
         try {
             ImageIO.write(image, "png", output);

@@ -9,7 +9,7 @@
 // only." throws a TypeError in local code, "Local code only." throws a TypeError in shared code, and "Only in onRender." throws a TypeError
 // outside onRender; a function without such a note works in both. A function that changes the game state also throws a TypeError while the
 // game is read-only, inside a decision hook. A shared code function documented "works while the game is read-only" changes no game state, and
-// one documented "Changes graphics only." changes only what is drawn; the script tool's pack takes neither as a change of the game.
+// one documented "Changes graphics only." changes only what is drawn; the tool pack takes neither as a change of the game.
 //
 // An integer argument must be an integral number inside the signed 32-bit range, else the function throws a TypeError. An id outside its
 // range, a unit, sprite, image or bullet id that names nothing live ("... does not exist") and a value outside its range throw a RangeError.
@@ -167,10 +167,11 @@ interface CoreDecisionRecord {
 /**
  * A local input ({@link InputKind}), read-only once the input went to the game.
  * <p>
- * A key has the key code, a mouse button the button; both have the modifier mask and, when positioned, the map position x, y. A chat line has
- * the text. A command card button press (ButtonPressed) has the shown set, the button's index in the set (button), its position, its
- * condition and action ids ({@link CoreButtons.getConditionName}, {@link CoreButtons.getActionName}) with their values, queued and
- * hotkey. The target of a ScriptTarget button (ButtonTargeted) also has the map position x, y and the target unit with its generation.
+ * A key has the key code, a mouse button the button, the mouse wheel the delta; all three have the modifier mask and, when positioned, the map
+ * position x, y. A chat line has the text. A command card button press (ButtonPressed) has the shown set, the button's index in the
+ * set (button), its position, its condition and action ids ({@link CoreButtons.getConditionName}, {@link CoreButtons.getActionName}) with
+ * their values, queued and hotkey. The target of a ScriptTarget button (ButtonTargeted) also has the map position x, y and the target unit
+ * with its generation.
  */
 interface CoreInputRecord {
     /** The input kind ({@link InputKind}). */
@@ -179,6 +180,8 @@ interface CoreInputRecord {
     readonly key?: number;
     /** The mouse button ({@link MouseButton}), or the pressed button's index in its set, -1 for a button of no table entry. */
     readonly button?: number;
+    /** The turn of the mouse wheel in notches, positive away from the player. */
+    readonly delta?: number;
     /** The modifier mask ({@link Modifier}). */
     readonly modifiers?: number;
     /** Whether the input has a map position. */
@@ -1811,7 +1814,8 @@ interface CoreUnit {
     exists(unit: number): boolean;
 
     /**
-     * Returns the generation of the slot, which tells apart the units that one slot holds in turn. Works on any slot, live or not.
+     * Returns the generation of the slot: the number of units it has held, which distinguishes the units that one slot holds in turn. Works on any
+     * slot, live or not.
      *
      * @throws RangeError if the slot is not from 1 to {@link getCapacity}
      */
@@ -3621,7 +3625,7 @@ interface CoreResources {
  * the installed GRP; HD draws the HD anim, else the HD2 anim; HD2 draws the HD2 anim, else the HD anim at half size; without an anim both draw
  * the GRP. A replacement wins over the GRP and anim pointers that EUD writes give the image. A sheet handle ({@link CoreResources.getSheet}) or
  * a handle of sheet frames ({@link CoreResources.getSheetFrames}) in place of the GRP, with both anims -1, replaces with the sheet's GRP and its
- * anim built when first drawn.
+ * frames for HD and HD2, compressed when first drawn.
  */
 interface CoreGraphics {
     /**
@@ -4376,7 +4380,8 @@ interface CoreDrawing {
 
 /**
  * The game screen ({@code core.screen}, {@link Screen}) with numbers: the drawing of the screen space, the local screen's size and graphics, and
- * the classic 640 by 480 palette screen that EUD maps write. The classic screen pixels may be written from any code and stay shown.
+ * the classic 640 by 480 palette screen that EUD maps write. The classic screen pixels may be written from any code and stay shown,
+ * also in a loaded game. A pixel the script sets wins over the one EUD memory gives; the pixels it never sets still follow EUD memory.
  */
 interface CoreScreen extends CoreDrawing {
     /**
@@ -4402,7 +4407,7 @@ interface CoreScreen extends CoreDrawing {
     getGraphics(): number;
 
     /**
-     * Shows a palette pixel of the classic screen from now on. Throws a TypeError when the game has no classic screen.
+     * Shows a palette pixel of the classic screen from now on.
      *
      * @param x            the column of the 640 by 480 screen
      * @param y            the row of the 640 by 480 screen
@@ -4411,7 +4416,7 @@ interface CoreScreen extends CoreDrawing {
     setPixel(x: number, y: number, paletteIndex: number): void;
 
     /**
-     * Shows a rectangle of palette pixels of the classic screen from now on. Throws a TypeError when the game has no classic screen.
+     * Shows a rectangle of palette pixels of the classic screen from now on.
      *
      * @param x            the left column of the 640 by 480 screen
      * @param y            the top row of the 640 by 480 screen
@@ -4490,7 +4495,7 @@ interface CoreConsole {
     setControlPosition(dialog: number, control: number, x: number, y: number): void;
 
     /**
-     * Forgets the visibility and the position set on a control, so that EUD memory drives it again.
+     * Removes the visibility and the position set on a control, so that EUD memory drives it again.
      *
      * @param dialog  the dialog id ({@link ConsoleControl})
      * @param control the control's identifier in the dialog's definition, -32768 to 32767
@@ -4498,7 +4503,7 @@ interface CoreConsole {
     restoreControl(dialog: number, control: number): void;
 
     /**
-     * Sets the interface edge that the classic screen of a dialog's positions, and those of its controls, stands at.
+     * Sets the interface edge that the classic screen of a dialog's positions, and those of its controls, is aligned to.
      *
      * @param anchor 0 the left edge, 1 centered (the installed place), 2 the right edge; another value throws a RangeError
      */

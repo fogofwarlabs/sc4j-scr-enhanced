@@ -1,6 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
 import org.fogofwarlabs.sc4j.base.exception.IgnoreException;
+import org.fogofwarlabs.sc4j.base.file.LocalFolder;
 import org.fogofwarlabs.sc4j.scr.content.ScrAddedGraphics;
 import org.fogofwarlabs.sc4j.scr.content.ScrUnitIds;
 import org.fogofwarlabs.sc4j.scr.core.test.ExternalInput;
@@ -12,6 +13,7 @@ import org.fogofwarlabs.sc4j.scr.game.sprite.SpriteImage;
 import org.fogofwarlabs.sc4j.scr.game.sprite.SpritePool;
 import org.fogofwarlabs.sc4j.scr.game.state.GameData;
 import org.fogofwarlabs.sc4j.screnhanced.graphics.ClassicImageGraphics;
+import org.fogofwarlabs.sc4j.screnhanced.graphics.ImageFileScenario;
 import org.fogofwarlabs.sc4j.screnhanced.graphics.ImageGraphics;
 import org.fogofwarlabs.sc4j.screnhanced.graphics.ImageReplacements;
 import org.fogofwarlabs.sc4j.screnhanced.script.ScriptContentExtension;
@@ -24,9 +26,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -137,7 +137,7 @@ final class ScriptContentCoreTest {
 
     @BeforeAll
     static void loadGameData() throws IOException {
-        GameData installedData = GameData.loadFrom(ExternalInput.INSTALLATION.getPath(), TestWorkUtils.getCompute());
+        GameData installedData = GameData.loadFrom(LocalFolder.of(ExternalInput.INSTALLATION.getPath()), TestWorkUtils.getCompute());
 
         new ScriptContentExtension().extendInstalledData(installedData);
 
@@ -169,7 +169,7 @@ final class ScriptContentCoreTest {
     /**
      * Creates a PNG of one colour over its lower three quarters, transparent above.
      */
-    private static byte @NotNull [] createPng(int width, int height, int color) throws IOException {
+    private static byte @NotNull [] createPng(int width, int height, int color) {
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
 
         for (int y = height / 4; y < height; y++) {
@@ -178,11 +178,7 @@ final class ScriptContentCoreTest {
             }
         }
 
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
-
-        ImageIO.write(image, "png", output);
-
-        return output.toByteArray();
+        return ImageFileScenario.writePng(image);
     }
 
     private static @NotNull GameData requireGameData() {
@@ -191,12 +187,19 @@ final class ScriptContentCoreTest {
         return gameData;
     }
 
+    private static @NotNull ScriptResources requireResources() {
+        Assertions.assertNotNull(resources);
+
+        return resources;
+    }
+
     /**
      * Starts the scenario's script on a melee game: the Marine's image and its frame sets of the walker sheet, one per frame set of the Marine.
      */
     private static @NotNull LiveScriptGameScenario start() throws IOException {
         GameData data = requireGameData();
-        int marineImage = data.getSpriteTypes().getImage(data.getFlingyTypes().getSprite(data.getUnitTypes().getFlingyType(ScrUnitIds.TERRAN_MARINE)));
+        int marineFlingy = data.getUnitTypes().getFlingyType(ScrUnitIds.TERRAN_MARINE);
+        int marineImage = data.getSpriteTypes().getImage(data.getFlingyTypes().getSprite(marineFlingy));
         int frameSets = data.getGrpFile(marineImage).getFrameCount() / TURNING_DIRECTIONS;
         List<String> sets = new ArrayList<>();
 
@@ -207,19 +210,14 @@ final class ScriptContentCoreTest {
         String source = "var MARINE_IMAGE = " + marineImage + ";\nvar FLYING_WEAPON = " + FLYING_WEAPON + ";\nvar FRAME_SETS = [" +
                         String.join(", ", sets) + "];\n" + SCRIPT;
 
-        Assertions.assertNotNull(resources);
-
-        return LiveScriptGameScenario.startMelee(data, source, resources);
+        return LiveScriptGameScenario.startMelee(data, source, requireResources());
     }
 
 
     @Test
-    void registered_types_take_reserved_entries_and_draw_their_sheets() throws IOException {
+    void registered_types_use_reserved_entries_and_draw_their_sheets() throws IOException {
         try (LiveScriptGameScenario scenario = start()) {
-            for (int frame = 0; frame < RUN_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
-
+            scenario.stepFrames(RUN_FRAMES);
             scenario.runLocalFrame();
 
             List<String> messages = scenario.getInfoMessages();
@@ -281,9 +279,7 @@ final class ScriptContentCoreTest {
     }
 
     @Test
-    void every_reserved_type_taken_makes_create_throw_a_range_error() throws IOException {
-        Assertions.assertNotNull(resources);
-
+    void create_throws_a_range_error_when_every_reserved_type_is_used() throws IOException {
         try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(requireGameData(), """
                                                                                                     var sheet = game.map.resources.getSheet('art/bolt.png', {frameWidth: 8, frameHeight: 8});
                                                                                                     var images = [];
@@ -296,7 +292,7 @@ final class ScriptContentCoreTest {
                                                                                                         error = e.name;
                                                                                                     }
                                                                                                     log.info(images.length, error, images[255].getName(), ImageType.getCount() === images[255].getId() + 1);
-                                                                                                    """, resources)) {
+                                                                                                    """, requireResources())) {
             Assertions.assertEquals(List.of("256 RangeError Image" + (ScrAddedGraphics.FIRST_IMAGE_ID + 255) + " true"), scenario.getInfoMessages(),
                                     scenario.getLines()::toString);
         }
@@ -304,8 +300,6 @@ final class ScriptContentCoreTest {
 
     @Test
     void unit_script_walks_through_its_frame_sets_and_needs_a_turning_sheet() throws IOException {
-        Assertions.assertNotNull(resources);
-
         try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(requireGameData(), """
                                                                                                     var walkerSheet = game.map.resources.getSheet('art/walker.png', {frameWidth: 16, frameHeight: 16,
                                                                                                                                                                      directions: 17});
@@ -345,10 +339,8 @@ final class ScriptContentCoreTest {
                                                                                                             log.info(Object.keys(seen).sort(function (a, b) { return a - b; }).join(' '));
                                                                                                         }
                                                                                                     }
-                                                                                                    """, resources)) {
-            for (int frame = 0; frame < UNIT_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
+                                                                                                    """, requireResources())) {
+            scenario.stepFrames(UNIT_FRAMES);
 
             Assertions.assertEquals(List.of("RangeError RangeError 1 1", "0 1 2 3 4 5 6 7 8"), scenario.getInfoMessages(),
                                     scenario.getLines()::toString);
@@ -357,8 +349,6 @@ final class ScriptContentCoreTest {
 
     @Test
     void an_effect_of_a_sheet_with_a_shadow_draws_the_shadow_below_its_main_image() throws IOException {
-        Assertions.assertNotNull(resources);
-
         try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(requireGameData(), """
                                                                                                     var sheet = game.map.resources.getSheet('art/tree.png', {frameWidth: 16, frameHeight: 32,
                                                                                                                                                              anchorY: 28, shadow: 'art/tree-shadow.png'});
@@ -368,13 +358,12 @@ final class ScriptContentCoreTest {
                                                                                                         var position = game.units.findOne({type: UnitType.TerranCommandCenter}).getPosition();
                                                                                                         log.info(game.createEffect(treeSprite, Position.of(position.x + 96, position.y)).getId());
                                                                                                     }
-                                                                                                    """, resources)) {
-            for (int frame = 0; frame < SHADOW_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
+                                                                                                    """, requireResources())) {
+            scenario.stepFrames(SHADOW_FRAMES);
 
-            Sprite sprite = scenario.getGame().getSpriteSystem().requireSpritePool().getSprite(Integer.parseInt(scenario.getInfoMessages().getFirst()));
-            ImageReplacements replacements = scenario.getRuntime().getImageReplacements();
+            int effectId = Integer.parseInt(scenario.getInfoMessages().getFirst());
+            Sprite sprite = scenario.getGame().getSpriteSystem().requireSpritePool().getSprite(effectId);
+            ImageReplacements replacements = scenario.getScript().getGame().getImageReplacements();
             ClassicImageGraphics graphics = new ClassicImageGraphics(TestWorkUtils.getScope(),
                                                                      scenario.getGame().getSpriteSystem()::getImagePool, () -> replacements);
             SpriteImage main = sprite.getMainImage();

@@ -3,10 +3,10 @@ package org.fogofwarlabs.sc4j.screnhanced.script.core;
 import org.fogofwarlabs.sc4j.scr.content.ScrUnitIds;
 import org.fogofwarlabs.sc4j.scr.core.test.RequiresInstallation;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
-import org.fogofwarlabs.sc4j.scr.game.terrain.GameMap;
 import org.fogofwarlabs.sc4j.scr.game.test.GameResourcesExtension;
 import org.fogofwarlabs.sc4j.scr.game.test.InstallationTestResources;
 import org.fogofwarlabs.sc4j.scr.game.unit.Unit;
+import org.fogofwarlabs.sc4j.screnhanced.TestGameUtils;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -22,9 +22,6 @@ import java.util.List;
 @RequiresInstallation
 @ExtendWith(GameResourcesExtension.class)
 final class ScriptDatCoreTest {
-    private static final int MAP_TILE_SIZE = 4;
-    private static final int MAP_TILESET = 0;
-
     /**
      * The frames the cooldown test runs, which cover the first shot of a Marine next to its target.
      */
@@ -146,32 +143,11 @@ final class ScriptDatCoreTest {
         return count;
     }
 
-    private static @NotNull Game createGame(@NotNull InstallationTestResources resources) throws IOException {
-        GameMap map = new GameMap(MAP_TILE_SIZE, MAP_TILE_SIZE, MAP_TILESET, new int[MAP_TILE_SIZE * MAP_TILE_SIZE]);
-
-        return Game.create(resources.getGameData(), map, 0);
-    }
-
-    /**
-     * Runs a melee game with a script for {@link #CHANGE_FRAMES} frames.
-     *
-     * @return the state hash of the game at the end
-     */
-    private static long runChanges(@NotNull InstallationTestResources resources, @NotNull String source) throws IOException {
-        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), source)) {
-            for (int frame = 0; frame < CHANGE_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
-
-            return scenario.getGame().getEngineGame().computeStateHash();
-        }
-    }
-
 
     @Test
     void every_dat_column_round_trips_through_both_layers(@NotNull InstallationTestResources resources) throws IOException {
-        try (ScriptGameScenario scenario = new ScriptGameScenario(createGame(resources), writeRoundTripScript())) {
-            scenario.getRuntime().start();
+        try (ScriptGameScenario scenario = new ScriptGameScenario(TestGameUtils.createGame(resources.getGameData()), writeRoundTripScript())) {
+            scenario.getScript().start();
 
             Assertions.assertEquals(List.of(countColumns() + " ok"), scenario.getInfoMessages(), scenario.getLines()::toString);
         }
@@ -179,15 +155,15 @@ final class ScriptDatCoreTest {
 
     @Test
     void unit_types_give_the_shown_maximum_hit_points_and_shields(@NotNull InstallationTestResources resources) throws IOException {
-        try (ScriptGameScenario scenario = new ScriptGameScenario(createGame(resources), """
-                                                                                         var marine = UnitType.TerranMarine;
-                                                                                         var zealot = UnitType.ProtossZealot;
-                                                                                         var before = [marine.getMaxHp(), marine.getHitPoints(), zealot.getMaxShields(), zealot.getShieldAmount()];
-                                                                                         marine.setMaxHp(55.5);
-                                                                                         zealot.setMaxShields(70);
-                                                                                         log.info(before.join(' '), marine.getMaxHp(), marine.getHitPoints(), zealot.getMaxShields(), zealot.getShieldAmount());
-                                                                                         """)) {
-            scenario.getRuntime().start();
+        try (ScriptGameScenario scenario = new ScriptGameScenario(TestGameUtils.createGame(resources.getGameData()), """
+                                                                                                                     var marine = UnitType.TerranMarine;
+                                                                                                                     var zealot = UnitType.ProtossZealot;
+                                                                                                                     var before = [marine.getMaxHp(), marine.getHitPoints(), zealot.getMaxShields(), zealot.getShieldAmount()];
+                                                                                                                     marine.setMaxHp(55.5);
+                                                                                                                     zealot.setMaxShields(70);
+                                                                                                                     log.info(before.join(' '), marine.getMaxHp(), marine.getHitPoints(), zealot.getMaxShields(), zealot.getShieldAmount());
+                                                                                                                     """)) {
+            scenario.getScript().start();
 
             Assertions.assertEquals(List.of("40 10240 60 60 55.5 14208 70 70"), scenario.getInfoMessages(), scenario.getLines()::toString);
         }
@@ -195,33 +171,33 @@ final class ScriptDatCoreTest {
 
     @Test
     void dat_writes_refuse_values_that_the_column_does_not_hold(@NotNull InstallationTestResources resources) throws IOException {
-        try (ScriptGameScenario scenario = new ScriptGameScenario(createGame(resources), """
-                                                                                         function attempt(write) {
-                                                                                             try {
-                                                                                                 write();
-                                                                                                 return 'written';
-                                                                                             } catch (error) {
-                                                                                                 return error.name;
-                                                                                             }
-                                                                                         }
-                                                                                         var units = core.dat.units;
-                                                                                         log.info(attempt(function () { units.setFlingyType(0, 209); }), attempt(function () { units.setMineralCost(0, 65536); }),
-                                                                                                  attempt(function () { units.setMineralCost(0, -1); }), attempt(function () { units.setMineralCost(0, 1.5); }),
-                                                                                                  attempt(function () { units.setInfestedType(0, 1); }), attempt(function () { units.getMineralCost(228); }),
-                                                                                                  attempt(function () { core.dat.images.setIscript(0, 411); }), attempt(function () { units.setHitPoints(0, 4294967295); }));
-                                                                                         log.info(typeof units.getInfestedType(0), units.getHitPoints(0) === 4294967295, attempt(function () { core.dat.sprites.setSelectionCircle(130, 10); }),
-                                                                                                  typeof core.dat.sprites.getHealthBarWidth(0),
-                                                                                                  attempt(function () { core.dat.sprites.setHealthBarWidth(129, 1); }), attempt(function () { SpriteType.get(130).setSelectionCircleOffset(-8); }),
-                                                                                                  core.dat.sprites.getSelectionCircleOffset(130));
-                                                                                         var marine = UnitType.TerranMarine;
-                                                                                         marine.setGroundWeapon(null);
-                                                                                         log.info(units.getGroundWeapon(marine.getId()), marine.getGroundWeapon(), attempt(function () { marine.setFlingyType(null); }));
-                                                                                         marine.setGroundWeapon(WeaponType.GaussRifle);
-                                                                                         marine.setOrganic(false);
-                                                                                         log.info(marine.getGroundWeapon() === WeaponType.GaussRifle, marine.isOrganic(), (units.getFlags(marine.getId()) & 0x10000) === 0,
-                                                                                                  marine.getFlingyType().getSprite().getImage() === ImageType.UnitTerranMarine, FlingyType.UnitTerranMarine === marine.getFlingyType());
-                                                                                         """)) {
-            scenario.getRuntime().start();
+        try (ScriptGameScenario scenario = new ScriptGameScenario(TestGameUtils.createGame(resources.getGameData()), """
+                                                                                                                     function attempt(write) {
+                                                                                                                         try {
+                                                                                                                             write();
+                                                                                                                             return 'written';
+                                                                                                                         } catch (error) {
+                                                                                                                             return error.name;
+                                                                                                                         }
+                                                                                                                     }
+                                                                                                                     var units = core.dat.units;
+                                                                                                                     log.info(attempt(function () { units.setFlingyType(0, 209); }), attempt(function () { units.setMineralCost(0, 65536); }),
+                                                                                                                              attempt(function () { units.setMineralCost(0, -1); }), attempt(function () { units.setMineralCost(0, 1.5); }),
+                                                                                                                              attempt(function () { units.setInfestedType(0, 1); }), attempt(function () { units.getMineralCost(228); }),
+                                                                                                                              attempt(function () { core.dat.images.setIscript(0, 411); }), attempt(function () { units.setHitPoints(0, 4294967295); }));
+                                                                                                                     log.info(typeof units.getInfestedType(0), units.getHitPoints(0) === 4294967295, attempt(function () { core.dat.sprites.setSelectionCircle(130, 10); }),
+                                                                                                                              typeof core.dat.sprites.getHealthBarWidth(0),
+                                                                                                                              attempt(function () { core.dat.sprites.setHealthBarWidth(129, 1); }), attempt(function () { SpriteType.get(130).setSelectionCircleOffset(-8); }),
+                                                                                                                              core.dat.sprites.getSelectionCircleOffset(130));
+                                                                                                                     var marine = UnitType.TerranMarine;
+                                                                                                                     marine.setGroundWeapon(null);
+                                                                                                                     log.info(units.getGroundWeapon(marine.getId()), marine.getGroundWeapon(), attempt(function () { marine.setFlingyType(null); }));
+                                                                                                                     marine.setGroundWeapon(WeaponType.GaussRifle);
+                                                                                                                     marine.setOrganic(false);
+                                                                                                                     log.info(marine.getGroundWeapon() === WeaponType.GaussRifle, marine.isOrganic(), (units.getFlags(marine.getId()) & 0x10000) === 0,
+                                                                                                                              marine.getFlingyType().getSprite().getImage() === ImageType.UnitTerranMarine, FlingyType.UnitTerranMarine === marine.getFlingyType());
+                                                                                                                     """)) {
+            scenario.getScript().start();
 
             Assertions.assertEquals(List.of("RangeError RangeError RangeError TypeError RangeError RangeError RangeError written",
                                             "number true RangeError number RangeError written -8",
@@ -272,9 +248,7 @@ final class ScriptDatCoreTest {
 
             Assertions.assertTrue(game.getUnitProduction().pushBuildQueue(commandCenter, ScrUnitIds.TERRAN_SCV) >= 0);
 
-            for (int frame = 0; frame < ATTACK_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
+            scenario.stepFrames(ATTACK_FRAMES);
 
             Assertions.assertEquals(List.of(start[0] + " true true", "93 Terran SCV", "true"), scenario.getInfoMessages(),
                                     scenario.getLines()::toString);
@@ -283,9 +257,9 @@ final class ScriptDatCoreTest {
 
     @Test
     void the_same_data_unit_and_player_changes_give_the_same_game_state(@NotNull InstallationTestResources resources) throws IOException {
-        long first = runChanges(resources, CHANGES);
-        long second = runChanges(resources, CHANGES);
-        long unchanged = runChanges(resources, "");
+        long first = LiveScriptGameScenario.computeStateHash(resources.getGameData(), CHANGES, CHANGE_FRAMES);
+        long second = LiveScriptGameScenario.computeStateHash(resources.getGameData(), CHANGES, CHANGE_FRAMES);
+        long unchanged = LiveScriptGameScenario.computeStateHash(resources.getGameData(), "", CHANGE_FRAMES);
 
         Assertions.assertEquals(first, second);
         Assertions.assertNotEquals(first, unchanged);

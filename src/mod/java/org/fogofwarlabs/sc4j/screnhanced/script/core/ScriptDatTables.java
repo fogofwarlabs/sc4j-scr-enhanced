@@ -5,14 +5,12 @@ import org.fogofwarlabs.sc4j.engine.script.ScriptNull;
 import org.fogofwarlabs.sc4j.scr.data.format.dat.*;
 import org.fogofwarlabs.sc4j.scr.data.type.ScrSpriteTypeView;
 import org.fogofwarlabs.sc4j.scr.data.type.ScrUnitTypeView;
-import org.fogofwarlabs.sc4j.scr.data.type.constant.*;
+import org.fogofwarlabs.sc4j.scr.data.type.constant.ImageIds;
 import org.fogofwarlabs.sc4j.scr.game.state.GameData;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.region.ClassicDatRegion;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.util.*;
 import java.util.function.Function;
 
@@ -44,10 +42,6 @@ public final class ScriptDatTables {
     public static final int NO_LIMIT = -1;
 
     /**
-     * The prefix of the flag constants without an established meaning.
-     */
-    private static final @NotNull String UNNAMED_FLAG_PREFIX = "FLAG_";
-    /**
      * The suffix of a flag column's constant that its flags leave out.
      */
     private static final @NotNull String FLAG_COLUMN_SUFFIX = "FLAGS";
@@ -62,7 +56,7 @@ public final class ScriptDatTables {
      * The tables in the order of {@code core.dat}.
      */
     private static final @NotNull List<Table> TABLES = List.of(
-            createTable("units", "units.dat", "unit type", Reference.UNIT_TYPE, UnitsDat.UNIT_COUNT, GameData::getUnits, UnitsDat.class,
+            createTable("units", "units.dat", "unit type", Reference.UNIT_TYPE, UnitsDat.UNIT_COUNT, GameData::getUnits, ScriptDatNames.UNITS_DAT,
                         UnitsDat.createSchema(),
                         Map.ofEntries(Map.entry(UnitsDat.FLINGY_TYPE, Reference.FLINGY_TYPE),
                                       Map.entry(UnitsDat.FIRST_SUBUNIT, Reference.UNIT_TYPE),
@@ -77,32 +71,32 @@ public final class ScriptDatTables {
                                       Map.entry(UnitsDat.GROUND_WEAPON, Reference.WEAPON_TYPE),
                                       Map.entry(UnitsDat.AIR_WEAPON, Reference.WEAPON_TYPE),
                                       Map.entry(UnitsDat.ARMOR_UPGRADE, Reference.UPGRADE_TYPE)),
-                        Map.of(UnitsDat.FLAGS, UnitTypeFlags.class,
-                               UnitsDat.COMPUTER_INTERNAL_FLAGS, UnitComputerFlags.class,
-                               UnitsDat.GROUP_FLAGS, UnitGroupFlags.class,
-                               UnitsDat.AVAILABILITY_FLAGS, UnitAvailabilityFlags.class),
+                        Map.of(UnitsDat.FLAGS, ScriptDatNames.UNIT_TYPE_FLAGS,
+                               UnitsDat.COMPUTER_INTERNAL_FLAGS, ScriptDatNames.UNIT_COMPUTER_FLAGS,
+                               UnitsDat.GROUP_FLAGS, ScriptDatNames.UNIT_GROUP_FLAGS,
+                               UnitsDat.AVAILABILITY_FLAGS, ScriptDatNames.UNIT_AVAILABILITY_FLAGS),
                         Map.of(UnitsDat.INFESTED_TYPE, ScrUnitTypeView.FIRST_INFESTATION_TYPE,
                                UnitsDat.ADDON_HORIZONTAL_OFFSET, ScrUnitTypeView.FIRST_INFESTATION_TYPE,
                                UnitsDat.ADDON_VERTICAL_OFFSET, ScrUnitTypeView.FIRST_INFESTATION_TYPE),
                         Map.of(UnitsDat.FLINGY_TYPE, FlingyDat.FLINGY_COUNT),
                         Set.of()),
             createTable("weapons", "weapons.dat", "weapon type", Reference.WEAPON_TYPE, WeaponsDat.WEAPON_COUNT, GameData::getWeapons,
-                        WeaponsDat.class, WeaponsDat.createSchema(),
+                        ScriptDatNames.WEAPONS_DAT, WeaponsDat.createSchema(),
                         Map.of(WeaponsDat.FLINGY_TYPE, Reference.FLINGY_TYPE,
                                WeaponsDat.DAMAGE_UPGRADE, Reference.UPGRADE_TYPE),
-                        Map.of(WeaponsDat.TARGET_FLAGS, WeaponTargetFlags.class),
+                        Map.of(WeaponsDat.TARGET_FLAGS, ScriptDatNames.WEAPON_TARGET_FLAGS),
                         Map.of(),
                         Map.of(),
                         Set.of()),
             createTable("flingy", "flingy.dat", "flingy type", Reference.FLINGY_TYPE, FlingyDat.FLINGY_COUNT, GameData::getFlingy,
-                        FlingyDat.class, FlingyDat.createSchema(),
+                        ScriptDatNames.FLINGY_DAT, FlingyDat.createSchema(),
                         Map.of(FlingyDat.SPRITE, Reference.SPRITE_TYPE),
                         Map.of(),
                         Map.of(),
                         Map.of(),
                         Set.of()),
             createTable("sprites", "sprites.dat", "sprite type", Reference.SPRITE_TYPE, SpritesDat.SPRITE_COUNT, GameData::getSprites,
-                        SpritesDat.class, SpritesDat.createSchema(),
+                        ScriptDatNames.SPRITES_DAT, SpritesDat.createSchema(),
                         Map.of(SpritesDat.IMAGE, Reference.IMAGE_TYPE),
                         Map.of(),
                         Map.of(SpritesDat.HEALTH_BAR_WIDTH, ScrSpriteTypeView.FIRST_SELECTABLE_SPRITE,
@@ -111,7 +105,7 @@ public final class ScriptDatTables {
                         Map.of(SpritesDat.IMAGE, ImagesDat.IMAGE_COUNT, SpritesDat.SELECTION_CIRCLE, SELECTION_CIRCLE_SIZES),
                         Set.of()),
             createTable("images", "images.dat", "image type", Reference.IMAGE_TYPE, ImagesDat.IMAGE_COUNT, GameData::getImages,
-                        ImagesDat.class, ImagesDat.createSchema(),
+                        ScriptDatNames.IMAGES_DAT, ImagesDat.createSchema(),
                         Map.of(),
                         Map.of(),
                         Map.of(),
@@ -120,20 +114,20 @@ public final class ScriptDatTables {
                         Set.of(ImagesDat.GRAPHICS_FILE, ImagesDat.SHIELD_OVERLAY, ImagesDat.ATTACK_OVERLAY, ImagesDat.DAMAGE_OVERLAY,
                                ImagesDat.SPECIAL_OVERLAY, ImagesDat.LANDING_DUST_OVERLAY, ImagesDat.LIFTOFF_DUST_OVERLAY)),
             createTable("upgrades", "upgrades.dat", "upgrade type", Reference.UPGRADE_TYPE, UpgradesDat.UPGRADE_COUNT, GameData::getUpgrades,
-                        UpgradesDat.class, UpgradesDat.createSchema(),
+                        ScriptDatNames.UPGRADES_DAT, UpgradesDat.createSchema(),
                         Map.of(),
                         Map.of(),
                         Map.of(),
                         Map.of(),
                         Set.of()),
             createTable("techdata", "techdata.dat", "tech type", Reference.TECH_TYPE, TechdataDat.TECH_COUNT, GameData::getTechdata,
-                        TechdataDat.class, TechdataDat.createSchema(),
+                        ScriptDatNames.TECHDATA_DAT, TechdataDat.createSchema(),
                         Map.of(),
                         Map.of(),
                         Map.of(),
                         Map.of(),
                         Set.of()),
-            createTable("orders", "orders.dat", "order", Reference.ORDER, OrdersDat.ORDER_COUNT, GameData::getOrders, OrdersDat.class,
+            createTable("orders", "orders.dat", "order", Reference.ORDER, OrdersDat.ORDER_COUNT, GameData::getOrders, ScriptDatNames.ORDERS_DAT,
                         OrdersDat.createSchema(),
                         Map.of(OrdersDat.WEAPON, Reference.WEAPON_TYPE,
                                OrdersDat.TECHNOLOGY, Reference.TECH_TYPE,
@@ -505,42 +499,40 @@ public final class ScriptDatTables {
     }
 
     /**
-     * Creates the description of a table from its SC:R schema and definitions class.
+     * Creates the description of a table from its SC:R schema and the names of its constants.
      *
-     * @param name        the name of the table under {@code core.dat}
-     * @param fileName    the DAT file name
-     * @param kind        the kind of an entry id in messages and parameter names
-     * @param type        the type objects of the table's entries
-     * @param count       the number of entries
-     * @param table       finds the table of a game's data
-     * @param definitions the class whose public string constants name the schema's fields
-     * @param schema      the SC:R schema of the table
-     * @param references  the reference of each column that refers to type objects, by field name
-     * @param flagClasses the flag class of each flag column, by field name
-     * @param firstIds    the first id of each column that holds fewer entries than the table and not from id {@code 0}, by field name
-     * @param limits      the first value a write may not store of each validated column, by field name
-     * @param readOnly    the field names of the columns a script may not write
+     * @param name          the name of the table under {@code core.dat}
+     * @param fileName      the DAT file name
+     * @param kind          the kind of an entry id in messages and parameter names
+     * @param type          the type objects of the table's entries
+     * @param count         the number of entries
+     * @param table         finds the table of a game's data
+     * @param constantNames the name of the constant of each field of the schema, by field name
+     * @param schema        the SC:R schema of the table
+     * @param references    the reference of each column that refers to type objects, by field name
+     * @param flagNames     the bits of each flag column by the name of their constant, by field name
+     * @param firstIds      the first id of each column that holds fewer entries than the table and not from id {@code 0}, by field name
+     * @param limits        the first value a write may not store of each validated column, by field name
+     * @param readOnly      the field names of the columns a script may not write
      * @return the created description
-     * @throws IllegalStateException if a field has no constant or more than one
+     * @throws IllegalStateException if a field has no constant
      */
     private static @NotNull Table createTable(@NotNull String name, @NotNull String fileName, @NotNull String kind, @NotNull Reference type,
-                                              int count, @NotNull Function<GameData, DatTable> table, @NotNull Class<?> definitions,
+                                              int count, @NotNull Function<GameData, DatTable> table, @NotNull Map<String, String> constantNames,
                                               @NotNull DatSchema schema, @NotNull Map<String, Reference> references,
-                                              @NotNull Map<String, Class<?>> flagClasses, @NotNull Map<String, Integer> firstIds,
+                                              @NotNull Map<String, Map<String, Integer>> flagNames, @NotNull Map<String, Integer> firstIds,
                                               @NotNull Map<String, Integer> limits, @NotNull Set<String> readOnly) {
-        Map<String, String> constantNames = readConstantNames(definitions, String.class);
         List<Column> columns = new ArrayList<>();
 
         for (DatSchema.Field field : schema.getFields()) {
             String constantName = constantNames.get(field.getName());
 
             if (constantName == null) {
-                throw Exceptions.newIllegalStateException("The {0} field {1} has no constant in {2}.", fileName, field.getName(),
-                                                          definitions.getSimpleName());
+                throw Exceptions.newIllegalStateException("The {0} field {1} has no constant.", fileName, field.getName());
             }
 
-            Class<?> flagClass = flagClasses.get(field.getName());
-            List<Flag> flags = flagClass == null ? List.of() : readFlags(constantName, flagClass);
+            Map<String, Integer> bits = flagNames.get(field.getName());
+            List<Flag> flags = bits == null ? List.of() : createFlags(constantName, bits);
 
             columns.add(new Column(constantName, field.getName(), field.getType(), firstIds.getOrDefault(field.getName(), 0), field.getCount(),
                                    !readOnly.contains(field.getName()), limits.getOrDefault(field.getName(), NO_LIMIT),
@@ -551,68 +543,19 @@ public final class ScriptDatTables {
     }
 
     /**
-     * Reads the public static final constants of a type from a class.
-     *
-     * @param definitions the class
-     * @param valueType   the type of the constants
-     * @return the constant name of each value
-     * @throws IllegalStateException if two constants have the same value
-     */
-    private static @NotNull Map<String, String> readConstantNames(@NotNull Class<?> definitions, @NotNull Class<?> valueType) {
-        Map<String, String> names = new HashMap<>();
-
-        for (Field field : definitions.getFields()) {
-            int modifiers = field.getModifiers();
-
-            if (!Modifier.isStatic(modifiers) || !Modifier.isFinal(modifiers) || field.getType() != valueType) {
-                continue;
-            }
-
-            String value;
-
-            try {
-                value = String.valueOf(field.get(null));
-            } catch (IllegalAccessException exception) {
-                throw Exceptions.newIllegalStateException(exception, "The constant {0} cannot be read.", field.getName());
-            }
-
-            if (names.put(value, field.getName()) != null) {
-                throw Exceptions.newIllegalStateException("Two constants of {0} have the value {1}.", definitions.getSimpleName(), value);
-            }
-        }
-
-        return names;
-    }
-
-    /**
-     * Reads the flags of a flag column: the int constants of its flag class in the order of their bits, without the bits named
-     * {@code FLAG_<bits>}.
+     * Creates the flags of a flag column in the order of their bits.
      *
      * @param columnConstant the constant of the column ({@code GROUP_FLAGS})
-     * @param flagClass      the flag class
+     * @param bits           the bits of each flag by the name of its constant
      * @return the flags
      */
-    private static @NotNull List<Flag> readFlags(@NotNull String columnConstant, @NotNull Class<?> flagClass) {
+    private static @NotNull List<Flag> createFlags(@NotNull String columnConstant, @NotNull Map<String, Integer> bits) {
         String prefix = columnConstant.endsWith(FLAG_COLUMN_SUFFIX)
                         ? toPascalCase(columnConstant.substring(0, columnConstant.length() - FLAG_COLUMN_SUFFIX.length()))
                         : toPascalCase(columnConstant);
         List<Flag> flags = new ArrayList<>();
 
-        for (Field field : flagClass.getFields()) {
-            int modifiers = field.getModifiers();
-
-            if (!Modifier.isStatic(modifiers) || !Modifier.isFinal(modifiers) || field.getType() != int.class ||
-                field.getName().startsWith(UNNAMED_FLAG_PREFIX)) {
-                continue;
-            }
-
-            try {
-                flags.add(new Flag(field.getName(), prefix + toPascalCase(field.getName()), field.getInt(null)));
-            } catch (IllegalAccessException exception) {
-                throw Exceptions.newIllegalStateException(exception, "The flag {0} cannot be read.", field.getName());
-            }
-        }
-
+        bits.forEach((name, mask) -> flags.add(new Flag(name, prefix + toPascalCase(name), mask)));
         flags.sort((first, second) -> Integer.compareUnsigned(first.getMask(), second.getMask()));
 
         return List.copyOf(flags);

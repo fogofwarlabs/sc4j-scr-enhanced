@@ -1,5 +1,6 @@
 package org.fogofwarlabs.sc4j.screnhanced.script;
 
+import org.fogofwarlabs.sc4j.base.file.LocalFolder;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -25,7 +26,7 @@ final class ScriptPackageTest {
     private static void assertFolderRefused(@NotNull Path folder, @NotNull Map<String, String> files, @NotNull String messagePart) throws IOException {
         ScriptMapScenario.writeFolder(folder, files);
 
-        IOException refusal = Assertions.assertThrows(IOException.class, () -> ScriptPackage.readFolder(folder));
+        IOException refusal = Assertions.assertThrows(IOException.class, () -> ScriptPackage.readFolder(LocalFolder.of(folder)));
 
         Assertions.assertTrue(refusal.getMessage().contains(messagePart), refusal.getMessage());
     }
@@ -43,7 +44,7 @@ final class ScriptPackageTest {
         ScriptMapScenario.writeFolder(folder, Map.of(ScriptManifest.FILE_NAME, MANIFEST, "main.js", "1;", "lib/util.js", "2;", "notes.txt", "-",
                                                      "jsconfig.json", "{}", "resources/images/a.grp", "GRP", "resources/data.js", "3;"));
 
-        ScriptPackage scriptPackage = ScriptPackage.readFolder(folder);
+        ScriptPackage scriptPackage = ScriptPackage.readFolder(LocalFolder.of(folder));
 
         Assertions.assertEquals("Test", scriptPackage.getManifest().getName());
         Assertions.assertEquals("main.js", scriptPackage.getManifest().getMain());
@@ -58,7 +59,7 @@ final class ScriptPackageTest {
                                                      ".git/hooks/check.js", "2;", "resources/.DS_Store", "-", "resources/.cache/a.grp", "-",
                                                      "resources/a.grp", "GRP"));
 
-        ScriptPackage scriptPackage = ScriptPackage.readFolder(folder);
+        ScriptPackage scriptPackage = ScriptPackage.readFolder(LocalFolder.of(folder));
 
         Assertions.assertEquals(List.of("main.js"), List.copyOf(scriptPackage.getScripts().keySet()));
         Assertions.assertEquals(List.of("a.grp"), List.copyOf(scriptPackage.getResources().keySet()));
@@ -73,12 +74,12 @@ final class ScriptPackageTest {
         ScriptMapScenario.writeFolder(hiddenOnly, Map.of(".DS_Store", "-", ".git/HEAD", "-"));
         ScriptMapScenario.writeFolder(visible, Map.of("notes.txt", "-"));
 
-        ScriptPackage scriptPackage = ScriptPackage.readFolder(folder.resolve("source"));
+        ScriptPackage scriptPackage = ScriptPackage.readFolder(LocalFolder.of(folder.resolve("source")));
 
-        scriptPackage.writeFolder(hiddenOnly);
+        scriptPackage.writeFolder(LocalFolder.of(hiddenOnly));
 
-        Assertions.assertEquals(List.of("main.js"), List.copyOf(ScriptPackage.readFolder(hiddenOnly).getScripts().keySet()));
-        Assertions.assertThrows(IOException.class, () -> scriptPackage.writeFolder(visible));
+        Assertions.assertEquals(List.of("main.js"), List.copyOf(ScriptPackage.readFolder(LocalFolder.of(hiddenOnly)).getScripts().keySet()));
+        Assertions.assertThrows(IOException.class, () -> scriptPackage.writeFolder(LocalFolder.of(visible)));
     }
 
     @Test

@@ -1,5 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
+import org.fogofwarlabs.sc4j.engine.script.ScriptNamespace;
+import org.fogofwarlabs.sc4j.engine.script.ScriptRefusalException;
 import org.fogofwarlabs.sc4j.scr.game.trigger.ScrTriggerContext;
 import org.fogofwarlabs.sc4j.scr.game.trigger.TriggerLocation;
 import org.jetbrains.annotations.NotNull;
@@ -41,10 +43,10 @@ final class ScriptLocationCore {
      *
      * @param namespace the namespace
      */
-    void define(@NotNull ScriptCoreNamespace namespace) {
-        namespace.define("getCount", 0, call -> (double) ScrTriggerContext.LOCATION_COUNT);
-        namespace.define("getName", 1, call -> ScriptCoreUtils.toNullable(this.findName(ScriptCoreUtils.readLocationId(call, 0))));
-        namespace.define("findByName", 1, call -> {
+    void define(@NotNull ScriptNamespace namespace) {
+        namespace.defineFunction("getCount", 0, call -> (double) ScrTriggerContext.LOCATION_COUNT);
+        namespace.defineFunction("getName", 1, call -> ScriptCoreUtils.toNullable(this.findName(ScriptCoreUtils.readLocationId(call, 0))));
+        namespace.defineFunction("findByName", 1, call -> {
             String name = call.getString(0);
 
             for (int id = 0; id < ScrTriggerContext.LOCATION_COUNT; id++) {
@@ -63,14 +65,14 @@ final class ScriptLocationCore {
         this.defineRead(namespace, "getCenterX", TriggerLocation::getCenterX);
         this.defineRead(namespace, "getCenterY", TriggerLocation::getCenterY);
         this.defineRead(namespace, "getFlags", TriggerLocation::getElevationFlags);
-        namespace.define("setFlags", 2, call -> {
+        namespace.defineFunction("setFlags", 2, call -> {
             this.scriptGame.checkWritable();
 
             int id = ScriptCoreUtils.readLocationId(call, 0);
             int flags = call.getInt(1);
 
             if (flags < 0 || flags > MAXIMUM_FLAGS) {
-                throw ScriptCoreException.newRangeError("The location flags {0} are not from 0 to {1}.", flags, MAXIMUM_FLAGS);
+                throw ScriptRefusalException.newRangeError("The location flags {0} are not from 0 to {1}.", flags, MAXIMUM_FLAGS);
             }
 
             this.scriptGame.requireTriggerContext().getLocation(id).setElevationFlags(flags);
@@ -78,7 +80,7 @@ final class ScriptLocationCore {
             return null;
         });
 
-        namespace.define("setBounds", 5, call -> {
+        namespace.defineFunction("setBounds", 5, call -> {
             this.scriptGame.checkWritable();
 
             int id = ScriptCoreUtils.readLocationId(call, 0);
@@ -91,7 +93,7 @@ final class ScriptLocationCore {
 
             return null;
         });
-        namespace.define("setCenter", 3, call -> {
+        namespace.defineFunction("setCenter", 3, call -> {
             this.scriptGame.checkWritable();
 
             int id = ScriptCoreUtils.readLocationId(call, 0);
@@ -108,8 +110,8 @@ final class ScriptLocationCore {
     /**
      * Defines a read of a location that returns an integer.
      */
-    private void defineRead(@NotNull ScriptCoreNamespace namespace, @NotNull String name, @NotNull ToIntFunction<TriggerLocation> read) {
-        namespace.define(name, 1, call -> {
+    private void defineRead(@NotNull ScriptNamespace namespace, @NotNull String name, @NotNull ToIntFunction<TriggerLocation> read) {
+        namespace.defineFunction(name, 1, call -> {
             int id = ScriptCoreUtils.readLocationId(call, 0);
 
             return (double) read.applyAsInt(this.scriptGame.requireTriggerContext().getLocation(id));
@@ -129,7 +131,7 @@ final class ScriptLocationCore {
             return null;
         }
 
-        String name = this.scriptGame.getGame().getInterfaceLink().getMessageLines().getMapString(stringIndex);
+        String name = this.scriptGame.getGame().getLocalClient().getMessageLines().getMapString(stringIndex);
 
         return name == null || name.isEmpty() ? null : name;
     }

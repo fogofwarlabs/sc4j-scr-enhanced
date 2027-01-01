@@ -1,5 +1,6 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.syntax;
 
+import org.fogofwarlabs.sc4j.base.file.LocalFolder;
 import org.fogofwarlabs.sc4j.engine.script.*;
 import org.fogofwarlabs.sc4j.scr.core.test.TestWorkUtils;
 import org.fogofwarlabs.sc4j.screnhanced.script.ScriptProjectUtils;
@@ -579,7 +580,7 @@ final class ScriptParserTest {
 
         Path project = folder.resolve("project");
 
-        ScriptProjectUtils.writeProject(project);
+        ScriptProjectUtils.writeProject(LocalFolder.of(project));
         sources.add(Files.readString(project.resolve(ScriptProjectUtils.MAIN_FILE_NAME)));
 
         for (String source : sources) {

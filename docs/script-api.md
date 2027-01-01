@@ -56,7 +56,7 @@ A member's documentation in the declarations says where it works. The Marker col
 | - | works in shared and local code |
 
 - A member that changes the game also throws a `TypeError` while the game is read-only, inside a decision hook.
-- `pack` takes a member marked `Shared code only` as a gameplay member, unless it is also marked `works while the game is read-only` or `Changes graphics only` ([script.md chapter 9](script.md#9-map-compatibility)).
+- `pack` picks the compatibility mark of a map from these markers ([script.md chapter 9](script.md#9-map-compatibility)).
 - In the tables a member marked `works while the game is read-only` is listed under that marker only.
 
 ### 1.3 Units, ids and errors
@@ -100,7 +100,7 @@ display.strings.setStatText(1, 'Marine');
 | Name | Description | Marker |
 |---|---|---|
 | `defineHooks` | Defines hooks of this module from the methods of an object; called while the module loads. | - |
-| `Hooks` | The hooks a script may define: `onStart`, `onFrame`, the 17 event hooks, the 3 decision hooks (`onBefore...`), the 7 local input hooks (`onLocal...`), `onLocalFrame` and `onRender`. | the `onLocal...` hooks and `onRender` are local code; the others shared code |
+| `Hooks` | The hooks a script may define: `onStart`, `onFrame`, the 18 event hooks, the 3 decision hooks (`onBefore...`), the 7 local input hooks (`onLocal...`), `onLocalFrame` and `onRender`. | the `onLocal...` hooks and `onRender` are local code; the others shared code |
 
 The hooks, their order and their sides are described in [script.md section 4.1](script.md#41-hooks-and-the-frame).
 
@@ -186,7 +186,7 @@ The hooks, their order and their sides are described in [script.md section 4.1](
 | `Anim` | A single-entry HD or HD2 anim file of the resource folder. | - |
 | `Image` | A PNG or DDS picture of the resource folder to draw or to show on the console. | - |
 | `Sound` | A sound file of the resource folder to play at a position. | - |
-| `Sheet` | A PNG or DDS picture read as frames, drawn as a GRP and an HD or HD2 anim. | - |
+| `Sheet` | A PNG or DDS picture read as frames, drawn as a GRP in SD and as compressed frames in HD and HD2. | - |
 | `SheetLayout` | The frame layout of a sheet: frame size, directions, scale, anchor, team color, shadow. | - |
 | `ImageGraphics` | Replacement graphics: an SD GRP, an HD anim and an HD2 anim, or a sheet alone. | - |
 | `Tile` | A tile of the map's tileset: a CV5 group and an index from 0 to 15. | - |
@@ -234,7 +234,7 @@ The hooks, their order and their sides are described in [script.md section 4.1](
 | `ConsoleControlHandle` | One console part: position, visibility, anchor and the controls of its dialog. | `Local code only`: getRectangle, getChildRectangle |
 | `ConsoleControl`, `ConsoleControlTable` | The console parts: the dialogs, the readouts GameTimer, Apm and Messages, and the console art. | - |
 | `ConsoleImage`, `ConsoleImageTable` | The art files of the shown race console that an image can replace. | - |
-| `ConsoleAnchor`, `ConsoleAnchorTable` | The interface edge the positions of a console dialog stand at. | - |
+| `ConsoleAnchor`, `ConsoleAnchorTable` | The interface edge the positions of a console dialog are aligned to. | - |
 | `ConsoleChild`, `ConsoleChildTable` | The identifiers of the well-known controls of the console dialogs. | - |
 | `ScreenRectangle` | A rectangle in interface units. | - |
 | `Strings` | The stat_txt strings. | - |
@@ -285,9 +285,10 @@ The hooks, their order and their sides are described in [script.md section 4.1](
 | `PlayerResultEvent` | The result a player received (`onPlayerResult`). | - |
 | `GameSavedEvent` | A save of the game (`onGameSaved`). | - |
 | `LocalEvent` | An input of the local player that a local input hook receives; consuming it keeps it from the game. | - |
-| `LocalInputEvent` | A key or mouse button input of the local player, with its modifiers and map position. | - |
+| `LocalInputEvent` | A key, mouse button or mouse wheel input of the local player, with its modifiers and map position. | - |
 | `LocalKeyEvent` | A key the local player pressed or released (`onLocalKeyDown`, `onLocalKeyUp`). | - |
 | `LocalMouseButtonEvent` | A mouse button the local player pressed or released (`onLocalMouseDown`, `onLocalMouseUp`). | - |
+| `LocalMouseWheelEvent` | A turn of the mouse wheel by the local player (`onLocalMouseWheel`). | - |
 | `LocalChatEvent` | A chat line of the local player (`onLocalChat`). | - |
 | `LocalButtonPressedEvent` | A command card button the local player pressed (`onLocalButtonPressed`). | - |
 | `LocalButtonTargetedEvent` | The target of a `ScriptTarget` button (`onLocalButtonTargeted`). | - |
@@ -302,7 +303,7 @@ The hooks, their order and their sides are described in [script.md section 4.1](
 | `EventKind`, `EventKindTable` | The event kinds of the frame records; the hook of a kind is `on` and its name. | - |
 | `InputKind`, `InputKindTable` | The input kinds of the local input records; the hook of a kind is `onLocal` and its name. | - |
 | `DecisionKind`, `DecisionKindTable` | The decision kinds; the hook of a kind is `onBefore` and its name. | - |
-| `Modifier`, `ModifierTable` | The bits of the modifier mask of a key or mouse button input. | - |
+| `Modifier`, `ModifierTable` | The bits of the modifier mask of a key, mouse button or mouse wheel input. | - |
 | `Key`, `KeyTable` | The keys by Windows virtual-key code, 0 to 255. | - |
 | `MouseButton`, `MouseButtonTable` | The mouse buttons: 0 left, 1 right, 2 middle. | - |
 | `UnitGroup`, `UnitGroupTable` | The unit groups of the triggers: any unit, men, buildings, factories. | - |
@@ -351,7 +352,7 @@ The hooks, their order and their sides are described in [script.md section 4.1](
 | `CoreFlingyTypes` | The flingy types and those a script registers (`core.flingyType`). | `Shared code only`: create |
 | `CoreSpriteTypes` | The sprite types and those a script registers (`core.spriteType`). | `Shared code only`: create |
 | `CoreImageTypes` | The image types with their HD anims and damage overlays, and those a script registers (`core.imageType`). | `Shared code only`: create, setDamageOverlayCount |
-| `CoreResources` | The GRPs, anims, images and sounds of the map's resources (`core.resources`). | - |
+| `CoreResources` | The GRPs, anims, sheets, images, sounds and texts of the map's resources (`core.resources`). | - |
 | `CoreGraphics` | The replacements of the graphics that images draw (`core.graphics`). | - |
 | `CoreEvents` | What happened in the simulation, delivered at the frame start after it happened (`core.events`). | `works while the game is read-only`: getFrameEvents |
 | `CoreCommand` | The script commands that carry one value from a player to the scripts of every player's game (`core.command`). | `works while the game is read-only`: getExecuted |
@@ -371,4 +372,4 @@ The hooks, their order and their sides are described in [script.md section 4.1](
 | `Object`, `Function`, `String`, `Boolean`, `Number`, `Symbol`, `BigInt`, `Array`, typed arrays, `ArrayBuffer`, `DataView`, `Map`, `Set`, `WeakMap`, `WeakSet`, `Promise`, `JSON`, `Reflect`, `Proxy`, `RegExp`, the errors, iterators and generators, the utility types, the global functions | The ECMAScript 2023 standard objects, with `Math.f16round` and `Math.sumPrecise`; declared at the start of `scr-enhanced.d.ts`. | - |
 | `Math` | The standard `Math` with the same results on every machine; `Math.random` draws from `random`. | - |
 
-Scripts have no `eval`, no `Function` from strings, no `Date`, `WeakRef` or `FinalizationRegistry`, no timers such as `setTimeout` and no Java access.
+[script.md chapter 8](script.md#8-limits) names the globals that scripts do not have.

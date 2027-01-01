@@ -1,10 +1,10 @@
 package org.fogofwarlabs.sc4j.screnhanced.net;
 
-import org.fogofwarlabs.sc4j.beaconlink.test.client.ClientScenario;
+import org.fogofwarlabs.sc4j.base.file.LocalFile;
 import org.fogofwarlabs.sc4j.engine.net.lobby.LobbyMapState;
 import org.fogofwarlabs.sc4j.engine.net.lobby.RoomMember;
+import org.fogofwarlabs.sc4j.net.NetworkAddress;
 import org.fogofwarlabs.sc4j.net.udp.DatagramEndpoint;
-import org.fogofwarlabs.sc4j.net.udp.UdpDatagramEndpoint;
 import org.fogofwarlabs.sc4j.scr.data.format.chk.ChkFile;
 import org.fogofwarlabs.sc4j.scr.game.frame.GameSpeed;
 import org.fogofwarlabs.sc4j.scr.net.room.EngineGameRoom;
@@ -18,7 +18,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
-import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -54,7 +53,7 @@ final class LinkLobbyLossTest {
         private boolean lossy;
 
         private byte @Nullable [] held;
-        private @Nullable InetSocketAddress heldTarget;
+        private @Nullable NetworkAddress heldTarget;
 
         private LossyEndpoint(@NotNull DatagramEndpoint endpoint, long seed) {
             this.endpoint = endpoint;
@@ -67,7 +66,7 @@ final class LinkLobbyLossTest {
         }
 
         @Override
-        public @NotNull InetSocketAddress getLocalAddress() throws IOException {
+        public @NotNull NetworkAddress getLocalAddress() throws IOException {
             return this.endpoint.getLocalAddress();
         }
 
@@ -77,7 +76,7 @@ final class LinkLobbyLossTest {
         }
 
         @Override
-        public void send(@NotNull ByteBuffer datagram, @NotNull InetSocketAddress target) throws IOException {
+        public void send(@NotNull ByteBuffer datagram, @NotNull NetworkAddress target) throws IOException {
             int choice = this.random.nextInt(PERCENT);
 
             if (this.lossy && choice < LOSS_PERCENT) {
@@ -99,7 +98,7 @@ final class LinkLobbyLossTest {
             this.endpoint.send(datagram, target);
 
             byte[] bytes = this.held;
-            InetSocketAddress heldAt = this.heldTarget;
+            NetworkAddress heldAt = this.heldTarget;
 
             if (bytes != null && heldAt != null) {
                 this.held       = null;
@@ -109,7 +108,7 @@ final class LinkLobbyLossTest {
         }
 
         @Override
-        public @Nullable InetSocketAddress receive(@NotNull ByteBuffer buffer) throws IOException {
+        public @Nullable NetworkAddress receive(@NotNull ByteBuffer buffer) throws IOException {
             return this.endpoint.receive(buffer);
         }
 
@@ -120,7 +119,7 @@ final class LinkLobbyLossTest {
     }
 
     /**
-     * Tells whether every room settled: each client is in the room with the map and sees every client's player in a slot, and the host sees
+     * Checks whether every room settled: each client is in the room with the map and sees every client's player in a slot, and the host sees
      * every member's map at {@value #COMPLETE_PERCENT} percent.
      */
     private static boolean isSettled(@NotNull List<@NotNull EngineRoomClient<?>> clients) {
@@ -159,7 +158,7 @@ final class LinkLobbyLossTest {
 
         try (LinkRoomScenario scenario = new LinkRoomScenario()) {
             for (int index = 0; index < CLIENTS; index++) {
-                LossyEndpoint endpoint = new LossyEndpoint(UdpDatagramEndpoint.open(new InetSocketAddress(ClientScenario.LOOPBACK, 0)),
+                LossyEndpoint endpoint = new LossyEndpoint(LinkRoomScenario.openEndpoint(),
                                                            LOSS_SEED + index);
                 Path maps = index == 0 ? hostMaps : Files.createDirectories(folder.resolve("joiner" + index));
 
@@ -167,7 +166,7 @@ final class LinkLobbyLossTest {
                 endpoint.lossy = true;
             }
 
-            clients.getFirst().host(ROOM_NAME, ScrRoomClient.HostedMap.read(mapPath, ChkFile.parseTolerant(contents), MAP_NAME),
+            clients.getFirst().host(ROOM_NAME, ScrRoomClient.HostedMap.read(LocalFile.of(mapPath), ChkFile.parseTolerant(contents), MAP_NAME),
                                     RoomGameOptions.MELEE, GameSpeed.FASTEST);
 
             for (int index = 1; index < CLIENTS; index++) {
@@ -176,7 +175,7 @@ final class LinkLobbyLossTest {
 
             EngineRoomClient<?> rejoining = clients.get(REJOINING_CLIENT);
             EngineGameRoom left = rejoining.getRoom();
-            RoomMember leaving = left == null ? null : left.getLobby().getLocalMember();
+            RoomMember leaving = left == null ? null : left.getLobby().findLocalMember();
 
             Assertions.assertNotNull(leaving);
             Assertions.assertNotEquals(LobbyMapState.PRESENT, leaving.getMapState(), "the joiner leaves during its download");
@@ -186,10 +185,10 @@ final class LinkLobbyLossTest {
             scenario.runUntil(() -> isSettled(clients), "every room settles");
 
             for (int index = 1; index < CLIENTS; index++) {
-                Path downloaded = clients.get(index).getMapPath();
+                LocalFile downloaded = clients.get(index).getMapPath();
 
                 Assertions.assertNotNull(downloaded);
-                Assertions.assertArrayEquals(contents, Files.readAllBytes(downloaded));
+                Assertions.assertArrayEquals(contents, downloaded.readAllBytes());
             }
         }
     }

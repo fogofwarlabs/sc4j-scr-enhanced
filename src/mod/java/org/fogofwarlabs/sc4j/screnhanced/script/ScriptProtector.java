@@ -286,7 +286,7 @@ public final class ScriptProtector {
     }
 
     /**
-     * Tells whether a binding is the name of a function expression that nothing refers to. The name of a function expression with a parameter
+     * Checks whether a binding is the name of a function expression that nothing refers to. The name of a function expression with a parameter
      * or declaration of the same name has no binding, and it gains one where that name is renamed.
      *
      * @return {@code true} if the binding is the name of a function expression that nothing refers to, {@code false} otherwise

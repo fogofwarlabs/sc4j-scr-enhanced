@@ -1,19 +1,18 @@
 package org.fogofwarlabs.sc4j.screnhanced.script;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.base.file.LocalFile;
+import org.fogofwarlabs.sc4j.base.io.ChannelUtils;
 import org.fogofwarlabs.sc4j.scr.data.format.mpq.MpqArchive;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.io.EOFException;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.channels.FileChannel;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.*;
 import java.util.zip.Deflater;
 
@@ -239,10 +238,10 @@ public final class ScriptStorageUtils {
      * @return the resources as references without stored bytes, or {@code null} if the file does not end with the trailer magic
      * @throws IOException if the file cannot be read or its trailer is not valid
      */
-    public static @Nullable ScriptResources readResourceIndex(@NotNull Path mapFile) throws IOException {
+    public static @Nullable ScriptResources readResourceIndex(@NotNull LocalFile mapFile) throws IOException {
         String description = "script trailer of " + mapFile;
 
-        try (FileChannel channel = FileChannel.open(mapFile, StandardOpenOption.READ)) {
+        try (SeekableByteChannel channel = mapFile.openChannel()) {
             long fileSize = channel.size();
 
             if (fileSize < FOOTER_SIZE) {
@@ -642,14 +641,10 @@ public final class ScriptStorageUtils {
         }
     }
 
-    private static @NotNull ByteBuffer readBytes(@NotNull FileChannel channel, long position, int size) throws IOException {
+    private static @NotNull ByteBuffer readBytes(@NotNull SeekableByteChannel channel, long position, int size) throws IOException {
         ByteBuffer bytes = ByteBuffer.allocate(size);
 
-        while (bytes.hasRemaining()) {
-            if (channel.read(bytes, position + bytes.position()) < 0) {
-                throw new EOFException(Exceptions.format("The file ends before byte {0}.", position + size));
-            }
-        }
+        ChannelUtils.readFully(channel, position, bytes);
 
         return bytes.flip();
     }

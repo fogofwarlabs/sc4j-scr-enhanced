@@ -1,5 +1,6 @@
 package org.fogofwarlabs.sc4j.screnhanced.net;
 
+import org.fogofwarlabs.sc4j.base.file.LocalFolder;
 import org.fogofwarlabs.sc4j.base.identity.SessionIdentity;
 import org.fogofwarlabs.sc4j.beaconlink.api.ParticipantIdentity;
 import org.fogofwarlabs.sc4j.beaconlink.client.BeaconLinkClient;
@@ -7,12 +8,16 @@ import org.fogofwarlabs.sc4j.beaconlink.peer.PeerSocket;
 import org.fogofwarlabs.sc4j.beaconlink.test.client.ClientScenario;
 import org.fogofwarlabs.sc4j.engine.map.storage.MapFolders;
 import org.fogofwarlabs.sc4j.engine.net.lobby.RoomMember;
+import org.fogofwarlabs.sc4j.net.NetworkAddress;
 import org.fogofwarlabs.sc4j.net.udp.DatagramEndpoint;
+import org.fogofwarlabs.sc4j.net.udp.EndpointSettings;
+import org.fogofwarlabs.sc4j.net.udp.UdpDatagramEndpoint;
 import org.fogofwarlabs.sc4j.scr.core.test.TestWorkUtils;
 import org.fogofwarlabs.sc4j.scr.data.format.chk.ChkFile;
 import org.fogofwarlabs.sc4j.scr.net.beaconlink.BeaconLinkProvider;
 import org.fogofwarlabs.sc4j.scr.net.lan.LobbyTable;
 import org.fogofwarlabs.sc4j.scr.net.room.*;
+import org.fogofwarlabs.sc4j.scr.net.test.TestModAccess;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Assertions;
@@ -67,6 +72,16 @@ final class LinkRoomScenario implements AutoCloseable {
     }
 
     /**
+     * Opens a UDP endpoint on a free port of 127.0.0.1.
+     *
+     * @return the opened endpoint
+     * @throws IOException if the socket cannot be opened
+     */
+    static @NotNull UdpDatagramEndpoint openEndpoint() throws IOException {
+        return UdpDatagramEndpoint.open(new EndpointSettings.Builder(NetworkAddress.ofLoopback(NetworkAddress.ANY_PORT)).build());
+    }
+
+    /**
      * Creates the raw scenario file of a generated map: the first slots are human slots whose players choose the race, the others unused, and
      * a section of random bytes makes the file larger.
      *
@@ -118,7 +133,7 @@ final class LinkRoomScenario implements AutoCloseable {
      */
     static int findPlayerId(@NotNull EngineRoomClient<?> client) {
         EngineGameRoom room = client.getRoom();
-        RoomMember member = room == null ? null : room.getLobby().getLocalMember();
+        RoomMember member = room == null ? null : room.getLobby().findLocalMember();
 
         return member == null ? -1 : member.getPeer().getNumber();
     }
@@ -176,7 +191,7 @@ final class LinkRoomScenario implements AutoCloseable {
     @NotNull BeaconLinkProvider openProvider(@NotNull SessionIdentity identity, @NotNull DatagramEndpoint endpoint) throws IOException {
         BeaconLinkClient session = this.link.openClient(ParticipantIdentity.of(identity), List.of(ClientScenario.listed(this.node)), endpoint);
 
-        this.link.await(() -> session.getObservedAddress() != null, "the session registers");
+        this.link.await(() -> session.findObservedAddress() != null, "the session registers");
 
         return new BeaconLinkProvider(session, identity);
     }
@@ -186,13 +201,15 @@ final class LinkRoomScenario implements AutoCloseable {
      *
      * @param name     the player's name
      * @param endpoint the session's endpoint, which the session closes
-     * @param maps     the player's map folder, which also takes the downloaded maps
+     * @param maps     the player's map folder, which also receives the downloaded maps
      * @return the room client: an engine room client, as SC:R Enhanced plays Beacon.Link games on the engine protocol
      * @throws IOException if a socket fails
      */
     @NotNull EngineRoomClient<?> openClient(@NotNull String name, @NotNull DatagramEndpoint endpoint, @NotNull Path maps) throws IOException {
         BeaconLinkProvider provider = this.openProvider(createIdentity(ENHANCED_MOD_ID), endpoint);
-        ScrRoomClient client = ScrRoomClients.open(TestWorkUtils.getScope(), name, provider, new MapFolders(List.of(maps), maps));
+        LocalFolder folder = LocalFolder.of(maps);
+        ScrRoomClient client = ScrRoomClients.open(TestWorkUtils.getScope(), name, provider, new MapFolders(List.of(folder), folder),
+                                                   TestModAccess.createAllowing(maps).getFiles());
 
         this.clients.add(client);
 

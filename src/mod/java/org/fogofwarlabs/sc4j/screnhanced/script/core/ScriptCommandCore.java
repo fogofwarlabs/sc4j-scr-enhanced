@@ -1,5 +1,6 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
+import org.fogofwarlabs.sc4j.engine.script.ScriptNamespace;
 import org.fogofwarlabs.sc4j.engine.script.ScriptNull;
 import org.fogofwarlabs.sc4j.engine.script.ScriptPlainValueUtils;
 import org.fogofwarlabs.sc4j.engine.state.StateHash;
@@ -7,7 +8,6 @@ import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
 import org.fogofwarlabs.sc4j.scr.game.order.UnitSelection;
 import org.fogofwarlabs.sc4j.scr.game.player.PlayerTable;
-import org.fogofwarlabs.sc4j.scr.game.presentation.LocalSelection;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
 import org.fogofwarlabs.sc4j.scr.game.unit.UnitPool;
 import org.fogofwarlabs.sc4j.screnhanced.script.sync.ScriptCommandMessage;
@@ -17,7 +17,10 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Defines {@code core.command}: the script commands, mod commands that carry one value from one machine to the scripts of every machine.
@@ -49,6 +52,46 @@ final class ScriptCommandCore {
             this.generations = generations;
         }
     }
+
+    /**
+     * Writes the values of a list: their count, then the player, the value and the selection of each.
+     */
+    private static void writeCommands(@NotNull StateSnapshotWriter writer, @NotNull List<ExecutedCommand> executed) {
+        writer.writeInt(executed.size());
+
+        for (ExecutedCommand command : executed) {
+            writer.writeInt(command.message.getPlayer());
+            writer.writeBytes(command.message.getValue());
+            writer.writeInts(command.units);
+            writer.writeInts(command.generations);
+        }
+    }
+
+    /**
+     * Reads the values {@link #writeCommands} wrote into a list.
+     */
+    private static void readCommands(@NotNull StateSnapshotReader reader, @NotNull List<ExecutedCommand> executed) throws IOException {
+        executed.clear();
+
+        int count = reader.readCount(Integer.BYTES);
+
+        for (int index = 0; index < count; index++) {
+            ScriptCommandMessage message = new ScriptCommandMessage(reader.readInt(), reader.readByteArray());
+
+            executed.add(new ExecutedCommand(message, reader.readIntArray(), reader.readIntArray()));
+        }
+    }
+
+    private static @NotNull List<Integer> createNumbers(int @NotNull [] values) {
+        List<Integer> numbers = new ArrayList<>(values.length);
+
+        for (int value : values) {
+            numbers.add(value);
+        }
+
+        return numbers;
+    }
+
 
     private final @NotNull ScriptGame scriptGame;
 
@@ -101,30 +144,21 @@ final class ScriptCommandCore {
         UnitSelection selection = game.getSelection();
         UnitPool pool = game.getUnitSystem().getUnitPool();
         int player = message.getPlayer();
-        int[] units = new int[UnitSelection.MAXIMUM_SELECTED];
-        int count = 0;
+        List<Integer> ids = List.of();
 
         if (selection != null && pool != null && player < PlayerTable.PLAYABLE_PLAYER_SLOTS) {
-            for (int position = 0; position < UnitSelection.MAXIMUM_SELECTED; position++) {
-                int id = selection.getSelectedPoolIndexRaw(player, position);
-
-                if (id == LocalSelection.EMPTY_SLOT) {
-                    break;
-                }
-
-                if (ScriptUnitCore.isLive(pool, id)) {
-                    units[count++] = id;
-                }
-            }
+            ids = ScriptUnitCore.createSelectionIds(pool, position -> selection.getSelectedPoolIndexRaw(player, position));
         }
 
-        int[] generations = new int[count];
+        int[] units = new int[ids.size()];
+        int[] generations = new int[units.length];
 
-        for (int index = 0; index < count; index++) {
-            generations[index] = pool.getGeneration(units[index]);
+        for (int index = 0; index < units.length; index++) {
+            units[index]       = ids.get(index);
+            generations[index] = this.scriptGame.getUnitGenerations().getGeneration(units[index]);
         }
 
-        this.waiting.add(new ExecutedCommand(message, Arrays.copyOf(units, count), generations));
+        this.waiting.add(new ExecutedCommand(message, units, generations));
     }
 
     /**
@@ -140,7 +174,7 @@ final class ScriptCommandCore {
     }
 
     /**
-     * Forgets every command, also those that wait in the outbox.
+     * Removes every command, also those that wait in the outbox.
      */
     void clear() {
         this.waiting.clear();
@@ -173,8 +207,7 @@ final class ScriptCommandCore {
     }
 
     /**
-     * Mixes the open values, the waiting values and the frame's commands into a state hash: the player, the hash code of the value and the
-     * selection of each.
+     * Mixes the open values, the waiting values and the frame's commands into a state hash: the player, the value and the selection of each.
      *
      * @param hash the hash being computed
      */
@@ -185,8 +218,10 @@ final class ScriptCommandCore {
             hash.mix(executed.size());
 
             for (ExecutedCommand command : executed) {
+                byte[] value = command.message.getValue();
+
                 hash.mix(command.message.getPlayer());
-                hash.mix(Arrays.hashCode(command.message.getValue()));
+                hash.mixBytes(value, 0, value.length);
                 hash.mixArray(command.units);
                 hash.mixArray(command.generations);
             }
@@ -198,9 +233,9 @@ final class ScriptCommandCore {
      *
      * @param namespace the namespace
      */
-    void define(@NotNull ScriptCoreNamespace namespace) {
-        namespace.define("submit", 1, call -> {
-            Object submitted = call.getPlainValue(0);
+    void define(@NotNull ScriptNamespace namespace) {
+        namespace.defineFunction("submit", 1, call -> {
+            Object submitted = call.findPlainValue(0);
             byte[] value = ScriptPlainValueUtils.encode(submitted == null ? ScriptNull.INSTANCE : submitted);
 
             if (!this.scriptGame.isEffectsHeldBack()) {
@@ -209,7 +244,7 @@ final class ScriptCommandCore {
 
             return null;
         });
-        namespace.define("getExecuted", 0, call -> {
+        namespace.defineFunction("getExecuted", 0, call -> {
             this.scriptGame.checkShared();
 
             List<Map<String, Object>> records = new ArrayList<>(this.frameCommands.size());
@@ -227,44 +262,5 @@ final class ScriptCommandCore {
 
             return records;
         });
-    }
-
-    /**
-     * Writes the values of a list: their count, then the player, the value and the selection of each.
-     */
-    private static void writeCommands(@NotNull StateSnapshotWriter writer, @NotNull List<ExecutedCommand> executed) {
-        writer.writeInt(executed.size());
-
-        for (ExecutedCommand command : executed) {
-            writer.writeInt(command.message.getPlayer());
-            writer.writeBytes(command.message.getValue());
-            writer.writeInts(command.units);
-            writer.writeInts(command.generations);
-        }
-    }
-
-    /**
-     * Reads the values {@link #writeCommands} wrote into a list.
-     */
-    private static void readCommands(@NotNull StateSnapshotReader reader, @NotNull List<ExecutedCommand> executed) throws IOException {
-        executed.clear();
-
-        int count = reader.readCount(Integer.BYTES);
-
-        for (int index = 0; index < count; index++) {
-            ScriptCommandMessage message = new ScriptCommandMessage(reader.readInt(), reader.readByteArray());
-
-            executed.add(new ExecutedCommand(message, reader.readIntArray(), reader.readIntArray()));
-        }
-    }
-
-    private static @NotNull List<Integer> createNumbers(int @NotNull [] values) {
-        List<Integer> numbers = new ArrayList<>(values.length);
-
-        for (int value : values) {
-            numbers.add(value);
-        }
-
-        return numbers;
     }
 }

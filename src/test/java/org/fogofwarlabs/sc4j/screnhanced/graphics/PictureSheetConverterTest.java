@@ -1,10 +1,9 @@
 package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
-import org.fogofwarlabs.sc4j.engine.resource.graphics.Palette;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.Picture;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.PixelStorage;
-import org.fogofwarlabs.sc4j.scr.data.format.image.AnimFile;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.*;
 import org.fogofwarlabs.sc4j.scr.data.format.image.GrpFile;
+import org.fogofwarlabs.sc4j.scr.data.resource.importer.AnimTextureUtils;
+import org.fogofwarlabs.sc4j.scr.data.resource.importer.ScrFrameProperties;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -12,7 +11,8 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 
 /**
- * Checks that {@link PictureSheetConverter} converts the frames of a sheet in a given order to GRPs and anims, and quantizes terrain pictures.
+ * Checks that {@link PictureSheetConverter} converts the frames of a sheet in a given order to GRPs and sprite sheets, and quantizes terrain
+ * pictures.
  */
 final class PictureSheetConverterTest {
     private static final int FRAME_SIZE = 4;
@@ -23,6 +23,7 @@ final class PictureSheetConverterTest {
     private static final int TEAM_STRENGTH = 0xFF000000;
     private static final int OPAQUE_BLACK = 0xFF000000;
     private static final int RED_SHIFT = 16;
+    private static final int ALPHA_SHIFT = 24;
 
     /**
      * Creates a palette whose entry {@code n} is red {@code n} and black otherwise.
@@ -67,6 +68,19 @@ final class PictureSheetConverterTest {
         return PictureSheet.create("sheet.png", picture, layout, teamColor, null, null);
     }
 
+    /**
+     * Reads a texel of the top row of a frame of a layer.
+     */
+    private static int readPixel(@NotNull SpriteSheet sheet, @NotNull LayerRole role, int frameIndex, int column) throws IOException {
+        SpriteFrame frame = sheet.getLayout().getFrame(frameIndex);
+        int unitsPerTexel = ImageFileScenario.getUnitsPerTexel(sheet);
+        int[] pixel = new int[1];
+
+        sheet.getLayer(role).getStorage().readArgb(0, frame.getAtlasX() / unitsPerTexel + column, frame.getAtlasY() / unitsPerTexel, 1, 1, pixel, 0);
+
+        return pixel[0];
+    }
+
 
     @Test
     void create_grp_should_quantize_each_frame_onto_the_canvas() throws IOException {
@@ -78,33 +92,73 @@ final class PictureSheetConverterTest {
         Assertions.assertEquals(3, grp.getFrameCount());
         Assertions.assertEquals(FRAME_SIZE, grp.getWidth());
         Assertions.assertEquals(FRAME_SIZE, grp.getHeight());
-        Assertions.assertEquals(PictureSheetConverter.LAST_COLOR_INDEX, first[0] & BYTE_MASK, "red takes the nearest entry outside the reserved ones");
+        Assertions.assertEquals(PictureSheetConverter.LAST_COLOR_INDEX, first[0] & BYTE_MASK, "red is the nearest entry outside the reserved ones");
         Assertions.assertEquals(0, first[FRAME_SIZE - 1], "a transparent pixel is index 0");
-        Assertions.assertEquals(PictureSheetConverter.FIRST_TEAM_INDEX, second[0], "a bright team color pixel takes the first team index");
+        Assertions.assertEquals(PictureSheetConverter.FIRST_TEAM_INDEX, second[0], "a bright team color pixel is the first team index");
         Assertions.assertEquals(FRAME_SIZE / 2, grp.getFrameWidth(0), "the frame rectangle covers the opaque pixels");
     }
 
     @Test
-    void create_anim_should_hold_one_frame_per_given_frame_with_the_team_color_layer() throws IOException {
-        AnimFile hd = AnimFile.parse(PictureSheetConverter.createAnim(createSheet(4), new int[]{1, 0, 1, 1}, false));
-        AnimFile hd2 = AnimFile.parse(PictureSheetConverter.createAnim(createSheet(1), new int[]{0, 1}, false));
+    void create_sheet_should_hold_one_frame_per_given_frame_with_the_team_color_layer() throws IOException {
+        SpriteSheet hd = PictureSheetConverter.createSheet(createSheet(4), new int[]{1, 0, 1, 1}, false);
+        SpriteLayout layout = hd.getLayout();
 
-        Assertions.assertEquals(EmbeddedAnim.HD_SCALE, hd.getScale());
-        Assertions.assertEquals(4, hd.getEntry(0).getFrameCount());
-        Assertions.assertEquals(hd.getEntry(0).getFrameX(0), hd.getEntry(0).getFrameX(2), "equal frames share their atlas cell");
-        Assertions.assertTrue(hd.getEntry(0).hasLayer(hd.findLayer("teamcolor")));
-        Assertions.assertEquals(EmbeddedAnim.HD2_SCALE, hd2.getScale(), "a scale 1 sheet makes an HD2 anim");
-        Assertions.assertEquals(FRAME_SIZE * 4, hd2.getEntry(0).getWidth(), "the canvas is in anim units");
-        Assertions.assertDoesNotThrow(() -> EmbeddedAnim.check(PictureSheetConverter.createAnim(createSheet(2), new int[]{0}, false)));
+        Assertions.assertEquals(1, ImageFileScenario.getUnitsPerTexel(hd));
+        Assertions.assertEquals(4, layout.getFrameCount());
+        Assertions.assertEquals(layout.getFrame(0).getAtlasX(), layout.getFrame(2).getAtlasX(), "equal frames share their atlas cell");
+        Assertions.assertNotEquals(layout.getFrame(0).getAtlasX(), layout.getFrame(1).getAtlasX());
+        Assertions.assertTrue(ScrFrameProperties.isCanvasPlaced(layout.getValues(ScrFrameProperties.FLAGS).get(3)));
+        Assertions.assertEquals(OPAQUE_WHITE, readPixel(hd, LayerRoles.COLOR, 0, 0));
+        Assertions.assertEquals(OPAQUE_WHITE, readPixel(hd, LayerRoles.TEAM_MASK, 0, 0), "the strength is in every channel");
+        Assertions.assertEquals(OPAQUE_RED, readPixel(hd, LayerRoles.COLOR, 1, 0));
+        Assertions.assertEquals(0, readPixel(hd, LayerRoles.COLOR, 1, FRAME_SIZE * 4 - 1) >>> ALPHA_SHIFT);
+        Assertions.assertEquals(0, readPixel(hd, LayerRoles.TEAM_MASK, 1, 0));
     }
 
     @Test
-    void count_anim_bytes_should_count_one_byte_per_texel_and_layer_of_each_distinct_frame() {
+    void create_sheet_should_make_an_hd2_sheet_of_scale_1_and_2() throws IOException {
+        for (int scale = 1; scale <= 2; scale++) {
+            SpriteSheet hd2 = PictureSheetConverter.createSheet(createSheet(scale), new int[]{0, 1}, false);
+            SpriteLayout layout = hd2.getLayout();
+
+            Assertions.assertEquals(2, ImageFileScenario.getUnitsPerTexel(hd2));
+            Assertions.assertEquals(FRAME_SIZE * AnimTextureUtils.UNIT_SCALE, layout.getBoxWidth(), "the canvas is in layout units");
+            Assertions.assertEquals(FRAME_SIZE * AnimTextureUtils.UNIT_SCALE, layout.getFrame(1).getWidth());
+            Assertions.assertEquals(OPAQUE_RED, readPixel(hd2, LayerRoles.COLOR, 0, FRAME_SIZE - 1));
+            Assertions.assertEquals(OPAQUE_WHITE, readPixel(hd2, LayerRoles.COLOR, 1, FRAME_SIZE * 2 - 1));
+        }
+    }
+
+    @Test
+    void create_sheet_should_place_the_frame_on_the_canvas_of_its_anchor() {
+        int side = FRAME_SIZE * 4;
+        Picture picture = new Picture(PixelStorage.ofRgba(side, side, new int[side * side]));
+        PictureSheet sheet = PictureSheet.create("anchored.png", picture,
+                                                 SheetLayout.create(side, side, side, side, 1, 1, 4, 0, SheetLayout.NO_ANCHOR),
+                                                 null, picture, null);
+        SpriteSheet shadow = PictureSheetConverter.createSheet(sheet, new int[]{0}, true);
+        SpriteLayout layout = shadow.getLayout();
+
+        Assertions.assertEquals(side * 2, layout.getBoxWidth());
+        Assertions.assertEquals(layout.getAnchorX(), layout.getFrame(0).getX(), "the left edge lies on the anchor");
+        Assertions.assertFalse(shadow.hasLayer(LayerRoles.TEAM_MASK));
+    }
+
+    @Test
+    void create_sheet_should_reject_no_frames_and_a_frame_outside_the_sheet() {
+        PictureSheet sheet = createSheet(4);
+
+        Assertions.assertThrows(IllegalArgumentException.class, () -> PictureSheetConverter.createSheet(sheet, new int[0], false));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> PictureSheetConverter.createSheet(sheet, new int[]{0, 2}, false));
+    }
+
+    @Test
+    void count_sheet_bytes_should_count_one_byte_per_texel_and_layer_of_each_distinct_frame() {
         SheetLayout layout = SheetLayout.create(64, 64, 32, 32, SheetLayout.ALL_FRAMES, 1, 2, SheetLayout.NO_ANCHOR, SheetLayout.NO_ANCHOR);
 
-        Assertions.assertEquals(4L * 32 * 32, PictureSheetConverter.countAnimBytes(layout, new int[]{0, 1, 2, 3}, false, false));
-        Assertions.assertEquals(4L * 32 * 32 * 3, PictureSheetConverter.countAnimBytes(layout, new int[]{0, 1, 2, 3}, true, true));
-        Assertions.assertEquals(2L * 32 * 32, PictureSheetConverter.countAnimBytes(layout, new int[]{0, 1, 1, 0, 1}, false, false),
+        Assertions.assertEquals(4L * 32 * 32, PictureSheetConverter.countSheetBytes(layout, new int[]{0, 1, 2, 3}, false, false));
+        Assertions.assertEquals(4L * 32 * 32 * 3, PictureSheetConverter.countSheetBytes(layout, new int[]{0, 1, 2, 3}, true, true));
+        Assertions.assertEquals(2L * 32 * 32, PictureSheetConverter.countSheetBytes(layout, new int[]{0, 1, 1, 0, 1}, false, false),
                                 "repeated frames share their atlas cell");
     }
 

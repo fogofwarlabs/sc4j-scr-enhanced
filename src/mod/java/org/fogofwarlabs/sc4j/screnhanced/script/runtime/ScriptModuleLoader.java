@@ -1,9 +1,9 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.runtime;
 
-import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.base.log.LogLevel;
-import org.fogofwarlabs.sc4j.engine.script.ScriptErrorType;
+import org.fogofwarlabs.sc4j.engine.script.ScriptApiDefinition;
 import org.fogofwarlabs.sc4j.engine.script.ScriptException;
+import org.fogofwarlabs.sc4j.engine.script.ScriptNamespace;
 import org.fogofwarlabs.sc4j.screnhanced.script.ScriptPackage;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -12,9 +12,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /**
- * Gives the bootstrap of the prelude ({@link ScriptPrelude}) the scripts of a script runtime to load as CommonJS-style modules, as the host
- * functions {@code sc4j.resolveModule(requiringName, id)}, {@code sc4j.loadModule(name, globalNames)} ({@link ScriptModule#evaluate}) and
- * {@code sc4j.log(level, moduleName, message)}.
+ * Gives the bootstrap of the prelude ({@link ScriptPrelude}) the scripts of a map script to load as CommonJS-style modules, in the functions
+ * {@code resolveModule(requiringName, id)}, {@code loadModule(name, globalNames)} ({@link ScriptModule#evaluate}) and
+ * {@code log(level, moduleName, message)} of the host namespace {@value #NAMESPACE_NAME}.
  * <p>
  * {@code require(id)} returns the {@code module.exports} of a script: an id that starts with {@code ./} or {@code ../} names a script relative
  * to the folder of the requiring script, any other id a script relative to the package root, and {@value ScriptPackage#SCRIPT_EXTENSION} is
@@ -25,12 +25,10 @@ final class ScriptModuleLoader {
     private static final @NotNull String CURRENT_FOLDER_SEGMENT = ".";
     private static final @NotNull String PARENT_FOLDER_SEGMENT = "..";
 
-    private static final @NotNull String RESOLVE_FUNCTION_NAME = "sc4j.resolveModule";
-    private static final @NotNull String LOAD_FUNCTION_NAME = "sc4j.loadModule";
-    private static final @NotNull String LOG_FUNCTION_NAME = "sc4j.log";
+    private static final @NotNull String NAMESPACE_NAME = "modules";
 
     /**
-     * The log levels of {@code sc4j.log} by their number.
+     * The log levels of the function {@code log} by their number.
      */
     private static final @NotNull List<@NotNull LogLevel> LOG_LEVELS = List.of(LogLevel.INFO, LogLevel.WARNING, LogLevel.ERROR);
 
@@ -121,38 +119,39 @@ final class ScriptModuleLoader {
     }
 
     /**
-     * Defines the host functions of the module loading.
+     * Defines the functions of the module loading in a host namespace.
      *
-     * @param functions the host functions of the script machine
-     * @throws ScriptException if the machine refuses a global name
+     * @param definition the script API
      */
-    void defineFunctions(@NotNull ScriptHostFunctions functions) throws ScriptException {
-        functions.define(RESOLVE_FUNCTION_NAME, 2, call -> {
+    void defineFunctions(@NotNull ScriptApiDefinition definition) {
+        ScriptNamespace namespace = definition.createHostNamespace(NAMESPACE_NAME);
+
+        namespace.defineFunction("resolveModule", 2, call -> {
             String id = call.getString(1);
             String name = resolveName(call.getString(0), id);
 
             if (name == null) {
-                throw new ScriptException(ScriptErrorType.ERROR, Exceptions.format("The script name {0} is not valid.", id));
+                throw ScriptException.newError("The script name {0} is not valid.", id);
             }
 
             return name;
         });
-        functions.define(LOAD_FUNCTION_NAME, 2, call -> {
+        namespace.defineFunction("loadModule", 2, call -> {
             String name = call.getString(0);
 
             if (this.local) {
-                throw new ScriptException(ScriptErrorType.TYPE_ERROR, Exceptions.format("Local code cannot load the module {0}.", name));
+                throw ScriptException.newTypeError("Local code cannot load the module {0}.", name);
             }
 
             byte[] source = this.scripts.get(name);
 
             if (source == null) {
-                throw new ScriptException(ScriptErrorType.ERROR, Exceptions.format("The script package has no script {0}.", name));
+                throw ScriptException.newError("The script package has no script {0}.", name);
             }
 
             Set<String> globalNames = new HashSet<>();
 
-            if (call.getPlainValue(1) instanceof List<?> names) {
+            if (call.findPlainValue(1) instanceof List<?> names) {
                 for (Object globalName : names) {
                     globalNames.add(String.valueOf(globalName));
                 }
@@ -160,7 +159,7 @@ final class ScriptModuleLoader {
 
             return new ScriptModule(name, new String(source, StandardCharsets.UTF_8)).evaluate(call.getMachine(), globalNames);
         });
-        functions.define(LOG_FUNCTION_NAME, 3, call -> {
+        namespace.defineFunction("log", 3, call -> {
             this.logOutput.write(LOG_LEVELS.get(call.getInt(0)), call.getString(1), call.getString(2));
 
             return null;

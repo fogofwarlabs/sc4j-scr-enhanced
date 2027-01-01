@@ -127,6 +127,10 @@ public enum ScriptHook {
      */
     LOCAL_MOUSE_UP("onLocalMouseUp"),
     /**
+     * Called on the local machine with the event of a turn of the mouse wheel over the map.
+     */
+    LOCAL_MOUSE_WHEEL("onLocalMouseWheel"),
+    /**
      * Called on the local machine with the event of a command card button the local player pressed, before its action runs.
      */
     LOCAL_BUTTON_PRESSED("onLocalButtonPressed"),

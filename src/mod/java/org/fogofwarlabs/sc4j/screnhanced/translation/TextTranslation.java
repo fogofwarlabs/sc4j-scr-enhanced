@@ -400,21 +400,7 @@ public final class TextTranslation implements ScrTextPresenter {
     }
 
     /**
-     * @return {@code true} if chat translation is on, {@code false} otherwise
-     */
-    public boolean isChatEnabled() {
-        return this.chatEnabled;
-    }
-
-    /**
-     * @return {@code true} if map-text translation is on, {@code false} otherwise
-     */
-    public boolean isMapTextEnabled() {
-        return this.mapTextEnabled;
-    }
-
-    /**
-     * Tells whether every surface shows the original texts in place of the shown texts, such as while a key is held. The client asks
+     * Returns whether every surface shows the original texts in place of the shown texts, such as while a key is held. The client asks
      * each time it draws a presented text: the chat logs, the room chat, the message area, the chat history and the map texts it draws
      * through the presenter show their original texts while this is {@code true} and their shown texts again after. Only what is drawn
      * changes; the shown texts stay known.
@@ -427,7 +413,7 @@ public final class TextTranslation implements ScrTextPresenter {
     }
 
     /**
-     * Tells whether the presenter changes how map texts are shown; the client looks for the texts a map changed only when it does.
+     * Returns whether the presenter changes how map texts are shown; the client looks for the texts a map changed only when it does.
      *
      * @return {@code true} if map-text translation is on, {@code false} otherwise
      */
@@ -472,7 +458,8 @@ public final class TextTranslation implements ScrTextPresenter {
      * Returns the shown text of a map text that a line of a game's message area shows when the presenter has it without new work, such as
      * a row a map wrote again with other numbers; the message area shows it at once.
      * <p>
-     * Returns the translation when it is already known ({@link #findKnownMapText}).
+     * Returns the translation when it is already known, without asking for it: the text was answered before, or it differs from an answered text
+     * only in its digits.
      *
      * @param text   the map text
      * @param target the text language of the client
@@ -480,7 +467,25 @@ public final class TextTranslation implements ScrTextPresenter {
      */
     @Override
     public @Nullable String findPresentedMapText(@NotNull String text, @NotNull Locale target) {
-        return this.findKnownMapText(text, target);
+        if (!this.mapTextEnabled || !target.equals(this.cachedTarget)) {
+            return null;
+        }
+
+        Answer answer = this.answers.get(text);
+
+        if (answer == null) {
+            List<String> runs = findDigitRuns(text);
+            String asked = runs.isEmpty() || runs.size() > DIGIT_PLACEHOLDER_LIMIT ? text : createTemplate(text);
+            CompletableFuture<Translation> future = this.requests.get(asked);
+
+            if (future == null || !future.isDone() || !isTranslatable(text)) {
+                return null;
+            }
+
+            answer = this.translateMapText(text, target);
+        }
+
+        return answer == null ? null : answer.findTranslatedText();
     }
 
     /**
@@ -538,36 +543,6 @@ public final class TextTranslation implements ScrTextPresenter {
         this.answers.put(text, answer);
 
         return answer;
-    }
-
-    /**
-     * Returns the translation of a map text when it is already known, without asking for it: the text was answered before, or it differs
-     * from an answered text only in its digits.
-     *
-     * @param text   the text
-     * @param target the language to translate into
-     * @return the translated text, or {@code null} when it is not known yet, the text is not translated or map-text translation is off
-     */
-    public @Nullable String findKnownMapText(@NotNull String text, @NotNull Locale target) {
-        if (!this.mapTextEnabled || !target.equals(this.cachedTarget)) {
-            return null;
-        }
-
-        Answer answer = this.answers.get(text);
-
-        if (answer == null) {
-            List<String> runs = findDigitRuns(text);
-            String asked = runs.isEmpty() || runs.size() > DIGIT_PLACEHOLDER_LIMIT ? text : createTemplate(text);
-            CompletableFuture<Translation> future = this.requests.get(asked);
-
-            if (future == null || !future.isDone() || !isTranslatable(text)) {
-                return null;
-            }
-
-            answer = this.translateMapText(text, target);
-        }
-
-        return answer == null ? null : answer.findTranslatedText();
     }
 
     /**

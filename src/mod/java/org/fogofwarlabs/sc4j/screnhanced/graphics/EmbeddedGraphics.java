@@ -120,7 +120,7 @@ final class EmbeddedGraphics implements ScrImageAnimation {
     public @Nullable SpriteSheet findSheet(int scale) {
         this.detect();
 
-        return EmbeddedAnim.findSheet(scale, this.hdAnim, this.hd2Anim);
+        return PreparedSheet.findSheet(scale, this.hdAnim, this.hd2Anim);
     }
 
     /**

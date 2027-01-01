@@ -3,15 +3,11 @@ package org.fogofwarlabs.sc4j.screnhanced;
 import org.fogofwarlabs.sc4j.base.identity.SessionIdentityMismatch;
 import org.fogofwarlabs.sc4j.engine.mod.identity.ModContentDigestUtils;
 import org.fogofwarlabs.sc4j.engine.mod.identity.ModIdentity;
-import org.fogofwarlabs.sc4j.manifest.ManifestException;
-import org.fogofwarlabs.sc4j.manifest.ModManifest;
-import org.fogofwarlabs.sc4j.manifest.ModManifestReader;
-import org.fogofwarlabs.sc4j.manifest.ModToolEntry;
+import org.fogofwarlabs.sc4j.manifest.*;
 import org.fogofwarlabs.sc4j.manifest.settings.SettingDefinition;
 import org.fogofwarlabs.sc4j.manifest.version.EngineVersion;
 import org.fogofwarlabs.sc4j.scr.ScrMod;
-import org.fogofwarlabs.sc4j.scr.extension.ScrToolExtension;
-import org.fogofwarlabs.sc4j.screnhanced.clone.CloneOverlay;
+import org.fogofwarlabs.sc4j.screnhanced.script.tool.*;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -42,23 +38,48 @@ final class ScrEnhancedJarTest {
     private static final @NotNull String NOTICE_ENTRY = "META-INF/NOTICE";
     private static final @NotNull String META_INF_FOLDER = "META-INF/";
     private static final @NotNull String MODULE_INFO_ENTRY = "module-info.class";
+    /**
+     * The class names of the script tools by tool id.
+     */
+    private static final @NotNull Map<@NotNull String, @NotNull String> TOOLS = Map.of(
+            ScriptInitTool.ID, ScriptInitTool.class.getName(),
+            ScriptCheckTool.ID, ScriptCheckTool.class.getName(),
+            ScriptPackTool.ID, ScriptPackTool.class.getName(),
+            ScriptUnpackTool.ID, ScriptUnpackTool.class.getName(),
+            ScriptTraceTool.ID, ScriptTraceTool.class.getName(),
+            ScriptRunTool.ID, ScriptRunTool.class.getName()
+    );
 
     /**
      * Creates the identity the runtime computes for a jar of the SC:R mod or its patch with the supported installation, whose build is the
      * mod's identity data.
      */
     static @NotNull ModIdentity createIdentity(@NotNull Path jar) throws IOException, ManifestException {
-        return ModIdentity.create(EngineVersion.CURRENT, ModManifestReader.read(jar).getManifest(), ModContentDigestUtils.compute(jar),
-                                  List.of(ScrMod.SUPPORTED_BUILD.getBytes(StandardCharsets.UTF_8)));
+        try (ModJar modJar = ModJar.open(jar)) {
+            return ModIdentity.create(EngineVersion.CURRENT, ModManifestReader.read(modJar).getManifest(), ModContentDigestUtils.compute(modJar),
+                                      List.of(ScrMod.SUPPORTED_BUILD.getBytes(StandardCharsets.UTF_8)));
+        }
+    }
+
+    /**
+     * Lists the paths of the files of a folder relative to it, with {@code /} separators and without the names that start with {@code .}.
+     */
+    private static @NotNull List<@NotNull String> listFiles(@NotNull Path folder) throws IOException {
+        try (Stream<Path> files = Files.walk(folder)) {
+            return files.filter(Files::isRegularFile)
+                        .filter(file -> !file.getFileName().toString().startsWith("."))
+                        .map(file -> folder.relativize(file).toString().replace(File.separatorChar, '/'))
+                        .toList();
+        }
     }
 
     /**
      * Lists the jar entries of the overlay files: a resource as its entry, a source as the entry of its class.
      */
-    private static @NotNull List<@NotNull String> getOverlayEntries() throws IOException {
+    private static @NotNull List<@NotNull String> listOverlayEntries() throws IOException {
         List<String> overlaid = new ArrayList<>();
 
-        for (String path : CloneOverlay.listPaths(ScrEnhancedTestResources.getOverlay())) {
+        for (String path : listFiles(ScrEnhancedTestResources.getOverlay())) {
             int resources = path.indexOf(RESOURCES_FOLDER);
             int sources = path.indexOf(SOURCES_FOLDER);
 
@@ -88,21 +109,6 @@ final class ScrEnhancedJarTest {
         return false;
     }
 
-    /**
-     * Lists the jar entries of the mod's own resources.
-     */
-    private static @NotNull List<@NotNull String> getModResourceEntries() throws IOException {
-        Path folder = ScrEnhancedTestResources.getModResources();
-
-        if (!Files.isDirectory(folder)) {
-            return List.of();
-        }
-
-        try (Stream<Path> files = Files.walk(folder)) {
-            return files.filter(Files::isRegularFile).map(file -> folder.relativize(file).toString().replace(File.separatorChar, '/')).toList();
-        }
-    }
-
     private static @NotNull Map<@NotNull String, byte @NotNull []> readEntries(@NotNull Path jar) throws IOException {
         Map<String, byte[]> entries = new TreeMap<>();
 
@@ -126,8 +132,8 @@ final class ScrEnhancedJarTest {
     void the_enhanced_jar_holds_the_sc_r_mod_entries_and_differs_only_in_the_overlay() throws IOException {
         Map<String, byte[]> enhanced = readEntries(ScrEnhancedTestResources.getModJar());
         Map<String, byte[]> scr = readEntries(ScrEnhancedTestResources.getScrModJar());
-        List<String> overlaid = getOverlayEntries();
-        List<String> resources = getModResourceEntries();
+        List<String> overlaid = listOverlayEntries();
+        List<String> resources = listFiles(ScrEnhancedTestResources.getModResources());
         List<String> changed = new ArrayList<>();
 
         Assertions.assertTrue(enhanced.keySet().containsAll(scr.keySet()), "the enhanced jar holds every entry of the SC:R mod jar");
@@ -158,7 +164,7 @@ final class ScrEnhancedJarTest {
     void the_enhanced_jar_carries_no_module_info_and_only_the_meta_inf_files_of_the_sc_r_mod_jar() throws IOException {
         Map<String, byte[]> enhanced = readEntries(ScrEnhancedTestResources.getModJar());
         Map<String, byte[]> scr = readEntries(ScrEnhancedTestResources.getScrModJar());
-        List<String> resources = getModResourceEntries();
+        List<String> resources = listFiles(ScrEnhancedTestResources.getModResources());
         Set<String> metaInf = new TreeSet<>();
 
         for (String name : enhanced.keySet()) {
@@ -187,29 +193,25 @@ final class ScrEnhancedJarTest {
         Assertions.assertEquals(scr.getEngine(), enhanced.getEngine());
         Assertions.assertNotNull(enhancedFolder);
         Assertions.assertNotNull(scrFolder);
-        Assertions.assertNotNull(scrFolder.getSharedName());
-        Assertions.assertEquals(scrFolder.getSharedName(), enhancedFolder.getSharedName());
+        Assertions.assertNotNull(scrFolder.findSharedName());
+        Assertions.assertEquals(scrFolder.findSharedName(), enhancedFolder.findSharedName());
         Assertions.assertNotNull(enhanced.getSettings().findDefinition(ScrMod.LOCALE_SETTING));
     }
 
     @Test
-    void the_enhanced_manifest_declares_exactly_the_tools_of_its_tool_extensions() throws ManifestException {
+    void the_enhanced_manifest_declares_the_script_tools_whose_classes_the_jar_holds() throws IOException, ManifestException {
         ModManifest enhanced = ModManifestReader.read(ScrEnhancedTestResources.getModJar()).getManifest();
-        Set<String> declared = new TreeSet<>();
-        Set<String> registered = new TreeSet<>();
+        Set<String> entries = readEntries(ScrEnhancedTestResources.getModJar()).keySet();
+        Map<String, String> declared = new TreeMap<>();
 
         for (ModToolEntry tool : enhanced.getTools()) {
-            declared.add(tool.getId());
+            declared.put(tool.getId(), tool.getEntry());
 
-            Assertions.assertNotNull(tool.getDescription(), tool.getId());
+            Assertions.assertNotNull(tool.findDescription(), tool.getId());
+            Assertions.assertTrue(entries.contains(tool.getEntry().replace('.', '/') + CLASS_SUFFIX), tool.getEntry());
         }
 
-        for (ScrToolExtension extension : ServiceLoader.load(ScrToolExtension.class)) {
-            registered.add(extension.getToolId());
-        }
-
-        Assertions.assertFalse(declared.isEmpty());
-        Assertions.assertEquals(declared, registered);
+        Assertions.assertEquals(TOOLS, declared);
     }
 
     @Test

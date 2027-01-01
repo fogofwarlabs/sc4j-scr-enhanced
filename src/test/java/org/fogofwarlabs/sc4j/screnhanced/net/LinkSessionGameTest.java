@@ -1,9 +1,12 @@
 package org.fogofwarlabs.sc4j.screnhanced.net;
 
+import org.fogofwarlabs.sc4j.base.file.LocalFile;
+import org.fogofwarlabs.sc4j.base.file.LocalFolder;
 import org.fogofwarlabs.sc4j.beaconlink.test.nat.NatType;
 import org.fogofwarlabs.sc4j.engine.lockstep.WaitingTimes;
 import org.fogofwarlabs.sc4j.engine.net.game.NetworkGame;
 import org.fogofwarlabs.sc4j.engine.net.lobby.LobbyHost;
+import org.fogofwarlabs.sc4j.net.NetworkAddress;
 import org.fogofwarlabs.sc4j.net.udp.DatagramEndpoint;
 import org.fogofwarlabs.sc4j.scr.client.ChatPrompt;
 import org.fogofwarlabs.sc4j.scr.client.ClientSession;
@@ -37,7 +40,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
-import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
@@ -66,7 +68,7 @@ final class LinkSessionGameTest {
     private static final int COMMANDS_PER_MOVE = 2;
 
     /**
-     * The real time a silent player stays silent: longer than the time from which a person may drop a connected player.
+     * The real time a silent player stays silent: longer than the time from which the user may drop a connected player.
      */
     private static final long SILENT_MILLISECONDS = 25_000L;
     /**
@@ -121,7 +123,7 @@ final class LinkSessionGameTest {
         }
 
         @Override
-        public @NotNull InetSocketAddress getLocalAddress() throws IOException {
+        public @NotNull NetworkAddress getLocalAddress() throws IOException {
             return this.endpoint.getLocalAddress();
         }
 
@@ -131,7 +133,7 @@ final class LinkSessionGameTest {
         }
 
         @Override
-        public void send(@NotNull ByteBuffer datagram, @NotNull InetSocketAddress target) throws IOException {
+        public void send(@NotNull ByteBuffer datagram, @NotNull NetworkAddress target) throws IOException {
             if (this.cut) {
                 datagram.position(datagram.limit());
 
@@ -142,9 +144,9 @@ final class LinkSessionGameTest {
         }
 
         @Override
-        public @Nullable InetSocketAddress receive(@NotNull ByteBuffer buffer) throws IOException {
+        public @Nullable NetworkAddress receive(@NotNull ByteBuffer buffer) throws IOException {
             int start = buffer.position();
-            InetSocketAddress sender = this.endpoint.receive(buffer);
+            NetworkAddress sender = this.endpoint.receive(buffer);
 
             while (sender != null && this.cut) {
                 buffer.position(start);
@@ -242,7 +244,7 @@ final class LinkSessionGameTest {
         private boolean hasStart() {
             NetworkGame<?> game = this.client.getNetworkGame();
 
-            return game != null && game.getStart() != null && game.getStartBarrier() != null;
+            return game != null && game.findStart() != null && game.findStartBarrier() != null;
         }
 
         private boolean isPlaying() {
@@ -259,7 +261,7 @@ final class LinkSessionGameTest {
         }
 
         /**
-         * Notes what the waiting dialog shows: the start and the end of the wait, the lines and whether a person may drop the players.
+         * Notes what the waiting dialog shows: the start and the end of the wait, the lines and whether the user may drop the players.
          */
         private void noteWait() {
             ClientSession current = this.requireSession();
@@ -274,8 +276,8 @@ final class LinkSessionGameTest {
             }
 
             boolean droppable = current.canDropNetworkWaitingPlayers();
-            List<String> lines = NetworkWaitDialog.describePlayers(current.getNetworkWaitingPlayers(), current.getGame().getPlugins(),
-                                                                   Locale.ENGLISH);
+            List<String> lines = NetworkWaitDialog.describePlayers(current.getNetworkWaitingPlayers(),
+                                                                   current.getGame().getGamePlugins().getWaitDialogPlugins(), Locale.ENGLISH);
 
             if (this.waitStart < 0L) {
                 this.waitStart = now;
@@ -353,7 +355,7 @@ final class LinkSessionGameTest {
     @BeforeEach
     void setUp() throws IOException {
         this.scenario     = new LinkRoomScenario();
-        this.installation = ScrInstallation.open(ExternalInput.INSTALLATION.getPath(), TestWorkUtils.getCompute());
+        this.installation = ScrInstallation.open(LocalFolder.of(ExternalInput.INSTALLATION.getPath()), TestWorkUtils.getCompute());
     }
 
     @AfterEach
@@ -494,9 +496,10 @@ final class LinkSessionGameTest {
         Machine host = this.machines.getFirst();
         Path mapPath = ExternalInput.INSTALLATION.resolveFile(ExternalInput.MAPS_FOLDER, MELEE_MAP);
         Path hostMap = Files.copy(mapPath, folder.resolve(host.name).resolve(mapPath.getFileName().toString()));
-        ChkFile scenario = ChkFile.parseTolerant(MpqArchive.open(hostMap).readFile(ChkFile.ARCHIVE_ENTRY));
+        ChkFile scenario = ChkFile.parseTolerant(MpqArchive.open(LocalFile.of(hostMap)).readFile(ChkFile.ARCHIVE_ENTRY));
 
-        host.client.host(ROOM_NAME, ScrRoomClient.HostedMap.read(hostMap, scenario, MELEE_MAP_NAME), RoomGameOptions.MELEE, GameSpeed.FASTEST);
+        host.client.host(ROOM_NAME, ScrRoomClient.HostedMap.read(LocalFile.of(hostMap), scenario, MELEE_MAP_NAME), RoomGameOptions.MELEE,
+                         GameSpeed.FASTEST);
 
         for (Machine guest : this.machines.subList(1, this.machines.size())) {
             link.join(guest.client, ROOM_NAME);
@@ -507,9 +510,12 @@ final class LinkSessionGameTest {
         EngineGameRoom hostRoom = host.client.getRoom();
 
         Assertions.assertNotNull(hostRoom);
+
         link.runUntil(((LobbyHost<?>) hostRoom.getLobby())::isReadyToStart, "the room is ready to start");
+
         Assertions.assertTrue(hostRoom.startGame());
-        link.runUntil(() -> this.machines.stream().allMatch(Machine::hasStart), "every network game takes the start");
+
+        link.runUntil(() -> this.machines.stream().allMatch(Machine::hasStart), "every network game receives the start");
 
         for (Machine machine : this.machines) {
             ScrNetworkGameFactory<?> factory = machine.client.getGameFactory();
@@ -530,7 +536,7 @@ final class LinkSessionGameTest {
 
         for (Machine machine : this.machines) {
             ScrGameStartSource<?> source = machine.client.getStartSource();
-            Path mapPath = machine.client.getMapPath();
+            LocalFile mapPath = machine.client.getMapPath();
 
             Assertions.assertNotNull(source);
             Assertions.assertNotNull(mapPath);
@@ -547,8 +553,8 @@ final class LinkSessionGameTest {
             setup.setMapArchive(mapArchive);
 
             ClientSession session = ClientSession.startSession(TestWorkUtils.getScope(),
-                                                               ExternalInput.INSTALLATION.getPath(), opened, mapPath, setup, resolution.getSeed(),
-                                                               machine.client, peerIds, null);
+                                                               LocalFolder.of(ExternalInput.INSTALLATION.getPath()), opened, mapPath, setup,
+                                                               resolution.getSeed(), machine.client, peerIds, null);
 
             machine.session = session;
             machine.peerIds = peerIds;
@@ -624,7 +630,8 @@ final class LinkSessionGameTest {
     /**
      * Runs a machine's part of a round of {@link #play}.
      *
-     * @return {@code true} if the game reached {@value #FRAMES} frames, the machine left and its network game closed, or it is gone, {@code false} otherwise
+     * @return {@code true} if the game reached {@value #FRAMES} frames, the machine left and its network game closed, or it is gone,
+     *         {@code false} otherwise
      */
     private boolean playFrame(@NotNull Machine machine, @Nullable Machine leaver) {
         ClientSession session = machine.requireSession();
@@ -654,7 +661,7 @@ final class LinkSessionGameTest {
         }
 
         if (frame == CHAT_FRAME && machine == this.machines.getFirst() && machine.commandedFrames.add(frame)) {
-            session.sendNetworkChat(CHAT_TEXT, ChatPrompt.MODE_ALL);
+            session.getChat().send(CHAT_TEXT, ChatPrompt.MODE_ALL);
         }
 
         if (frame == LEAVE_FRAME && machine == leaver) {
@@ -673,7 +680,7 @@ final class LinkSessionGameTest {
         Assertions.assertTrue(session.canStep() || session.getEnd() != null, () -> machine.name + ": " + session.getStatus());
 
         machine.noteWait();
-        session.receiveNetworkChat();
+        session.getChat().receive();
         session.updateNetworkGame();
 
         return machine.getFrame() >= FRAMES;
@@ -703,7 +710,7 @@ final class LinkSessionGameTest {
                 Assertions.assertEquals(reference.get(index).getTypeId(), history.get(index).getTypeId(), machine.name);
             }
 
-            Assertions.assertEquals(0, machine.requireLive().getSyncMismatches(), machine.name);
+            Assertions.assertEquals(0, machine.requireLive().getNetworkEvents().getDesyncCount(), machine.name);
         }
 
         Map<Long, Long> hashes = playing.getFirst().sharedHashes;

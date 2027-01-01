@@ -1,6 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced.script;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.base.file.LocalFile;
 import org.fogofwarlabs.sc4j.base.json.JsonReader;
 import org.fogofwarlabs.sc4j.base.json.JsonWriterUtils;
 import org.jetbrains.annotations.NotNull;
@@ -8,8 +9,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -20,8 +19,8 @@ import java.util.regex.Pattern;
  * ({@link ScriptCompiledMapUtils}, such as TypeScript compiled by tsc). A location maps through both: a protected line to the line of the
  * script, then to the source line when the line has one ({@link #findOriginalLocation}).
  * <p>
- * The tool writes the map of a protected map next to the packed map ({@link #resolveFile}); the map does not hold it. The runtime reads the
- * sources of the scripts of a map that is not protected from the scripts ({@link #readCompiled}).
+ * The tool writes the map of a protected map to a file of its own; the map does not hold it. The runtime reads the sources of the scripts of a
+ * map that is not protected from the scripts ({@link #readCompiled}).
  * <p>
  * The file is UTF-8 JSON:
  * {@snippet lang = "json":
@@ -44,10 +43,6 @@ import java.util.regex.Pattern;
  * {@code sourceLines}.
  */
 public final class ScriptSourceMap {
-    /**
-     * The suffix that {@link #resolveFile} adds to the file name of the packed map.
-     */
-    public static final @NotNull String FILE_SUFFIX = ".sourcemap.json";
     /**
      * The format version of the file.
      */
@@ -140,24 +135,14 @@ public final class ScriptSourceMap {
     }
 
     /**
-     * Finds the file of the source map of a packed map: the packed map's file name with {@value #FILE_SUFFIX} in the same folder.
-     *
-     * @param packedMap the packed map
-     * @return the source map file
-     */
-    public static @NotNull Path resolveFile(@NotNull Path packedMap) {
-        return packedMap.resolveSibling(packedMap.getFileName() + FILE_SUFFIX);
-    }
-
-    /**
      * Reads a source map file.
      *
      * @param file the file
      * @return the read {@link ScriptSourceMap} instance
      * @throws IOException if the file cannot be read, is not JSON of the format or has another version than {@value #FORMAT_VERSION}
      */
-    public static @NotNull ScriptSourceMap read(@NotNull Path file) throws IOException {
-        Object value = JsonReader.parse(Files.readAllBytes(file));
+    public static @NotNull ScriptSourceMap read(@NotNull LocalFile file) throws IOException {
+        Object value = JsonReader.parse(file.readAllBytes());
         ScriptSourceMap sourceMap = new ScriptSourceMap();
 
         if (!(value instanceof Map<?, ?> fields) || !(fields.get(VERSION_FIELD) instanceof Long version) ||
@@ -210,7 +195,7 @@ public final class ScriptSourceMap {
         return sourceMap;
     }
 
-    private static int @NotNull [] readLines(@Nullable Object value, @NotNull Path file) throws IOException {
+    private static int @NotNull [] readLines(@Nullable Object value, @NotNull LocalFile file) throws IOException {
         if (!(value instanceof List<?> lineValues)) {
             throw Exceptions.newIOException("The source map {0} has lines that are no list.", file);
         }
@@ -224,7 +209,7 @@ public final class ScriptSourceMap {
         return lines;
     }
 
-    private static int readLine(@Nullable Object value, @NotNull Path file) throws IOException {
+    private static int readLine(@Nullable Object value, @NotNull LocalFile file) throws IOException {
         if (!(value instanceof Long line) || line < NO_LINE || line > Integer.MAX_VALUE) {
             throw Exceptions.newIOException("The source map {0} has the line {1}, which is not a line number.", file, value);
         }
@@ -385,7 +370,7 @@ public final class ScriptSourceMap {
      * @param file the file
      * @throws IOException if the file cannot be written
      */
-    public void write(@NotNull Path file) throws IOException {
+    public void write(@NotNull LocalFile file) throws IOException {
         Map<String, Object> scriptValues = new LinkedHashMap<>();
         Map<String, Object> values = new LinkedHashMap<>();
 
@@ -420,6 +405,6 @@ public final class ScriptSourceMap {
         values.put(VERSION_FIELD, FORMAT_VERSION);
         values.put(SCRIPTS_FIELD, scriptValues);
 
-        Files.writeString(file, JsonWriterUtils.write(values), StandardCharsets.UTF_8);
+        file.writeText(JsonWriterUtils.write(values));
     }
 }

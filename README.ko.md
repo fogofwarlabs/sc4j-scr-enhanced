@@ -26,13 +26,13 @@ SC:R Enhanced는 [SC:R 모드](https://github.com/fogofwarlabs/sc4j-scr)를 패�
 
 ### 네트워크 플레이
 
-Beacon.Link 방과 게임은 SC4J 엔진의 로비, 네트워크 프로토콜, 맵 전송으로 돌아가며, 이 맵 전송은 스타크래프트: 리마스터의 맵 전송보다 빠릅니다. Beacon.Link 게임은 지연 모드나 롤백 모드로 실행됩니다. 롤백 모드에서는 다른 플레이어의 커맨드를 예측하고, 예측이 틀리면 되돌립니다.
+Beacon.Link 방과 게임은 SC4J 엔진의 로비, 네트워크 프로토콜, 맵 전송으로 돌아갑니다. Beacon.Link 게임은 지연 모드나 롤백 모드로 실행됩니다. 롤백 모드에서는 다른 플레이어의 커맨드를 예측하고, 예측이 틀리면 되돌립니다.
 
 LAN 방은 스타크래프트: 리마스터의 로비, 프로토콜, 맵 전송을 쓰되 자체 참가 버전을 씁니다. 두 방 모두 SC:R Enhanced 플레이어만 받습니다.
 
 사람이 둘 이상인 네트워크 게임에서 플레이어는 몇 번이든 일시 정지할 수 있지만, 자기의 마지막 일시 정지가 끝나고 30초 동안 플레이한 뒤에만 다시 할 수 있습니다. 일시 정지한 플레이어는 언제든, 다른 플레이어는 10초 뒤에 재개할 수 있고, 60초가 지나면 게임이 스스로 재개합니다.
 
-플레이어 대기 다이얼로그는 기다리는 플레이어마다 연결 상태를 보여 주고, 게임 나가기 버튼으로 언제든 게임을 나갈 수 있습니다.
+플레이어 대기 대화 상자는 기다리는 플레이어마다 연결 상태를 보여 주고, 게임 나가기 버튼으로 언제든 게임을 나갈 수 있습니다.
 
 ### 대용량 맵
 
@@ -44,7 +44,7 @@ LAN 방은 스타크래프트: 리마스터의 로비, 프로토콜, 맵 전송�
 
 스타크래프트 1.16처럼 EUD 맵이 메모리에 쓴 GRP를 그립니다. GRP 주소를 이미지 GRP 테이블(`0x51CED0 + 4 * 이미지 id`)이나 이미지의 GRP 포인터(`+0x2C`)에 씁니다. 이미지 N의 테이블 항목을 복사하면 이미지 N의 설치된 그래픽을 그립니다.
 
-맵이 메모리에 쓴 자원 아이콘, 지형 그림, 게임 화면 픽셀도 그립니다. 콘솔은 맵이 바꾼 다이얼로그와 컨트롤 배치, 투명도를 따릅니다.
+맵이 메모리에 쓴 자원 아이콘, 지형 그림, 게임 화면 픽셀도 그립니다. 콘솔은 맵이 바꾼 대화 상자와 컨트롤 배치, 투명도를 따릅니다.
 
 ### EUD ANIM
 
@@ -107,6 +107,7 @@ function onUnitDied(event) {
 1. [SC4J](https://github.com/fogofwarlabs/sc4j)를 설치합니다.
 2. 런처에서 모드를 열고 모드 설치를 눌러 SC:R Enhanced를 고르거나 `fogofwarlabs/sc4j-scr-enhanced`를 입력합니다.
 3. 런처는 시스템에서 흔히 쓰는 위치에서 스타크래프트: 리마스터를 찾습니다. 찾지 못하면 모드 설정의 `스타크래프트: 리마스터 폴더`를 지정합니다.
+4. 처음 시작할 때 SC:R Enhanced가 스타크래프트: 리마스터 폴더를 읽도록 허용합니다.
 
 SC:R Enhanced는 `scr.jar` 없이 실행됩니다. 스타크래프트: 리마스터 폴더 설정은 SC:R 모드와 함께 쓰고, 설정, 저장 파일, 로그, 런처 그림([브랜딩](docs/branding/README.ko.md))은 따로 가집니다.
 
@@ -122,7 +123,7 @@ cd sc4j-scr-enhanced
 
 엔진 버전은 `scr/gradle.properties`의 `sc4jVersion`이고, Maven Central에서 받습니다. `../sc4j`(또는 `-Psc4j.engine.dir=<폴더>`)에 엔진 체크아웃이 있으면 그것을 쓰고, `-Psc4j.engine.local=false`로 끕니다.
 
-엔진 체크아웃을 쓸 때 `build`, `test`, `runScriptTool`에는 이 플랫폼용 wasmtime 50.0.3 C API 릴리즈를 압축 해제한 폴더가 필요합니다. `-Psc4j.wasmtime.dir=<폴더>`나 환경 변수 `SC4J_WASMTIME_DIR`로 그 폴더를 지정합니다.
+엔진 체크아웃을 쓸 때 `build`, `test`와 도구(`run --args="--tool ..."`)에는 이 플랫폼용 wasmtime 50.0.3 C API 릴리즈를 압축 해제한 폴더가 필요합니다. `-Psc4j.wasmtime.dir=<폴더>`나 환경 변수 `SC4J_WASMTIME_DIR`로 그 폴더를 지정합니다.
 
 | 명령 | 하는 일 |
 |---|---|
@@ -130,10 +131,10 @@ cd sc4j-scr-enhanced
 | `.\gradlew.bat test` | 설치본이 필요 없는 테스트 실행 |
 | `.\gradlew.bat integrationTest` | 설치본이 필요한 테스트 실행(Gradle 속성 `sc4j.data`, [SC:R 모드](https://github.com/fogofwarlabs/sc4j-scr) 참고) |
 | `..\sc4j\gradlew.bat -p ..\sc4j devInstall` | 엔진 개발용 설치본 `../sc4j/build/dev-install/` 빌드 |
-| `.\gradlew.bat installMod` | jar를 개발용 설치본의 `mods/`에, 엔진 체크아웃이 없으면 `-Psc4j.install=<폴더>`의 `mods/`에 복사 |
+| `.\gradlew.bat installMod` | jar를 개발용 설치본의 `mods/`에, 개발용 설치본이 없으면 `-Psc4j.install=<폴더>`의 `mods/`에 복사 |
 | `.\gradlew.bat run` | 그 설치본의 사용자 데이터로 jar 실행 |
 | `..\sc4j\gradlew.bat -p ..\sc4j runDevLauncher` | 개발용 설치본의 런처 열기 |
-| `.\gradlew.bat runScriptTool --args="<명령>"` | 맵 스크립트 도구 실행([Enhanced Script](docs/script.ko.md)) |
+| `.\gradlew.bat run --args="--tool <명령> -- <인자>"` | 맵 스크립트 도구 실행([Enhanced Script](docs/script.ko.md)) |
 
 ### 구성
 
@@ -142,11 +143,12 @@ cd sc4j-scr-enhanced
 | `scr/` | SC:R 모드, [sc4j-scr](https://github.com/fogofwarlabs/sc4j-scr)의 git 서브모듈 |
 | `overlay/` | 복제한 소스를 대신하거나 더하는 파일(`overlay/<module>/src/main/...`) |
 | `overlay.lock`, `overlay-base/` | 오버레이 파일의 기준인 SC:R 모드 파일 각각의 SHA-256과 복사본 |
-| `src/clone` | 복제 도구, 빌드할 때만 씀 |
 | `src/mod` | 모드 자체의 클래스와 리소스 |
 | `src/test` | 테스트, 빌드한 jar를 읽음 |
 
 ### 복제와 오버레이
+
+SC:R 모드의 Gradle 플러그인 `org.fogofwarlabs.sc4j.scr.patch`(`scr/build-logic`)에 있는 태스크입니다.
 
 | 태스크 | 하는 일 |
 |---|---|

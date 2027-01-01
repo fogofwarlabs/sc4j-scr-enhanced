@@ -1,6 +1,6 @@
 package org.fogofwarlabs.sc4j.screnhanced.translation;
 
-import org.fogofwarlabs.sc4j.scr.client.ui.input.VirtualKeys;
+import org.fogofwarlabs.sc4j.scr.game.extension.VirtualKeys;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.region.LocalInterfaceState;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -9,7 +9,7 @@ import java.util.function.BooleanSupplier;
 
 /**
  * The key that shows the original texts in place of their translations while it is held: the backtick key, left of {@code 1}, by its
- * position ({@link #VIRTUAL_KEY}). A running game hands its presses and releases over ({@link OriginalTextKeyExtension}); the key shows the
+ * position ({@link #VIRTUAL_KEY}). A running game passes its presses and releases ({@link OriginalTextKeyPlugin}); the key shows the
  * originals while it is held, its game has not ended and the chat line of that game is closed, as the key types a character there.
  * <p>
  * Every method runs on the client's user interface thread.
@@ -24,25 +24,13 @@ public final class OriginalTextKey {
      * The end test of no game: the key is not held in any game.
      */
     private static final @NotNull BooleanSupplier NO_GAME = () -> true;
-    /**
-     * The key of the run, which the game plugins and the text translation share.
-     */
-    private static final @NotNull OriginalTextKey SHARED = new OriginalTextKey();
-
-    /**
-     * @return the key of the run
-     */
-    public static @NotNull OriginalTextKey getShared() {
-        return SHARED;
-    }
-
 
     /**
      * The interface state of the game in which the key is held, or {@code null} while it is not held.
      */
     private @Nullable LocalInterfaceState heldInterface;
     /**
-     * Tells whether the game in which the key is held has ended.
+     * The end test of the game in which the key is held, {@link #NO_GAME} while it is not held.
      */
     private @NotNull BooleanSupplier heldGameEnded;
 
@@ -57,8 +45,8 @@ public final class OriginalTextKey {
     /**
      * Holds the key in a game.
      *
-     * @param localInterface the local interface state of the game, whose chat mode tells whether its chat line is open
-     * @param gameEnded      tells whether the game has ended, after which the key does not count as held
+     * @param localInterface the local interface state of the game, whose chat mode shows whether its chat line is open
+     * @param gameEnded      returns whether the game has ended, after which the key does not count as held
      */
     public void press(@NotNull LocalInterfaceState localInterface, @NotNull BooleanSupplier gameEnded) {
         this.heldInterface = localInterface;
@@ -66,11 +54,15 @@ public final class OriginalTextKey {
     }
 
     /**
-     * Releases the key.
+     * Releases the key if it is held in a game.
+     *
+     * @param localInterface the local interface state of the game
      */
-    public void release() {
-        this.heldInterface = null;
-        this.heldGameEnded = NO_GAME;
+    public void release(@NotNull LocalInterfaceState localInterface) {
+        if (this.heldInterface == localInterface) {
+            this.heldInterface = null;
+            this.heldGameEnded = NO_GAME;
+        }
     }
 
     /**

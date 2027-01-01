@@ -35,22 +35,6 @@ final class ScriptCreepCoreTest {
                                                    }
                                                    """;
 
-    /**
-     * Runs a melee game with a script for {@link #CHANGE_FRAMES} frames.
-     *
-     * @return the state hash of the game at the end
-     */
-    private static long runChanges(@NotNull InstallationTestResources resources, @NotNull String source) throws IOException {
-        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), source)) {
-            for (int frame = 0; frame < CHANGE_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
-
-            return scenario.getGame().getEngineGame().computeStateHash();
-        }
-    }
-
-
     @Test
     void creep_is_filled_removed_and_recedes_through_the_native_routines(@NotNull InstallationTestResources resources) throws IOException {
         try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), """
@@ -164,9 +148,9 @@ final class ScriptCreepCoreTest {
 
     @Test
     void the_same_creep_changes_give_the_same_game_state(@NotNull InstallationTestResources resources) throws IOException {
-        long first = runChanges(resources, CHANGES);
-        long second = runChanges(resources, CHANGES);
-        long unchanged = runChanges(resources, "");
+        long first = LiveScriptGameScenario.computeStateHash(resources.getGameData(), CHANGES, CHANGE_FRAMES);
+        long second = LiveScriptGameScenario.computeStateHash(resources.getGameData(), CHANGES, CHANGE_FRAMES);
+        long unchanged = LiveScriptGameScenario.computeStateHash(resources.getGameData(), "", CHANGE_FRAMES);
 
         Assertions.assertEquals(first, second);
         Assertions.assertNotEquals(first, unchanged);

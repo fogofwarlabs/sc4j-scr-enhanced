@@ -1,6 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.engine.script.ScriptNamespace;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
 import org.fogofwarlabs.sc4j.scr.data.format.dat.SfxdataDat;
@@ -81,15 +82,15 @@ final class ScriptSoundCore {
      * @param namespace    the namespace
      * @param graphicsCore the resource functions, which read sound handle arguments
      */
-    void define(@NotNull ScriptCoreNamespace namespace, @NotNull ScriptGraphicsCore graphicsCore) {
-        namespace.define("playAt", 3, call -> {
+    void define(@NotNull ScriptNamespace namespace, @NotNull ScriptGraphicsCore graphicsCore) {
+        namespace.defineFunction("playAt", 3, call -> {
             int soundId = ScriptCoreUtils.requireId("sound", call.getInt(0), SfxdataDat.SOUND_COUNT);
 
             this.play(soundId, call.getInt(1), call.getInt(2));
 
             return null;
         });
-        namespace.define("playResourceAt", 3, call -> {
+        namespace.defineFunction("playResourceAt", 3, call -> {
             int soundId = this.findSoundId(graphicsCore.readSoundFile(call, 0));
 
             this.play(soundId, call.getInt(1), call.getInt(2));

@@ -13,6 +13,7 @@ import org.fogofwarlabs.sc4j.scr.game.test.SystemSnapshotScenario;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.ClassicAddressSpace;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.ClassicMemorySink;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.ClassicMemoryView;
+import org.fogofwarlabs.sc4j.scr.game.trigger.eud.MemoryLayout;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.region.ClassicStorageRegion;
 import org.fogofwarlabs.sc4j.screnhanced.memory.ClassicGrpTableStructure;
 import org.fogofwarlabs.sc4j.screnhanced.memory.ClassicHeap;
@@ -74,11 +75,6 @@ final class ClassicImageGraphicsTest {
      */
     private static final int COPIED_IMAGE_TYPE = 7;
     /**
-     * The offsets of the frame data addresses of frame {@code 0} and frame {@code 1} in the GRP of {@link ImageFileScenario#createGrp(int)}.
-     */
-    private static final int FIRST_FRAME_DATA_OFFSET = 10;
-    private static final int SECOND_FRAME_DATA_OFFSET = 18;
-    /**
      * The offsets of the HD and the HD2 anim offset in the link before a GRP.
      */
     private static final int LINK_HD_OFFSET = 4;
@@ -138,7 +134,7 @@ final class ClassicImageGraphicsTest {
         ClassicAddressSpace space = new ClassicAddressSpace();
 
         space.add(ClassicStorageRegion.createImageTableRegion());
-        space.addAll(ClassicStorageRegion.createEmulatorStorageRegions());
+        space.addAll(ClassicStorageRegion.createEmulatorStorageRegions(MemoryLayout.X64));
         space.add(new ClassicStorageRegion(GRP_ADDRESS, GRP_MEMORY_SIZE));
 
         return space;
@@ -172,7 +168,7 @@ final class ClassicImageGraphicsTest {
 
 
     @Test
-    void a_new_image_takes_the_table_entry_written_before_it() throws IOException {
+    void a_new_image_reads_the_table_entry_written_before_it() throws IOException {
         ClassicAddressSpace space = createSpace();
         SpriteImagePool pool = new SpriteImagePool(POOL_CAPACITY);
         ClassicImageGraphics graphics = new ClassicImageGraphics(TestWorkUtils.getScope(), () -> pool, () -> null);
@@ -229,7 +225,7 @@ final class ClassicImageGraphicsTest {
     }
 
     @Test
-    void an_image_of_another_pool_takes_neither_image_entry_writes_nor_table_writes() {
+    void an_image_of_another_pool_reads_neither_image_entry_writes_nor_table_writes() {
         ClassicAddressSpace space = createSpace();
         SpriteImagePool pool = new SpriteImagePool(1);
         SpriteImagePool otherPool = new SpriteImagePool(1);
@@ -311,7 +307,7 @@ final class ClassicImageGraphicsTest {
     }
 
     @Test
-    void a_grp_takes_a_word_of_frames_and_decodes_the_drawn_ones() throws IOException {
+    void a_grp_has_a_word_of_frames_and_decodes_the_drawn_ones() throws IOException {
         ClassicAddressSpace space = createSpace();
         SpriteImagePool pool = new SpriteImagePool(1);
         ClassicImageGraphics graphics = new ClassicImageGraphics(TestWorkUtils.getScope(), () -> pool, () -> null);
@@ -417,8 +413,9 @@ final class ClassicImageGraphicsTest {
         // The test GRP's frame addresses are absolute at GRP_ADDRESS: relocate them to the linked GRP.
         ByteBuffer relocated = ByteBuffer.wrap(grp).order(ByteOrder.LITTLE_ENDIAN);
 
-        relocated.putInt(FIRST_FRAME_DATA_OFFSET, relocated.getInt(FIRST_FRAME_DATA_OFFSET) - GRP_ADDRESS + LINKED_GRP_ADDRESS);
-        relocated.putInt(SECOND_FRAME_DATA_OFFSET, relocated.getInt(SECOND_FRAME_DATA_OFFSET) - GRP_ADDRESS + LINKED_GRP_ADDRESS);
+        for (int offset : new int[]{ImageFileScenario.GRP_FIRST_FRAME_DATA_OFFSET, ImageFileScenario.GRP_SECOND_FRAME_DATA_OFFSET}) {
+            relocated.putInt(offset, relocated.getInt(offset) - GRP_ADDRESS + LINKED_GRP_ADDRESS);
+        }
 
         graphics.onAddressSpaceCreated(new ClassicMemoryView(space));
         writeBytes(space, LINKED_GRP_ADDRESS, grp);
@@ -489,6 +486,33 @@ final class ClassicImageGraphicsTest {
         Assertions.assertNotNull(second);
         Assertions.assertEquals(2, second.getLayout().getFrame(0).getX());
         Assertions.assertEquals(3, second.getLayout().getFrame(0).getY());
+    }
+
+    @Test
+    void close_should_end_the_parses_of_the_game_and_leave_those_of_another_game() {
+        ClassicAddressSpace space = createAnimSpace();
+        SpriteImagePool pool = new SpriteImagePool(1);
+        ClassicImageGraphics graphics = new ClassicImageGraphics(TestWorkUtils.getScope(), () -> pool, () -> null);
+        ClassicImageGraphics otherGraphics = new ClassicImageGraphics(TestWorkUtils.getScope(), () -> pool, () -> null);
+
+        graphics.onAddressSpaceCreated(new ClassicMemoryView(space));
+        otherGraphics.onAddressSpaceCreated(new ClassicMemoryView(space));
+        writeBytes(space, ANIM_MEMORY, ImageFileScenario.createAnim(EmbeddedAnim.HD_SCALE));
+
+        SpriteImage image = createImage(pool);
+
+        writeSlotPointer(space, image, ANIM_MEMORY);
+
+        ScrImageAnimation animation = graphics.findImageAnimation(image);
+        ScrImageAnimation otherAnimation = otherGraphics.findImageAnimation(image);
+
+        Assertions.assertNotNull(animation);
+        Assertions.assertNotNull(otherAnimation);
+
+        graphics.close();
+
+        Assertions.assertThrows(IllegalStateException.class, () -> animation.findSheet(EmbeddedAnim.HD_SCALE));
+        Assertions.assertNotNull(ImageFileScenario.awaitSheet(otherAnimation, EmbeddedAnim.HD_SCALE));
     }
 
     @Test
@@ -647,8 +671,7 @@ final class ClassicImageGraphicsTest {
 
         pool.recycle(reused);
 
-        Assertions.assertThrows(IllegalArgumentException.class, () -> replacements.setImageFrame(reused, SCRIPT_FRAME),
-                                "a free slot takes no frame");
+        Assertions.assertThrows(IllegalArgumentException.class, () -> replacements.setImageFrame(reused, SCRIPT_FRAME), "a free slot has no frame");
     }
 
     @Test
@@ -682,7 +705,7 @@ final class ClassicImageGraphicsTest {
 
     /**
      * Checks that every image, also one alive at the capture, draws its graphics, frame and draw function of the capture after a restore, and that
-     * a new image takes only the table writes of the capture.
+     * a new image reads only the table writes of the capture.
      */
     @Test
     void a_restore_draws_every_image_as_at_the_capture() throws IOException {

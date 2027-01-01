@@ -7,6 +7,7 @@ import org.fogofwarlabs.sc4j.scr.game.terrain.GameMap;
 import org.fogofwarlabs.sc4j.scr.game.terrain.MapTileFlags;
 import org.fogofwarlabs.sc4j.scr.game.test.GameResourcesExtension;
 import org.fogofwarlabs.sc4j.scr.game.test.InstallationTestResources;
+import org.fogofwarlabs.sc4j.screnhanced.graphics.ImageFileScenario;
 import org.fogofwarlabs.sc4j.screnhanced.graphics.TerrainReplacements;
 import org.fogofwarlabs.sc4j.screnhanced.script.ScriptMapScenario;
 import org.jetbrains.annotations.NotNull;
@@ -14,25 +15,20 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.imageio.ImageIO;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Tests that {@code core.terrain} and the prelude {@code tileset}, {@code terrain} and {@code Tile} objects read, change and replace map tiles
- * in a live game.
+ * Tests that {@code core.terrain} and the prelude objects {@code game.map.tileset}, {@code game.map.terrain} and {@code Tile} read, change and replace
+ * map tiles in a live game.
  */
 @RequiresInstallation
 @ExtendWith(GameResourcesExtension.class)
 final class ScriptTerrainCoreTest {
-    private static final int FIRST_TILE_MESSAGE = 0;
-
     /**
-     * The tiles the script changes, as {tileX, tileY}: two set tiles, two filled tiles and two copied tiles.
+     * The tiles the script changes, each as its column and its row: the set tiles, and the two filled and the two copied tiles.
      */
     private static final int @NotNull [] @NotNull [] SET_TILES = {{1, 1}, {2, 1}};
     private static final int @NotNull [] @NotNull [] FILLED_TILES = {{2, 2}, {3, 2}, {10, 10}, {11, 10}};
@@ -43,24 +39,6 @@ final class ScriptTerrainCoreTest {
     private static final int LARGE_SIDE = 96;
     private static final int PICTURE_SIDE = 64;
     private static final int OPAQUE_GRAY = 0xFF808080;
-
-    /**
-     * Creates the bytes of an opaque gray PNG image of the given size.
-     */
-    private static byte @NotNull [] createPng(int width, int height) throws IOException {
-        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
-
-        for (int y = 0; y < height; y++) {
-            for (int x = 0; x < width; x++) {
-                image.setRGB(x, y, OPAQUE_GRAY);
-            }
-        }
-
-        ImageIO.write(image, "png", output);
-
-        return output.toByteArray();
-    }
 
     @Test
     void terrain_reads_and_changes_tiles_in_both_layers(@NotNull InstallationTestResources resources) throws IOException {
@@ -103,7 +81,7 @@ final class ScriptTerrainCoreTest {
             Assertions.assertEquals("true true", messages.get(2));
             Assertions.assertTrue(messages.get(3).startsWith("true true "), messages.get(3));
 
-            String[] ids = messages.get(FIRST_TILE_MESSAGE).split(" ");
+            String[] ids = messages.getFirst().split(" ");
             int blocked = Integer.parseInt(ids[0]);
             int open = Integer.parseInt(ids[1]);
             GameMap map = scenario.getGame().getMap();
@@ -227,8 +205,8 @@ final class ScriptTerrainCoreTest {
     void replace_tile_image_replaces_the_picture_of_the_megatile_at_the_registration(@NotNull InstallationTestResources resources) throws IOException {
         Map<String, byte[]> files = new LinkedHashMap<>();
 
-        files.put("tiles/wall.png", createPng(PICTURE_SIDE, PICTURE_SIDE));
-        files.put("tiles/small.png", createPng(PICTURE_SIDE + 1, PICTURE_SIDE));
+        files.put("tiles/wall.png", ImageFileScenario.createPng(PICTURE_SIDE, PICTURE_SIDE, OPAQUE_GRAY));
+        files.put("tiles/small.png", ImageFileScenario.createPng(PICTURE_SIDE + 1, PICTURE_SIDE, OPAQUE_GRAY));
 
         try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), """
                                                                                                           var wall = game.map.resources.getImage('tiles/wall.png');
@@ -258,7 +236,7 @@ final class ScriptTerrainCoreTest {
             Game game = scenario.getGame();
             TerrainTileset terrain = game.requireGameData().getTerrainTileset(game.getMap().getTileset());
             int megatile = terrain.getMegatileId(game.getMap().getTerrainTileId(0));
-            TerrainReplacements replacements = scenario.getRuntime().getTerrainReplacements();
+            TerrainReplacements replacements = scenario.getScript().getGame().getTerrainReplacements();
 
             Assertions.assertEquals(List.of("none RangeError", "TypeError"), scenario.getInfoMessages(), scenario.getLines()::toString);
             Assertions.assertNotNull(replacements.findPicture(megatile));

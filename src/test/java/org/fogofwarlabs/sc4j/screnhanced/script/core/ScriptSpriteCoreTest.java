@@ -50,24 +50,6 @@ final class ScriptSpriteCoreTest {
                                                    }
                                                    """.formatted(EFFECT);
 
-    /**
-     * Runs a melee game with the given script for {@link #CHANGE_FRAMES} frames.
-     *
-     * @param resources the installation resources
-     * @param source    the main script
-     * @return the state hash of the game at the end
-     */
-    private static long runChanges(@NotNull InstallationTestResources resources, @NotNull String source) throws IOException {
-        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), source)) {
-            for (int frame = 0; frame < CHANGE_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
-
-            return scenario.getGame().getEngineGame().computeStateHash();
-        }
-    }
-
-
     @Test
     void sprites_and_images_read_the_game_and_an_effect_ends_with_its_scripts(@NotNull InstallationTestResources resources) throws IOException {
         try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), """
@@ -139,7 +121,7 @@ final class ScriptSpriteCoreTest {
             List<String> started = List.copyOf(scenario.getInfoMessages());
             int mainImage = Integer.parseInt(started.get(3).substring("main ".length()));
             SpriteImage image = scenario.getGame().getSpriteSystem().requireImagePool().getImage(mainImage);
-            ImageReplacements replacements = scenario.getRuntime().getImageReplacements();
+            ImageReplacements replacements = scenario.getScript().getGame().getImageReplacements();
 
             Assertions.assertEquals(SCRIPT_FRAME, replacements.findImageFrame(image));
             Assertions.assertEquals(SpriteImage.MODIFIER_HALLUCINATION, replacements.findImageDrawFunction(image));
@@ -168,7 +150,7 @@ final class ScriptSpriteCoreTest {
     }
 
     @Test
-    void remove_takes_an_effect_with_its_images_and_refuses_the_sprite_of_a_unit(@NotNull InstallationTestResources resources) throws IOException {
+    void remove_ends_an_effect_with_its_images_and_refuses_the_sprite_of_a_unit(@NotNull InstallationTestResources resources) throws IOException {
         try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), """
                                                                                                           var EFFECT = %d;
                                                                                                           var effect;
@@ -196,10 +178,7 @@ final class ScriptSpriteCoreTest {
                                                                                                           }
                                                                                                           """.formatted(EFFECT))) {
             scenario.runLocalFrame();
-
-            for (int frame = 0; frame < CHANGE_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
+            scenario.stepFrames(CHANGE_FRAMES);
 
             SpriteSystem sprites = scenario.getGame().getSpriteSystem();
             SpriteEffectPool effects = sprites.getSpriteEffectPool();
@@ -209,7 +188,8 @@ final class ScriptSpriteCoreTest {
             for (int index = effects.getFirstActiveIndex(); index >= 0; index = effects.getNextIndex(index)) {
                 Sprite sprite = effects.getSpriteEffect(index).getSprite();
 
-                Assertions.assertTrue(sprites.requireSpritePool().isAllocated(sprite.getPoolIndex()), "every active effect keeps an allocated sprite");
+                Assertions.assertTrue(sprites.requireSpritePool().isAllocated(sprite.getPoolIndex()),
+                                      "every active effect keeps an allocated sprite");
             }
 
             Assertions.assertEquals(List.of("true true false false true Error RangeError",
@@ -251,25 +231,23 @@ final class ScriptSpriteCoreTest {
             SpriteImage image = scenario.getGame().getSpriteSystem().requireImagePool().getImage(mainImage);
             int playedAnimation = image.getAnimationType();
 
-            for (int frame = 0; frame < CHANGE_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
-
+            scenario.stepFrames(CHANGE_FRAMES);
             scenario.runLocalFrame();
 
             Assertions.assertEquals(List.of("played RangeError RangeError RangeError CastSpell", "main " + mainImage),
                                     scenario.getInfoMessages().subList(0, 2), scenario.getLines()::toString);
             Assertions.assertTrue(scenario.getInfoMessages().contains("local TypeError"), scenario.getLines()::toString);
             Assertions.assertEquals(IscriptExecutor.ANIMATION_WALKING, playedAnimation, "the image runs the played animation");
-            Assertions.assertEquals(SCRIPT_FRAME, scenario.getRuntime().getImageReplacements().findImageFrame(image), "the held frame stays");
+            Assertions.assertEquals(SCRIPT_FRAME, scenario.getScript().getGame().getImageReplacements().findImageFrame(image),
+                                    "the held frame stays");
         }
     }
 
     @Test
     void the_same_effects_give_the_same_game_state(@NotNull InstallationTestResources resources) throws IOException {
-        long first = runChanges(resources, CHANGES);
-        long second = runChanges(resources, CHANGES);
-        long unchanged = runChanges(resources, "");
+        long first = LiveScriptGameScenario.computeStateHash(resources.getGameData(), CHANGES, CHANGE_FRAMES);
+        long second = LiveScriptGameScenario.computeStateHash(resources.getGameData(), CHANGES, CHANGE_FRAMES);
+        long unchanged = LiveScriptGameScenario.computeStateHash(resources.getGameData(), "", CHANGE_FRAMES);
 
         Assertions.assertEquals(first, second);
         Assertions.assertNotEquals(first, unchanged);

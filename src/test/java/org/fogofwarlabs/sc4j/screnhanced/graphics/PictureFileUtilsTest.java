@@ -16,7 +16,6 @@ final class PictureFileUtilsTest {
         byte[] png = ImageFileScenario.createPng();
         Picture picture = PictureFileUtils.read(png, "a.png");
 
-        Assertions.assertTrue(PictureFileUtils.isPicture(png));
         Assertions.assertEquals(2, picture.getWidth());
         Assertions.assertEquals(1, picture.getHeight());
         Assertions.assertEquals(ImageFileScenario.PNG_FIRST_COLOR, picture.getColor().getValue(0, 0));
@@ -38,9 +37,12 @@ final class PictureFileUtilsTest {
     void read_should_refuse_other_bytes() {
         byte[] text = "not a picture".getBytes(StandardCharsets.US_ASCII);
         byte[] brokenPng = new byte[]{(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0};
+        IOException otherFormat = Assertions.assertThrows(IOException.class, () -> PictureFileUtils.read(text, "a.txt"));
+        IOException broken = Assertions.assertThrows(IOException.class, () -> PictureFileUtils.read(brokenPng, "b.png"));
+        IOException brokenDds = Assertions.assertThrows(IOException.class, () -> PictureFileUtils.read(new byte[]{'D', 'D', 'S', ' '}, "c.dds"));
 
-        Assertions.assertFalse(PictureFileUtils.isPicture(text));
-        Assertions.assertThrows(IOException.class, () -> PictureFileUtils.read(text, "a.txt"));
-        Assertions.assertThrows(IOException.class, () -> PictureFileUtils.read(brokenPng, "b.png"));
+        Assertions.assertTrue(otherFormat.getMessage().contains("a.txt"), otherFormat.getMessage());
+        Assertions.assertTrue(broken.getMessage().contains("b.png"), broken.getMessage());
+        Assertions.assertTrue(brokenDds.getMessage().contains("c.dds"), brokenDds.getMessage());
     }
 }

@@ -1,5 +1,6 @@
 package org.fogofwarlabs.sc4j.screnhanced.script;
 
+import org.fogofwarlabs.sc4j.base.file.LocalFolder;
 import org.fogofwarlabs.sc4j.base.json.JsonReader;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
@@ -60,7 +61,7 @@ final class ScriptCompiledMapUtilsTest {
         Files.createDirectories(folder.resolve("lib"));
         Files.writeString(folder.resolve("lib/util.js.map"), MAP, StandardCharsets.UTF_8);
 
-        String inlined = new String(ScriptCompiledMapUtils.inlineMap(folder, SCRIPT_NAME, SCRIPT.getBytes(StandardCharsets.UTF_8)),
+        String inlined = new String(ScriptCompiledMapUtils.inlineMap(LocalFolder.of(folder), SCRIPT_NAME, SCRIPT.getBytes(StandardCharsets.UTF_8)),
                                     StandardCharsets.UTF_8);
         ScriptSourceMap sourceMap = ScriptSourceMap.readCompiled(Map.of(SCRIPT_NAME, inlined.getBytes(StandardCharsets.UTF_8)));
 
@@ -80,29 +81,30 @@ final class ScriptCompiledMapUtilsTest {
         byte[] plain = "var a = 1;\n".getBytes(StandardCharsets.UTF_8);
         byte[] inline = withReference(toDataUrl(MAP)).getBytes(StandardCharsets.UTF_8);
 
-        Assertions.assertSame(plain, ScriptCompiledMapUtils.inlineMap(folder, SCRIPT_NAME, plain));
-        Assertions.assertSame(inline, ScriptCompiledMapUtils.inlineMap(folder, SCRIPT_NAME, inline));
+        Assertions.assertSame(plain, ScriptCompiledMapUtils.inlineMap(LocalFolder.of(folder), SCRIPT_NAME, plain));
+        Assertions.assertSame(inline, ScriptCompiledMapUtils.inlineMap(LocalFolder.of(folder), SCRIPT_NAME, inline));
     }
 
     @Test
     void inline_map_should_fail_when_the_named_map_is_missing_or_no_source_map(@TempDir @NotNull Path folder) throws IOException {
         byte[] script = SCRIPT.getBytes(StandardCharsets.UTF_8);
 
-        IOException missing = Assertions.assertThrows(IOException.class, () -> ScriptCompiledMapUtils.inlineMap(folder, SCRIPT_NAME, script));
+        IOException missing = Assertions.assertThrows(IOException.class,
+                                                      () -> ScriptCompiledMapUtils.inlineMap(LocalFolder.of(folder), SCRIPT_NAME, script));
 
         Assertions.assertEquals("The script lib/util.js names the source map util.js.map, which is not a file.", missing.getMessage());
 
         Files.createDirectories(folder.resolve("lib"));
         Files.writeString(folder.resolve("lib/util.js.map"), "{\"version\":2,\"sources\":[],\"mappings\":\"\"}", StandardCharsets.UTF_8);
 
-        Assertions.assertThrows(IOException.class, () -> ScriptCompiledMapUtils.inlineMap(folder, SCRIPT_NAME, script));
+        Assertions.assertThrows(IOException.class, () -> ScriptCompiledMapUtils.inlineMap(LocalFolder.of(folder), SCRIPT_NAME, script));
 
         Files.writeString(folder.resolve("lib/util.js.map"), MAP.replace("AAuCA", "AA!A"), StandardCharsets.UTF_8);
 
         byte[] textDataUrl = withReference("data:,{}").getBytes(StandardCharsets.UTF_8);
 
-        Assertions.assertThrows(IOException.class, () -> ScriptCompiledMapUtils.inlineMap(folder, SCRIPT_NAME, script));
-        Assertions.assertThrows(IOException.class, () -> ScriptCompiledMapUtils.inlineMap(folder, SCRIPT_NAME, textDataUrl));
+        Assertions.assertThrows(IOException.class, () -> ScriptCompiledMapUtils.inlineMap(LocalFolder.of(folder), SCRIPT_NAME, script));
+        Assertions.assertThrows(IOException.class, () -> ScriptCompiledMapUtils.inlineMap(LocalFolder.of(folder), SCRIPT_NAME, textDataUrl));
     }
 
     @Test

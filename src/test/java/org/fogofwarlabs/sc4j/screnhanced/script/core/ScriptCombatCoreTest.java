@@ -31,22 +31,6 @@ final class ScriptCombatCoreTest {
                                                    }
                                                    """;
 
-    /**
-     * Runs a melee game with a script for {@link #CHANGE_FRAMES} frames.
-     *
-     * @return the state hash of the game at the end
-     */
-    private static long runChanges(@NotNull InstallationTestResources resources, @NotNull String source) throws IOException {
-        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), source)) {
-            for (int frame = 0; frame < CHANGE_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
-
-            return scenario.getGame().getEngineGame().computeStateHash();
-        }
-    }
-
-
     @Test
     void the_combat_tables_hold_the_native_values_and_take_writes(@NotNull InstallationTestResources resources) throws IOException {
         try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), """
@@ -116,6 +100,9 @@ final class ScriptCombatCoreTest {
 
     @Test
     void the_same_combat_table_writes_give_the_same_game_state(@NotNull InstallationTestResources resources) throws IOException {
-        Assertions.assertEquals(runChanges(resources, CHANGES), runChanges(resources, CHANGES));
+        long first = LiveScriptGameScenario.computeStateHash(resources.getGameData(), CHANGES, CHANGE_FRAMES);
+        long second = LiveScriptGameScenario.computeStateHash(resources.getGameData(), CHANGES, CHANGE_FRAMES);
+
+        Assertions.assertEquals(first, second);
     }
 }

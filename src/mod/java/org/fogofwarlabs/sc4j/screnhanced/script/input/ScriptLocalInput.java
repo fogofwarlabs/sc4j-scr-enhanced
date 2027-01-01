@@ -5,8 +5,8 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * One input of the local player that the local input hooks receive: a key or mouse button change with the held modifiers and the map position under
- * the pointer when known, a chat line, or a command card button press or target.
+ * One input of the local player that the local input hooks receive: a key or mouse button change or a turn of the mouse wheel with the held
+ * modifiers and the map position under the pointer when known, a chat line, or a command card button press or target.
  */
 public final class ScriptLocalInput {
     /**
@@ -28,7 +28,7 @@ public final class ScriptLocalInput {
      * @return the created {@link ScriptLocalInput} instance
      */
     public static @NotNull ScriptLocalInput ofKey(int virtualKey, boolean pressed, int modifiers, boolean positioned, int x, int y) {
-        return new ScriptLocalInput(pressed ? ScriptInputKind.KEY_DOWN : ScriptInputKind.KEY_UP, virtualKey, modifiers & MODIFIER_MASK,
+        return new ScriptLocalInput(pressed ? ScriptInputKind.KEY_DOWN : ScriptInputKind.KEY_UP, virtualKey, 0, modifiers & MODIFIER_MASK,
                                     positioned, x, y, NO_TEXT, null);
     }
 
@@ -43,8 +43,21 @@ public final class ScriptLocalInput {
      * @return the created {@link ScriptLocalInput} instance
      */
     public static @NotNull ScriptLocalInput ofMouse(int button, boolean pressed, int modifiers, int x, int y) {
-        return new ScriptLocalInput(pressed ? ScriptInputKind.MOUSE_DOWN : ScriptInputKind.MOUSE_UP, button, modifiers & MODIFIER_MASK,
+        return new ScriptLocalInput(pressed ? ScriptInputKind.MOUSE_DOWN : ScriptInputKind.MOUSE_UP, button, 0, modifiers & MODIFIER_MASK,
                                     true, x, y, NO_TEXT, null);
+    }
+
+    /**
+     * Creates a {@link ScriptLocalInput} instance of a turn of the mouse wheel over the map.
+     *
+     * @param delta     the turn in wheel notches, positive away from the user
+     * @param modifiers the held modifier keys ({@link ScrInputModifiers} bits; other bits are dropped)
+     * @param x         the map X under the pointer in pixels
+     * @param y         the map Y under the pointer in pixels
+     * @return the created {@link ScriptLocalInput} instance
+     */
+    public static @NotNull ScriptLocalInput ofMouseWheel(double delta, int modifiers, int x, int y) {
+        return new ScriptLocalInput(ScriptInputKind.MOUSE_WHEEL, 0, delta, modifiers & MODIFIER_MASK, true, x, y, NO_TEXT, null);
     }
 
     /**
@@ -54,7 +67,7 @@ public final class ScriptLocalInput {
      * @return the created {@link ScriptLocalInput} instance
      */
     public static @NotNull ScriptLocalInput ofChat(@NotNull String text) {
-        return new ScriptLocalInput(ScriptInputKind.CHAT, 0, 0, false, 0, 0, text, null);
+        return new ScriptLocalInput(ScriptInputKind.CHAT, 0, 0, 0, false, 0, 0, text, null);
     }
 
     /**
@@ -65,13 +78,14 @@ public final class ScriptLocalInput {
      * @return the created {@link ScriptLocalInput} instance
      */
     public static @NotNull ScriptLocalInput ofButton(@NotNull ScriptButtonPress button, boolean targeted) {
-        return new ScriptLocalInput(targeted ? ScriptInputKind.BUTTON_TARGETED : ScriptInputKind.BUTTON_PRESSED, 0, 0,
+        return new ScriptLocalInput(targeted ? ScriptInputKind.BUTTON_TARGETED : ScriptInputKind.BUTTON_PRESSED, 0, 0, 0,
                                     targeted, button.getX(), button.getY(), NO_TEXT, button);
     }
 
 
     private final @NotNull ScriptInputKind kind;
     private final int code;
+    private final double delta;
     private final int modifiers;
 
     private final boolean positioned;
@@ -81,11 +95,12 @@ public final class ScriptLocalInput {
     private final @NotNull String text;
     private final @Nullable ScriptButtonPress button;
 
-    private ScriptLocalInput(@NotNull ScriptInputKind kind, int code, int modifiers,
+    private ScriptLocalInput(@NotNull ScriptInputKind kind, int code, double delta, int modifiers,
                              boolean positioned, int x, int y,
                              @NotNull String text, @Nullable ScriptButtonPress button) {
         this.kind      = kind;
         this.code      = code;
+        this.delta     = delta;
         this.modifiers = modifiers;
 
         this.positioned = positioned;
@@ -104,10 +119,17 @@ public final class ScriptLocalInput {
     }
 
     /**
-     * @return the Windows virtual-key code of a key change, the button of a mouse button change, {@code 0} for a chat line or a button input
+     * @return the Windows virtual-key code of a key change, the button of a mouse button change, {@code 0} for any other input
      */
     public int getCode() {
         return this.code;
+    }
+
+    /**
+     * @return the turn of the mouse wheel in notches, positive away from the user, {@code 0} for any other input
+     */
+    public double getDelta() {
+        return this.delta;
     }
 
     /**

@@ -1,5 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced.script;
 
+import org.fogofwarlabs.sc4j.base.file.LocalFile;
+import org.fogofwarlabs.sc4j.base.file.LocalFolder;
 import org.fogofwarlabs.sc4j.scr.content.ScrAddedGraphics;
 import org.fogofwarlabs.sc4j.scr.core.test.ExternalInput;
 import org.fogofwarlabs.sc4j.scr.core.test.RequiresInstallation;
@@ -46,7 +48,7 @@ final class ScriptContentExtensionTest {
 
     private static @NotNull List<Long> playGame(@NotNull GameData gameData) throws IOException {
         Path map = ExternalInput.INSTALLATION.getPath().resolve(MAP_PATH);
-        LiveGame live = new LiveGame(MeleeGameSetup.load(map, PLAYER_NAME, "terran", "zerg", 0, GameSpeed.FASTEST), GAME_SEED);
+        LiveGame live = new LiveGame(MeleeGameSetup.load(LocalFile.of(map), PLAYER_NAME, "terran", "zerg", 0, GameSpeed.FASTEST), GAME_SEED);
         ReplayRuntime runtime = LiveMapGameScenario.startLive(gameData, live, map);
         List<Long> hashes = new ArrayList<>();
 
@@ -94,11 +96,11 @@ final class ScriptContentExtensionTest {
     void reserved_entries_follow_the_native_entries_and_leave_games_unchanged() throws IOException {
         List<Long> nativeHashes;
 
-        try (GameData plain = GameData.loadFrom(ExternalInput.INSTALLATION.getPath(), TestWorkUtils.getCompute())) {
+        try (GameData plain = GameData.loadFrom(LocalFolder.of(ExternalInput.INSTALLATION.getPath()), TestWorkUtils.getCompute())) {
             nativeHashes = playGame(plain);
         }
 
-        try (GameData extended = GameData.loadFrom(ExternalInput.INSTALLATION.getPath(), TestWorkUtils.getCompute())) {
+        try (GameData extended = GameData.loadFrom(LocalFolder.of(ExternalInput.INSTALLATION.getPath()), TestWorkUtils.getCompute())) {
             ScriptContentExtension extension = new ScriptContentExtension();
 
             extension.extendInstalledData(extended);
@@ -129,7 +131,7 @@ final class ScriptContentExtensionTest {
 
     @Test
     void unit_scripts_walk_attack_and_die_through_their_frame_sets_without_sounds() throws IOException {
-        try (GameData extended = GameData.loadFrom(ExternalInput.INSTALLATION.getPath(), TestWorkUtils.getCompute())) {
+        try (GameData extended = GameData.loadFrom(LocalFolder.of(ExternalInput.INSTALLATION.getPath()), TestWorkUtils.getCompute())) {
             new ScriptContentExtension().extendInstalledData(extended);
 
             ScriptContentExtension.Entries entries = ScriptContentExtension.findEntries(extended.getAddedGraphics());

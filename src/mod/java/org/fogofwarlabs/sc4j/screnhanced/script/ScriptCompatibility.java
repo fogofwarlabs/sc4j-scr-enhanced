@@ -1,11 +1,12 @@
 package org.fogofwarlabs.sc4j.screnhanced.script;
 
+import org.fogofwarlabs.sc4j.screnhanced.script.tool.ScriptPackTool;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * The compatibility mark of a map with a script package: whether the map needs SC:R Enhanced to play correctly or plays the same in
- * StarCraft: Remastered and the SC:R mod, which do not run its scripts. The mark decides the extension of the packed map ({@link ScriptTool}).
+ * StarCraft: Remastered and the SC:R mod, which do not run its scripts. The mark decides the extension of the packed map ({@link ScriptPackTool}).
  */
 public enum ScriptCompatibility {
     /**

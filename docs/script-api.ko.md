@@ -56,7 +56,7 @@ SC:R Enhanced 스크립트 API의 전역과 인터페이스를 한 줄씩, 멤�
 | - | 공유 코드와 로컬 코드 모두에서 동작 |
 
 - 게임을 바꾸는 멤버는 게임이 읽기 전용인 결정 훅 안에서도 `TypeError`를 던집니다.
-- `pack`은 `Shared code only`로 표시된 멤버를 게임플레이 멤버로 봅니다. `works while the game is read-only`나 `Changes graphics only`도 표시된 멤버는 예외입니다([script.ko.md 9장](script.ko.md#9-맵-호환성)).
+- `pack`은 이 표시로 맵의 호환성 표시를 고릅니다([script.ko.md 9장](script.ko.md#9-맵-호환성)).
 - 표에서 `works while the game is read-only`로 표시된 멤버는 그 표시 아래에만 적습니다.
 
 ### 1.3 단위, id, 오류
@@ -100,7 +100,7 @@ display.strings.setStatText(1, 'Marine');
 | 이름 | 설명 | 표시 |
 |---|---|---|
 | `defineHooks` | 객체의 메서드로 이 모듈의 훅을 정의함. 모듈을 불러오는 동안 부름 | - |
-| `Hooks` | 스크립트가 정의할 수 있는 훅: `onStart`, `onFrame`, 이벤트 훅 17개, 결정 훅 3개(`onBefore...`), 로컬 입력 훅 7개(`onLocal...`), `onLocalFrame`, `onRender` | `onLocal...` 훅과 `onRender`는 로컬 코드, 나머지는 공유 코드 |
+| `Hooks` | 스크립트가 정의할 수 있는 훅: `onStart`, `onFrame`, 이벤트 훅 18개, 결정 훅 3개(`onBefore...`), 로컬 입력 훅 7개(`onLocal...`), `onLocalFrame`, `onRender` | `onLocal...` 훅과 `onRender`는 로컬 코드, 나머지는 공유 코드 |
 
 훅과 그 순서, 실행되는 쪽은 [script.ko.md 4.1절](script.ko.md#41-훅과-프레임)에 있습니다.
 
@@ -186,7 +186,7 @@ display.strings.setStatText(1, 'Marine');
 | `Anim` | 리소스 폴더의 항목 하나짜리 HD나 HD2 anim 파일 | - |
 | `Image` | 그리거나 콘솔에 보일 리소스 폴더의 PNG나 DDS 그림 | - |
 | `Sound` | 위치에서 재생할 리소스 폴더의 소리 파일 | - |
-| `Sheet` | 프레임으로 읽은 PNG나 DDS 그림. GRP와 HD나 HD2 anim으로 그려짐 | - |
+| `Sheet` | 프레임으로 읽은 PNG나 DDS 그림. SD에서는 GRP로, HD와 HD2에서는 압축한 프레임으로 그려짐 | - |
 | `SheetLayout` | 시트의 프레임 배치: 프레임 크기, 방향, 배율, 기준점, 팀 색, 그림자 | - |
 | `ImageGraphics` | 바꿀 그래픽: SD GRP, HD anim, HD2 anim, 또는 시트 하나 | - |
 | `Tile` | 맵 타일셋의 타일: CV5 그룹과 0~15의 인덱스 | - |
@@ -285,9 +285,10 @@ display.strings.setStatText(1, 'Marine');
 | `PlayerResultEvent` | 플레이어가 받은 결과(`onPlayerResult`) | - |
 | `GameSavedEvent` | 게임 저장(`onGameSaved`) | - |
 | `LocalEvent` | 로컬 입력 훅이 받는 로컬 플레이어의 입력. 소비하면 게임에 가지 않음 | - |
-| `LocalInputEvent` | 로컬 플레이어의 키나 마우스 버튼 입력. 조합 키와 맵 위치를 가짐 | - |
+| `LocalInputEvent` | 로컬 플레이어의 키, 마우스 버튼, 휠 입력. 조합 키와 맵 위치를 가짐 | - |
 | `LocalKeyEvent` | 로컬 플레이어가 누르거나 뗀 키(`onLocalKeyDown`, `onLocalKeyUp`) | - |
 | `LocalMouseButtonEvent` | 로컬 플레이어가 누르거나 뗀 마우스 버튼(`onLocalMouseDown`, `onLocalMouseUp`) | - |
+| `LocalMouseWheelEvent` | 로컬 플레이어가 돌린 마우스 휠(`onLocalMouseWheel`) | - |
 | `LocalChatEvent` | 로컬 플레이어의 채팅 줄(`onLocalChat`) | - |
 | `LocalButtonPressedEvent` | 로컬 플레이어가 누른 커맨드 카드 버튼(`onLocalButtonPressed`) | - |
 | `LocalButtonTargetedEvent` | `ScriptTarget` 버튼의 대상(`onLocalButtonTargeted`) | - |
@@ -302,7 +303,7 @@ display.strings.setStatText(1, 'Marine');
 | `EventKind`, `EventKindTable` | 프레임 기록의 이벤트 종류. 종류의 훅은 `on`과 그 이름 | - |
 | `InputKind`, `InputKindTable` | 로컬 입력 기록의 입력 종류. 종류의 훅은 `onLocal`과 그 이름 | - |
 | `DecisionKind`, `DecisionKindTable` | 결정 종류. 종류의 훅은 `onBefore`와 그 이름 | - |
-| `Modifier`, `ModifierTable` | 키나 마우스 버튼 입력의 조합 키 마스크 비트 | - |
+| `Modifier`, `ModifierTable` | 키, 마우스 버튼, 휠 입력의 조합 키 마스크 비트 | - |
 | `Key`, `KeyTable` | Windows 가상 키 코드 0~255의 키 | - |
 | `MouseButton`, `MouseButtonTable` | 마우스 버튼: 0 왼쪽, 1 오른쪽, 2 가운데 | - |
 | `UnitGroup`, `UnitGroupTable` | 트리거의 유닛 그룹: 모든 유닛, 병력, 건물, 생산 건물 | - |
@@ -351,7 +352,7 @@ display.strings.setStatText(1, 'Marine');
 | `CoreFlingyTypes` | 플링기 타입과 스크립트가 등록하는 플링기 타입(`core.flingyType`) | `Shared code only`: create |
 | `CoreSpriteTypes` | 스프라이트 타입과 스크립트가 등록하는 스프라이트 타입(`core.spriteType`) | `Shared code only`: create |
 | `CoreImageTypes` | 이미지 타입과 HD anim, 피해 오버레이, 스크립트가 등록하는 이미지 타입(`core.imageType`) | `Shared code only`: create, setDamageOverlayCount |
-| `CoreResources` | 맵 리소스의 GRP, anim, 그림, 소리(`core.resources`) | - |
+| `CoreResources` | 맵 리소스의 GRP, anim, 시트, 그림, 소리, 텍스트(`core.resources`) | - |
 | `CoreGraphics` | 이미지가 그리는 그래픽의 교체(`core.graphics`) | - |
 | `CoreEvents` | 시뮬레이션에서 일어난 일. 일어난 뒤의 프레임 시작에 전달(`core.events`) | `works while the game is read-only`: getFrameEvents |
 | `CoreCommand` | 한 플레이어의 값 하나를 모든 플레이어의 게임의 스크립트로 나르는 스크립트 커맨드(`core.command`) | `works while the game is read-only`: getExecuted |
@@ -371,4 +372,4 @@ display.strings.setStatText(1, 'Marine');
 | `Object`, `Function`, `String`, `Boolean`, `Number`, `Symbol`, `BigInt`, `Array`, 형식화 배열, `ArrayBuffer`, `DataView`, `Map`, `Set`, `WeakMap`, `WeakSet`, `Promise`, `JSON`, `Reflect`, `Proxy`, `RegExp`, 오류, 반복자와 제너레이터, 유틸리티 타입, 전역 함수 | ECMAScript 2023 표준 객체와 `Math.f16round`, `Math.sumPrecise`. `scr-enhanced.d.ts` 앞부분에 선언 | - |
 | `Math` | 모든 기기에서 같은 결과를 내는 표준 `Math`. `Math.random`은 `random`에서 뽑음 | - |
 
-스크립트에는 `eval`, 문자열로 만드는 `Function`, `Date`, `WeakRef`와 `FinalizationRegistry`, `setTimeout` 같은 타이머, Java 접근이 없습니다.
+스크립트에 없는 전역은 [script.ko.md 8장](script.ko.md#8-제한)에 있습니다.

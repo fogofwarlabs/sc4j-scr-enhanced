@@ -1,17 +1,19 @@
 package org.fogofwarlabs.sc4j.screnhanced.script;
 
+import org.fogofwarlabs.sc4j.base.file.LocalFolder;
 import org.fogofwarlabs.sc4j.base.json.JsonReader;
 import org.fogofwarlabs.sc4j.base.log.LogLevel;
 import org.fogofwarlabs.sc4j.engine.script.ScriptException;
 import org.fogofwarlabs.sc4j.engine.script.ScriptMachine;
 import org.fogofwarlabs.sc4j.engine.script.ScriptMachineSettings;
+import org.fogofwarlabs.sc4j.engine.script.ScriptRuntime;
 import org.fogofwarlabs.sc4j.scr.core.test.TestWorkUtils;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
-import org.fogofwarlabs.sc4j.scr.game.terrain.GameMap;
+import org.fogofwarlabs.sc4j.screnhanced.TestGameUtils;
 import org.fogofwarlabs.sc4j.screnhanced.script.core.ScriptDatTables;
+import org.fogofwarlabs.sc4j.screnhanced.script.runtime.MapScript;
 import org.fogofwarlabs.sc4j.screnhanced.script.runtime.ScriptHook;
 import org.fogofwarlabs.sc4j.screnhanced.script.runtime.ScriptLogOutput;
-import org.fogofwarlabs.sc4j.screnhanced.script.runtime.ScriptRuntime;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
@@ -40,8 +42,6 @@ final class ScriptProjectUtilsTest {
     private static final @NotNull List<String> PRELUDE_FILES = List.of("values.js", "types.js", "buttons.js", "game.js", "sync.js", "local.js",
                                                                        "command-card.js", "presentation.js", "render.js", "hooks.js");
 
-    private static final int MAP_TILE_SIZE = 4;
-    private static final int MAP_TILESET = 0;
     private static final long SEED = 1;
 
     /**
@@ -54,14 +54,14 @@ final class ScriptProjectUtilsTest {
     private static final @NotNull Pattern TYPE_NAME = Pattern.compile("[A-Za-z_$][\\w$]*");
 
     /**
-     * The runtime globals the declarations leave out: the entry points, which throw unless the runtime calls them, and the receiver of the
-     * module wrapper.
+     * The globals of a map script that the declarations leave out: the entry points, which throw unless the map script calls them, and the
+     * receiver of the module wrapper.
      */
     private static final @NotNull Set<String> UNDECLARED_GLOBALS = Set.of("__sc4jLoad", "__sc4jFrame", "__sc4jLocalFrame", "__sc4jRender",
                                                                           "__sc4jDecide", "__sc4jLocalInput", "__sc4jResetCalls",
                                                                           "__sc4jEnterConsole", "__sc4jExitConsole", "__sc4jDefineModule");
     /**
-     * The standard globals that the runtime changes: {@code Math}, whose {@code random} draws from the script RNG.
+     * The standard globals that the map script changes: {@code Math}, whose {@code random} draws from the script RNG.
      */
     private static final @NotNull Set<String> REPLACED_GLOBALS = Set.of("Math");
     /**
@@ -92,7 +92,7 @@ final class ScriptProjectUtilsTest {
     private static final @NotNull String HOOK_NAMES = "hookNames";
 
     /**
-     * The event kinds the stub {@code core} names, those of the runtime's {@code core.events}.
+     * The event kinds the stub {@code core} names, those of the map script's {@code core.events}.
      */
     private static final @NotNull List<String> EVENT_KINDS = List.of("UnitCreated", "UnitCompleted", "UnitDied", "UnitDamaged", "OrderIssued",
                                                                      "TargetAcquired", "UnitTrained", "ResearchCompleted", "UpgradeCompleted",
@@ -282,30 +282,30 @@ final class ScriptProjectUtilsTest {
                                                                                                       defineHooks: defineHooks}), DECLARED, PATHS, TABLES);
                                                          """;
 
-    private static org.fogofwarlabs.sc4j.engine.script.@Nullable ScriptRuntime scriptHost;
+    private static @Nullable ScriptRuntime scriptRuntime;
 
     /**
-     * Creates a script machine with the standard objects alone, on a script host that the test class opens once.
+     * Creates a script machine with the standard objects alone, on a script runtime that the test class opens once.
      */
     private static synchronized @NotNull ScriptMachine createMachine() throws IOException {
-        org.fogofwarlabs.sc4j.engine.script.ScriptRuntime host = scriptHost;
+        ScriptRuntime runtime = scriptRuntime;
 
-        if (host == null) {
-            host       = org.fogofwarlabs.sc4j.engine.script.ScriptRuntime.open(TestWorkUtils.getScope());
-            scriptHost = host;
+        if (runtime == null) {
+            runtime       = ScriptRuntime.open(TestWorkUtils.getScope());
+            scriptRuntime = runtime;
         }
 
-        return host.createMachine(new ScriptMachineSettings.Builder(SEED).build());
+        return runtime.createMachine(new ScriptMachineSettings.Builder(SEED).build());
     }
 
     /**
-     * Closes the script host of the test class.
+     * Closes the script runtime of the test class.
      */
     @AfterAll
-    static synchronized void closeScriptHost() {
-        if (scriptHost != null) {
-            scriptHost.close();
-            scriptHost = null;
+    static synchronized void closeScriptRuntime() {
+        if (scriptRuntime != null) {
+            scriptRuntime.close();
+            scriptRuntime = null;
         }
     }
 
@@ -378,7 +378,7 @@ final class ScriptProjectUtilsTest {
     }
 
     /**
-     * Runs the probe in a script runtime with the game API of a game without game data and returns its JSON result.
+     * Runs the probe in a map script with the game API of a game without game data and returns its JSON result.
      */
     private static @NotNull Map<?, ?> runRuntimeProbe(@NotNull Set<String> declared, @NotNull Set<List<String>> paths) throws IOException {
         List<String> messages = new ArrayList<>();
@@ -389,12 +389,12 @@ final class ScriptProjectUtilsTest {
                 ScriptManifest.parse("{\"name\": \"Probe\", \"main\": \"main.js\", \"api\": \"1\"}".getBytes(StandardCharsets.UTF_8)),
                 Map.of("main.js", source.getBytes(StandardCharsets.UTF_8)), Map.of()
         );
-        Game game = Game.create(null, new GameMap(MAP_TILE_SIZE, MAP_TILE_SIZE, MAP_TILESET, new int[MAP_TILE_SIZE * MAP_TILE_SIZE]), 0);
+        Game game = TestGameUtils.createGame();
         ScriptLogOutput logOutput = (level, moduleName, message) -> messages.add(level == LogLevel.INFO ? message : level + " " + message);
 
-        try (ScriptRuntime runtime = ScriptRuntime.create(TestScriptHostUtils.getHost(),
-                                                          scriptPackage, game, ScriptResources.EMPTY, SEED, ScriptRuntime.STEP_LIMIT, logOutput)) {
-            runtime.start();
+        try (MapScript script = MapScript.create(TestScriptHostUtils.getHost(),
+                                                 scriptPackage, game, ScriptResources.EMPTY, SEED, MapScript.STEP_LIMIT, logOutput)) {
+            script.start();
         }
 
         Assertions.assertEquals(1, messages.size(), messages::toString);
@@ -435,7 +435,7 @@ final class ScriptProjectUtilsTest {
     }
 
     /**
-     * Runs the prelude's area files over the stub {@code core} as the runtime does, with their names in the global {@code prelude}, and returns
+     * Runs the prelude's area files over the stub {@code core} as the map script does, with their names in the global {@code prelude}, and returns
      * the enumerable inherited names of each expression's object, without {@code toString}.
      */
     private static @NotNull Map<String, Set<String>> readInstanceNames(@NotNull Map<String, String> expressions) throws IOException, ScriptException {
@@ -499,7 +499,7 @@ final class ScriptProjectUtilsTest {
             List<?> entry = (List<?>) entries.get(id);
 
             for (Object identifier : entry.subList(1, entry.size())) {
-                String name = identifier.toString().matches("[A-Za-z_$][\\w$]*") ? identifier.toString() : '"' + identifier.toString() + '"';
+                String name = TYPE_NAME.matcher(identifier.toString()).matches() ? identifier.toString() : '"' + identifier.toString() + '"';
 
                 text.append("    /** ").append(id).append(' ').append(entry.getFirst()).append(" */ readonly ").append(name).append(": ")
                     .append(table).append(";\n");
@@ -531,9 +531,9 @@ final class ScriptProjectUtilsTest {
     void write_project_should_write_a_folder_that_checks_and_packs(@TempDir @NotNull Path folder) throws IOException {
         Path project = folder.resolve("Star Map");
 
-        ScriptProjectUtils.writeProject(project);
+        ScriptProjectUtils.writeProject(LocalFolder.of(project));
 
-        ScriptPackage scriptPackage = ScriptPackage.readFolder(project);
+        ScriptPackage scriptPackage = ScriptPackage.readFolder(LocalFolder.of(project));
         Map<?, ?> jsconfig = (Map<?, ?>) JsonReader.parse(Files.readAllBytes(project.resolve(ScriptProjectUtils.JSCONFIG_FILE_NAME)));
         Map<?, ?> options = (Map<?, ?>) jsconfig.get("compilerOptions");
 
@@ -553,7 +553,8 @@ final class ScriptProjectUtilsTest {
         Assertions.assertEquals(List.of(ScriptProjectUtils.CORE_DECLARATIONS_FILE_NAME, ScriptProjectUtils.DECLARATIONS_FILE_NAME, "**/*.js"),
                                 jsconfig.get("include"));
         Assertions.assertEquals(List.of(),
-                                ScriptCheckUtils.check(TestScriptHostUtils.getHost(), project).stream().map(ScriptFinding::toString).toList());
+                                ScriptCheckUtils.check(TestScriptHostUtils.getHost(), LocalFolder.of(project)).stream()
+                                                .map(ScriptFinding::toString).toList());
 
         try (Stream<Path> files = Files.list(project)) {
             Assertions.assertEquals(Set.of(ScriptManifest.FILE_NAME, ScriptProjectUtils.MAIN_FILE_NAME, ScriptProjectUtils.JSCONFIG_FILE_NAME,
@@ -564,23 +565,15 @@ final class ScriptProjectUtilsTest {
     }
 
     @Test
-    void write_project_should_refuse_a_folder_with_files(@TempDir @NotNull Path folder) throws IOException {
-        Files.writeString(folder.resolve("notes.txt"), "keep");
-
-        Assertions.assertThrows(IOException.class, () -> ScriptProjectUtils.writeProject(folder));
-        Assertions.assertFalse(Files.exists(folder.resolve(ScriptManifest.FILE_NAME)));
-    }
-
-    @Test
     void write_project_should_write_into_a_folder_that_holds_only_hidden_entries(@TempDir @NotNull Path folder) throws IOException {
         Path project = folder.resolve("project");
 
         Files.createDirectories(project.resolve(".git"));
         Files.writeString(project.resolve(".DS_Store"), "-");
 
-        ScriptProjectUtils.writeProject(project);
+        ScriptProjectUtils.writeProject(LocalFolder.of(project));
 
-        Assertions.assertEquals(ScriptProjectUtils.MAIN_FILE_NAME, ScriptPackage.readFolder(project).getManifest().getMain());
+        Assertions.assertEquals(ScriptProjectUtils.MAIN_FILE_NAME, ScriptPackage.readFolder(LocalFolder.of(project)).getManifest().getMain());
     }
 
     @Test
@@ -588,7 +581,7 @@ final class ScriptProjectUtilsTest {
         Path project = folder.resolve("Star Map");
         Path scriptFolder = project.resolve(ScriptProjectUtils.SCRIPT_FOLDER);
 
-        ScriptProjectUtils.writeTypeScriptProject(project);
+        ScriptProjectUtils.writeTypeScriptProject(LocalFolder.of(project));
 
         Map<?, ?> tsconfig = (Map<?, ?>) JsonReader.parse(Files.readAllBytes(project.resolve(ScriptProjectUtils.TSCONFIG_FILE_NAME)));
         Map<?, ?> options = (Map<?, ?>) tsconfig.get("compilerOptions");
@@ -619,7 +612,7 @@ final class ScriptProjectUtilsTest {
         Files.writeString(scriptFolder.resolve("main.js.map"), "{\"version\":3,\"file\":\"main.js\",\"sourceRoot\":\"\"," +
                                                                "\"sources\":[\"../src/main.ts\"],\"names\":[],\"mappings\":\"AAAA\"}");
 
-        ScriptPackage scriptPackage = ScriptPackage.readFolder(scriptFolder);
+        ScriptPackage scriptPackage = ScriptPackage.readFolder(LocalFolder.of(scriptFolder));
         ScriptSourceMap sourceMap = ScriptSourceMap.readCompiled(scriptPackage.getScripts());
 
         Assertions.assertEquals("Star Map", scriptPackage.getManifest().getName());
@@ -634,13 +627,14 @@ final class ScriptProjectUtilsTest {
         Path project = folder.resolve("project");
         Path scriptFolder = folder.resolve("script");
 
-        ScriptProjectUtils.writeTypeScriptProject(project);
+        ScriptProjectUtils.writeTypeScriptProject(LocalFolder.of(project));
         ScriptMapScenario.writeFolder(scriptFolder, Map.of(ScriptManifest.FILE_NAME, "{\"name\": \"A\", \"main\": \"main.js\", \"api\": \"1\"}",
                                                            "main.js", "class Unit {}\n", "lib.js", "export const value = 1;\n"));
 
         Map<?, ?> options = (Map<?, ?>) ((Map<?, ?>) JsonReader.parse(Files.readAllBytes(project.resolve(ScriptProjectUtils.TSCONFIG_FILE_NAME))))
                 .get("compilerOptions");
-        List<String> messages = ScriptCheckUtils.check(TestScriptHostUtils.getHost(), scriptFolder).stream().map(ScriptFinding::getMessage).toList();
+        List<String> messages = ScriptCheckUtils.check(TestScriptHostUtils.getHost(), LocalFolder.of(scriptFolder)).stream()
+                                                .map(ScriptFinding::getMessage).toList();
 
         Assertions.assertEquals(1, messages.size(), messages::toString);
         Assertions.assertTrue(messages.getFirst().contains("compile TypeScript with module " + options.get("module")), messages::toString);
@@ -741,5 +735,24 @@ final class ScriptProjectUtilsTest {
         }
 
         Assertions.assertEquals(List.of(), problems, () -> String.join("\n", problems));
+    }
+
+    @Test
+    void write_project_should_fail_when_the_folder_has_no_name_holds_files_or_is_a_file(@TempDir @NotNull Path folder) throws IOException {
+        Path file = Files.writeString(folder.resolve("file"), "content");
+        Path filled = Files.createDirectory(folder.resolve("filled"));
+
+        Files.createFile(filled.resolve("notes.txt"));
+
+        for (Path refused : List.of(folder.toAbsolutePath().getRoot(), file, filled)) {
+            Assertions.assertThrows(IOException.class, () -> ScriptProjectUtils.writeProject(LocalFolder.of(refused)), refused::toString);
+            Assertions.assertThrows(IOException.class, () -> ScriptProjectUtils.writeTypeScriptProject(LocalFolder.of(refused)), refused::toString);
+        }
+
+        Assertions.assertEquals("content", Files.readString(file));
+
+        try (Stream<Path> entries = Files.list(filled)) {
+            Assertions.assertEquals(List.of(filled.resolve("notes.txt")), entries.toList());
+        }
     }
 }

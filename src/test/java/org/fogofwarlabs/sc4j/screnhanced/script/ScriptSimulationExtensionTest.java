@@ -1,5 +1,6 @@
 package org.fogofwarlabs.sc4j.screnhanced.script;
 
+import org.fogofwarlabs.sc4j.base.file.LocalFolder;
 import org.fogofwarlabs.sc4j.scr.core.test.RequiresInstallation;
 import org.fogofwarlabs.sc4j.scr.data.format.replay.ReplayFile;
 import org.fogofwarlabs.sc4j.scr.game.replay.ReplayRuntime;
@@ -7,17 +8,16 @@ import org.fogofwarlabs.sc4j.scr.game.state.Game;
 import org.fogofwarlabs.sc4j.scr.game.test.GameResourcesExtension;
 import org.fogofwarlabs.sc4j.scr.game.test.InstallationTestResources;
 import org.fogofwarlabs.sc4j.scr.game.test.RunningGameScenario;
+import org.fogofwarlabs.sc4j.screnhanced.TestModContextUtils;
 import org.fogofwarlabs.sc4j.screnhanced.graphics.ImageFileScenario;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,24 +45,10 @@ final class ScriptSimulationExtensionTest {
     private static final int PLAYED_FRAMES = 8;
 
     /**
-     * Creates a replay runtime with an SC4J install named for the map lookup.
+     * The map folder of the open run, where the extension looks for the map of a replay.
      */
-    private static @NotNull ReplayRuntime createPlayback(@NotNull ReplayFile replay, @NotNull InstallationTestResources resources,
-                                                         @NotNull Path install) throws IOException {
-        String previous = System.getProperty(ScriptRunner.INSTALL_PROPERTY);
+    private static final @NotNull LocalFolder MAP_FOLDER = TestModContextUtils.getShared().getFiles().getMapsFolder();
 
-        System.setProperty(ScriptRunner.INSTALL_PROPERTY, install.toString());
-
-        try {
-            return RunningGameScenario.createRuntime(replay, resources.getGameData());
-        } finally {
-            if (previous == null) {
-                System.clearProperty(ScriptRunner.INSTALL_PROPERTY);
-            } else {
-                System.setProperty(ScriptRunner.INSTALL_PROPERTY, previous);
-            }
-        }
-    }
 
     private final @NotNull List<Game> openGames;
 
@@ -74,27 +60,26 @@ final class ScriptSimulationExtensionTest {
     }
 
     /**
-     * Closes the simulation plugins of the replayed games of the test.
+     * Closes the simulation plugins of the replayed games of the test and deletes its maps.
+     *
+     * @throws IOException if a map cannot be deleted
      */
     @AfterEach
-    void closeOpenGames() {
+    void closeOpenGames() throws IOException {
         for (Game game : this.openGames) {
             ScriptMapGameScenario.closePlugins(game);
         }
+
+        MAP_FOLDER.deleteTree();
     }
 
 
     @Test
-    void a_replay_of_a_live_script_game_reads_the_resources_from_the_map_file(@NotNull InstallationTestResources resources,
-                                                                              @TempDir @NotNull Path folder) throws IOException {
-        Path install = folder.resolve("install");
-        Path mapFolder = ScriptRunner.getMapFolders(install).getFirst();
-
-        Files.createDirectories(mapFolder);
-
+    void a_replay_of_a_live_script_game_reads_the_resources_from_the_map_file(@NotNull InstallationTestResources resources) throws IOException {
         Map<String, byte[]> files = ScriptGraphicsTest.createResources();
 
-        try (ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), mapFolder, SCRIPT, files)) {
+        try (ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), Path.of(MAP_FOLDER.getLocation()), SCRIPT,
+                                                                               files)) {
             scenario.stepFrames(PLAYED_FRAMES);
 
             ScriptSimulationPlugin livePlugin = ScriptMapGameScenario.findPlugin(scenario.getGame());
@@ -115,7 +100,7 @@ final class ScriptSimulationExtensionTest {
             Assertions.assertEquals(0, grp.getStoredSize(), "the replay holds the resource as a reference");
             Assertions.assertEquals(ImageFileScenario.createGrp(0).length, grp.getOriginalSize());
 
-            ReplayRuntime playback = createPlayback(replay, resources, install);
+            ReplayRuntime playback = RunningGameScenario.createRuntime(replay, resources.getGameData());
             Game game = playback.getGame();
             ScriptSimulationPlugin plugin = ScriptMapGameScenario.findPlugin(game);
 
@@ -129,23 +114,24 @@ final class ScriptSimulationExtensionTest {
                 Assertions.assertTrue(playback.step(0));
             }
 
-            Assertions.assertFalse(plugin.getRuntime().isStopped());
+            Assertions.assertFalse(plugin.getScript().isStopped());
             Assertions.assertNotNull(plugin.getImageReplacements().findImageGraphics(REPLACED_IMAGE_TYPE), "the replay's script reads the GRP");
 
+            MAP_FOLDER.deleteTree();
+
             IllegalStateException refusal = Assertions.assertThrows(IllegalStateException.class,
-                                                                    () -> createPlayback(replay, resources, folder.resolve("other-install")));
+                                                                    () -> RunningGameScenario.createRuntime(replay, resources.getGameData()));
 
             Assertions.assertTrue(refusal.getMessage().contains("no map in"), refusal.getMessage());
         }
     }
 
     @Test
-    void a_replay_of_a_protected_map_carries_the_protected_scripts(@NotNull InstallationTestResources resources, @TempDir @NotNull Path folder) throws IOException {
-        Path install = folder.resolve("install");
-        Path mapFolder = ScriptRunner.getMapFolders(install).getFirst();
+    void a_replay_of_a_protected_map_carries_the_protected_scripts(@NotNull InstallationTestResources resources) throws IOException {
         Map<String, byte[]> files = ScriptGraphicsTest.createResources();
 
-        try (ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), mapFolder, SCRIPT, files, true)) {
+        try (ScriptMapGameScenario scenario = ScriptMapGameScenario.startMelee(resources.getGameData(), Path.of(MAP_FOLDER.getLocation()), SCRIPT,
+                                                                               files, true)) {
             scenario.stepFrames(PLAYED_FRAMES);
 
             byte[] section = scenario.getGame().getReplaySections().get(ScriptStorageUtils.REPLAY_SECTION);
@@ -154,7 +140,7 @@ final class ScriptSimulationExtensionTest {
             Assertions.assertNotNull(section);
 
             ScriptTrailer recorded = ScriptStorageUtils.readReplaySection(section);
-            ReplayRuntime playback = createPlayback(ReplayFile.parse(scenario.writeReplay()), resources, install);
+            ReplayRuntime playback = RunningGameScenario.createRuntime(ReplayFile.parse(scenario.writeReplay()), resources.getGameData());
             Game game = playback.getGame();
             ScriptSimulationPlugin plugin = ScriptMapGameScenario.findPlugin(game);
 
@@ -171,7 +157,7 @@ final class ScriptSimulationExtensionTest {
                 Assertions.assertTrue(playback.step(0));
             }
 
-            Assertions.assertFalse(plugin.getRuntime().isStopped());
+            Assertions.assertFalse(plugin.getScript().isStopped());
             Assertions.assertNotNull(plugin.getImageReplacements().findImageGraphics(REPLACED_IMAGE_TYPE), "the replay's script reads the GRP");
         }
     }

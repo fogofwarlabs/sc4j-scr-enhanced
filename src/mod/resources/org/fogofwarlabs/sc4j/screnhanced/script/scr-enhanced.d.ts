@@ -17,7 +17,7 @@
 // "Only in onRender." throws a TypeError outside onRender; a member without such a note works in both. A member that changes the game state
 // also throws a TypeError while the game is read-only, inside a decision hook ({@link Game.isReadOnly}). A shared code member documented
 // "works while the game is read-only" changes no game state, and one documented "Changes graphics only." changes only what is drawn; the
-// script tool's pack takes neither as a change of the game (guide chapter 9).
+// tool pack takes neither as a change of the game (guide chapter 9).
 //
 // Positions and distances are map pixels unless a member names tiles (32 pixels); type and player ids are 0-based. An object that stays with a
 // unit, sprite, image or bullet throws an Error ("... does not exist") once that thing is gone; values outside their range throw a RangeError
@@ -1562,6 +1562,12 @@ interface Hooks {
      * Local code: called for a mouse button the local player released.
      */
     onLocalMouseUp?(event: LocalMouseButtonEvent): void;
+
+    /**
+     * Local code: called for a turn of the mouse wheel over the map, before the wheel zoom. No turn comes while a game menu or dialog is open, and
+     * the open message history takes the wheel first.
+     */
+    onLocalMouseWheel?(event: LocalMouseWheelEvent): void;
 
     /**
      * Local code: called for an enabled command card button the local player pressed, by a click or a hotkey, before its action runs;
@@ -5418,8 +5424,8 @@ interface SheetLayout {
 }
 
 /**
- * A PNG or DDS picture of the resource folder read as frames ({@link Resources.getSheet}). Its frames become a GRP in the tileset palette and an
- * HD or HD2 anim: a scale 4 sheet an HD anim, a scale 2 or 1 sheet an HD2 anim.
+ * A PNG or DDS picture of the resource folder read as frames ({@link Resources.getSheet}). Its frames become a GRP in the tileset palette for
+ * the SD graphics and compressed frames for HD and HD2: HD frames for a scale 4 sheet, HD2 frames for a scale 2 or 1 sheet.
  */
 interface Sheet extends Resource {
     /**
@@ -5519,7 +5525,7 @@ interface Resources {
 /**
  * Replacement graphics: an SD GRP, an HD anim and an HD2 anim, at least one of them, or a sheet alone. The SD graphics draw the GRP, else the
  * installed GRP; HD draws the HD anim, else the HD2 anim; HD2 draws the HD2 anim, else the HD anim at half size; without an anim HD and HD2 draw
- * the GRP. A sheet draws its GRP in the SD graphics and its anim, built when it is first drawn, in HD and HD2.
+ * the GRP. A sheet draws its GRP in the SD graphics and its frames, compressed when it is first drawn, in HD and HD2.
  */
 interface ImageGraphics {
     /**
@@ -6603,7 +6609,7 @@ interface ConsoleImageTable extends ConstantTable<ConsoleImage> {
 declare const ConsoleImage: ConsoleImageTable;
 
 /**
- * The interface edge that the classic 640 by 480 screen of a console dialog's positions stands at ({@link ConsoleControlHandle.setAnchor}).
+ * The interface edge that the classic 640 by 480 screen of a console dialog's positions is aligned to ({@link ConsoleControlHandle.setAnchor}).
  */
 interface ConsoleAnchor extends GameType {
 }
@@ -6612,11 +6618,11 @@ interface ConsoleAnchor extends GameType {
  * The interface edges of the console dialogs.
  */
 interface ConsoleAnchorTable extends ConstantTable<ConsoleAnchor> {
-    /** The classic screen stands at the interface's left edge. */
+    /** The classic screen is aligned to the interface's left edge. */
     readonly Left: ConsoleAnchor;
     /** The classic screen stands centered in the interface, the installed place. */
     readonly Center: ConsoleAnchor;
-    /** The classic screen stands at the interface's right edge. */
+    /** The classic screen is aligned to the interface's right edge. */
     readonly Right: ConsoleAnchor;
 }
 
@@ -6772,14 +6778,14 @@ interface ConsoleControlHandle {
     setChildPosition(id: number, x: number, y: number): void;
 
     /**
-     * Forgets the visibility and the position set on a control of the dialog, so that EUD memory drives it again.
+     * Removes the visibility and the position set on a control of the dialog, so that EUD memory drives it again.
      *
      * @param id the control's identifier in the dialog's definition, -32768 to 32767 ({@link ConsoleChild} names them)
      */
     restoreChild(id: number): void;
 
     /**
-     * Sets the interface edge that the classic screen of the dialog's positions, and those of its controls, stands at: with Right, a position
+     * Sets the interface edge that the classic screen of the dialog's positions, and those of its controls, is aligned to: with Right, a position
      * set for a 640 wide screen stays at the same distance from the right edge at any interface width. Positions EUD memory gives follow it too;
      * the console art and its transparency stay centered.
      *
@@ -7802,7 +7808,8 @@ interface LocalEvent {
     getRecord(): CoreInputRecord;
 
     /**
-     * Keeps a pressed key or mouse button, a chat line or a command card press from the game's own handling; it has no effect on a release.
+     * Keeps a pressed key or mouse button, a turn of the mouse wheel, a chat line or a command card press from the game's own handling; it has no
+     * effect on a release.
      */
     consume(): void;
 
@@ -7813,7 +7820,7 @@ interface LocalEvent {
 }
 
 /**
- * A key or mouse button input of the local player.
+ * A key, mouse button or mouse wheel input of the local player.
  */
 interface LocalInputEvent extends LocalEvent {
     /**
@@ -7860,6 +7867,17 @@ interface LocalMouseButtonEvent extends LocalInputEvent {
      * @returns the mouse button
      */
     getButton(): MouseButton;
+}
+
+/**
+ * A turn of the mouse wheel by the local player ({@link Hooks.onLocalMouseWheel}). A consumed turn does not zoom the camera.
+ */
+interface LocalMouseWheelEvent extends LocalInputEvent {
+    /**
+     * @returns the turn in wheel notches, positive away from the player (up) and negative toward the player (down), never 0; a touchpad or a
+     * smooth wheel gives fractions
+     */
+    getDelta(): number;
 }
 
 /**
@@ -8203,6 +8221,8 @@ interface InputKindTable extends ConstantTable<InputKind> {
     readonly MouseDown: InputKind;
     /** A mouse button release ({@link Hooks.onLocalMouseUp}). */
     readonly MouseUp: InputKind;
+    /** A turn of the mouse wheel ({@link Hooks.onLocalMouseWheel}). */
+    readonly MouseWheel: InputKind;
     /** A submitted chat line ({@link Hooks.onLocalChat}). */
     readonly Chat: InputKind;
     /** A command card button press ({@link Hooks.onLocalButtonPressed}). */
@@ -8458,7 +8478,7 @@ interface DecisionKindTable extends ConstantTable<DecisionKind> {
 declare const DecisionKind: DecisionKindTable;
 
 /**
- * The bits of the modifier mask of a local key or mouse button input ({@link LocalInputEvent.getModifiers}).
+ * The bits of the modifier mask of a local key, mouse button or mouse wheel input ({@link LocalInputEvent.getModifiers}).
  */
 interface ModifierTable {
     /** 1. */

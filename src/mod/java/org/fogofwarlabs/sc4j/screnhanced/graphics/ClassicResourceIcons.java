@@ -80,7 +80,7 @@ final class ClassicResourceIcons {
         }
 
         byte[] atlas = new byte[plan.getWidth() * plan.getHeight()];
-        SpriteLayout.Builder layout = SpriteLayout.builder(width, height, plan.getWidth(), plan.getHeight());
+        SpriteLayout.Builder layout = new SpriteLayout.Builder(width, height, plan.getWidth(), plan.getHeight());
 
         for (int frame = 0; frame < count; frame++) {
             int header = HEADER_SIZE + frame * FRAME_HEADER_SIZE;

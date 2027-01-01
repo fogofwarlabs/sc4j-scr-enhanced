@@ -1,14 +1,15 @@
 package org.fogofwarlabs.sc4j.screnhanced.script;
 
+import org.fogofwarlabs.sc4j.base.file.LocalFolder;
+import org.fogofwarlabs.sc4j.screnhanced.script.tool.ScriptCheckTool;
+import org.fogofwarlabs.sc4j.screnhanced.script.tool.TestScriptToolUtils;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.PrintStream;
-import java.nio.charset.StandardCharsets;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -16,7 +17,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Tests the findings of {@link ScriptCheckUtils} for each rule on one script folder each, and the exit code of the check command.
+ * Tests the findings of {@link ScriptCheckUtils} for each rule on one script folder each, and the exit status of {@link ScriptCheckTool}.
  */
 final class ScriptCheckUtilsTest {
     private static final @NotNull String MANIFEST = "{\"name\": \"Check\", \"main\": \"main.js\", \"api\": \"1\"}";
@@ -24,7 +25,7 @@ final class ScriptCheckUtilsTest {
     private static @NotNull List<String> check(@NotNull Path folder, @NotNull Map<String, String> files) throws IOException {
         ScriptMapScenario.writeFolder(folder, files);
 
-        return ScriptCheckUtils.check(TestScriptHostUtils.getHost(), folder).stream().map(ScriptFinding::toString).toList();
+        return ScriptCheckUtils.check(TestScriptHostUtils.getHost(), LocalFolder.of(folder)).stream().map(ScriptFinding::toString).toList();
     }
 
     /**
@@ -43,10 +44,8 @@ final class ScriptCheckUtilsTest {
         return files;
     }
 
-    private static int runCheckCommand(@NotNull Path folder) {
-        return ScriptTool.run(TestScriptHostUtils.getHost(), new String[]{ScriptTool.CHECK_COMMAND, folder.toString()},
-                              new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8),
-                              new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8));
+    private static int runCheckTool(@NotNull Path folder) {
+        return TestScriptToolUtils.run(new ScriptCheckTool(), OutputStream.nullOutputStream(), OutputStream.nullOutputStream(), folder.toString());
     }
 
 
@@ -76,7 +75,7 @@ final class ScriptCheckUtilsTest {
                 "lib/util.js", "exports.greet = function (value) {\n    log.info(value);\n};\n",
                 "resources/sounds/hit.wav", "RIFF data"
         )));
-        Assertions.assertEquals(0, runCheckCommand(folder));
+        Assertions.assertEquals(0, runCheckTool(folder));
     }
 
     @Test
@@ -85,7 +84,7 @@ final class ScriptCheckUtilsTest {
 
         Assertions.assertEquals(1, findings.size(), findings::toString);
         Assertions.assertTrue(findings.getFirst().startsWith("main.js:3: error: SyntaxError: "), findings::toString);
-        Assertions.assertEquals(1, runCheckCommand(folder));
+        Assertions.assertEquals(1, runCheckTool(folder));
     }
 
     @Test
@@ -124,7 +123,7 @@ final class ScriptCheckUtilsTest {
                                                                       }
                                                                       var onValue = 1;
                                                                       """)));
-        Assertions.assertEquals(0, runCheckCommand(folder));
+        Assertions.assertEquals(0, runCheckTool(folder));
     }
 
     @Test
@@ -143,7 +142,7 @@ final class ScriptCheckUtilsTest {
                                                                      exports.onLocalFrame = onLocalFrame;
                                                                      exports.draw = function () {};
                                                                      """)));
-        Assertions.assertEquals(0, runCheckCommand(folder));
+        Assertions.assertEquals(0, runCheckTool(folder));
     }
 
     @Test
@@ -280,7 +279,7 @@ final class ScriptCheckUtilsTest {
         Assertions.assertEquals(2, findings.size(), findings::toString);
         Assertions.assertTrue(findings.get(0).startsWith("resources/images/bad.anim: error: The resource cannot be read: "), findings::toString);
         Assertions.assertTrue(findings.get(1).startsWith("resources/images/bad.grp: error: The resource cannot be read: "), findings::toString);
-        Assertions.assertEquals(1, runCheckCommand(folder));
+        Assertions.assertEquals(1, runCheckTool(folder));
     }
 
     @Test
@@ -293,14 +292,14 @@ final class ScriptCheckUtilsTest {
                                         "main.js: error: The source map of the script main.js is no source map of version 3 with sources and " +
                                         "mappings."),
                                 findings);
-        Assertions.assertEquals(1, runCheckCommand(folder));
+        Assertions.assertEquals(1, runCheckTool(folder));
     }
 
     @Test
     void check_should_fail_for_a_path_that_is_no_folder(@TempDir @NotNull Path folder) throws IOException {
         Path file = Files.writeString(folder.resolve("main.js"), "");
 
-        Assertions.assertThrows(IOException.class, () -> ScriptCheckUtils.check(TestScriptHostUtils.getHost(), file));
-        Assertions.assertEquals(1, runCheckCommand(file));
+        Assertions.assertThrows(IOException.class, () -> ScriptCheckUtils.check(TestScriptHostUtils.getHost(), LocalFolder.of(file)));
+        Assertions.assertEquals(1, runCheckTool(file));
     }
 }

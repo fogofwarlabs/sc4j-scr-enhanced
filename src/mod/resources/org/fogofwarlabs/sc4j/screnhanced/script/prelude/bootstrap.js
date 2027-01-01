@@ -1,28 +1,29 @@
-// The bootstrap of the script runtime, which runs before the area files of the prelude.
+// The bootstrap of the map scripts, which runs before the area files of the prelude.
 //
-// The runtime defines its host functions as globals with dotted names: core.<namespace>.<function> for the game API, random.<function> and
-// Math.random for the script RNG, and sc4j.<function> for the runtime itself. The bootstrap moves the first ones into the globals core (each
-// namespace closed to new properties, with read-only, non-enumerable and permanent members), random and Math.random, keeps the runtime's own
-// ones to itself, and removes the globals that read the clock (Date), compile code from strings (eval) or follow the garbage collector
-// (WeakRef, FinalizationRegistry). random.nextInt and random.chance convert their argument to a number. The constructors of the function
-// kinds, which compile code from strings, become functions that throw a TypeError, also as the constructor of their prototypes; the
-// prototypes and instanceof Function stay. The records of core.events.getFrameEvents are the same frozen objects for the whole frame, apart
-// for shared and local code, those of core.local.getInputEvents the frozen input records the local input hooks had, and those of
-// core.unit.getOrderQueue frozen.
+// It takes the functions of the host from the namespaces of the object host, which is a global only while the prelude files run: host.core with
+// the game API, the global core of the scripts; host.random and host.math with the script RNG; and host.runtime, host.modules and host.prelude,
+// which the bootstrap keeps to itself. It replaces three functions of core. The records of core.events.getFrameEvents are the same frozen
+// objects for the whole frame, apart for shared and local code, those of core.local.getInputEvents the frozen input records the local input
+// hooks had, and those of core.unit.getOrderQueue frozen.
+//
+// It defines the global random and replaces Math.random; random.nextInt and random.chance convert their argument to a number. It removes the
+// globals that read the clock (Date), compile code from strings (eval) or follow the garbage collector (WeakRef, FinalizationRegistry). The
+// constructors of the function kinds, which compile code from strings, become functions that throw a TypeError, also as the constructor of
+// their prototypes; the prototypes and instanceof Function stay.
 //
 // Each area file calls definePreludeArea(area) with a function of core and of the names the earlier files made, a read-only object, which
 // returns {exports, shared}: its exports become read-only globals and, with its shared names, names of the later files. The names start
 // with datTables, the DAT tables of the type objects.
 //
-// A module is a script of the package that loads at its first require. The runtime checks its source alone, then evaluates it wrapped in a
+// A module is a script of the package that loads at its first require. The host checks its source alone, then evaluates it wrapped in a
 // function on its first line, so that its lines stay (ScriptModule.java); the function receives module, exports, require, log and
 // defineHooks, and its body defines the accessors of the module's names on the module's scope object, whose prototype is the global object,
 // and runs with this set to the scope object. The hooks, timers and handlers of the module run with this set to it too. An own property of
 // the scope object with the form of a hook name that no hook has, on and an upper-case letter, that holds a function is warned of once when
-// the module has loaded; it is not called. A module that throws while it loads is forgotten. The loaded modules, in the order their loading
-// started, are those the prelude calls the hooks of; a function's module is the one of its script name.
+// the module has loaded; it is not called. A module that throws while it loads is removed, so its next require loads it again. The loaded
+// modules, in the order their loading started, are those the prelude calls the hooks of; a function's module is the one of its script name.
 //
-// Every hook, timer and handler runs as a guarded call, which the runtime keeps on its stack of calls (sc4j.enterCall, sc4j.exitCall): an
+// Every hook, timer and handler runs as a guarded call, which the runtime keeps on its stack of calls (enterCall, exitCall): an
 // error it throws is reported with the call name and the module and ends only the call, and then the promise jobs it queued run; onStart may
 // register types. A timer or handler also has a usage name for the runtime's warnings of heavy calls, named once when it is added
 // (nameCallback, which the area files receive): its function's own name, else its line in its module. The entry points that the runtime
@@ -64,8 +65,6 @@
     const ErrorType = Error;
     const ERROR_TYPES = {SyntaxError: SyntaxError, RangeError: RangeError, TypeError: TypeError, ReferenceError: ReferenceError};
 
-    const HOST_SEPARATOR = '.';
-    const CORE_NAME = 'core';
     const LOAD_CALL = 'Loading';
     const START_HOOK = 'onStart';
     const LOG_INFO = 0;
@@ -73,15 +72,6 @@
     const LOG_ERROR = 2;
     const REMOVED_GLOBALS = ['Date', 'eval', 'WeakRef', 'FinalizationRegistry'];
     const STRING_CODE_MESSAGE = 'Creating functions from strings is not supported.';
-
-    // Takes a global away and returns its value.
-    function takeGlobal(name) {
-        const value = global[name];
-
-        delete global[name];
-
-        return value;
-    }
 
     // Defines a read-only, non-enumerable and permanent property.
     function defineMember(object, name, value) {
@@ -93,19 +83,12 @@
         defineProperty(object, name, {value: value, writable: true, enumerable: false, configurable: true});
     }
 
-    const getSetup = takeGlobal('sc4j.getSetup');
-    const enterCall = takeGlobal('sc4j.enterCall');
-    const exitCall = takeGlobal('sc4j.exitCall');
-    const reportError = takeGlobal('sc4j.reportError');
-    const resolveModule = takeGlobal('sc4j.resolveModule');
-    const loadModuleSource = takeGlobal('sc4j.loadModule');
-    const writeLog = takeGlobal('sc4j.log');
-    const setTypeRegistration = takeGlobal('sc4j.setTypeRegistration');
-    const setDecisionHooks = takeGlobal('sc4j.setDecisionHooks');
-    const reportDecision = takeGlobal('sc4j.reportDecision');
-    const reportInput = takeGlobal('sc4j.reportInput');
-    const addInput = takeGlobal('sc4j.addInput');
-    const takeEntry = takeGlobal('sc4j.takeEntry');
+    const {core, random: hostRandom, math: hostMath} = host;
+    const {
+        getSetup, enterCall, exitCall, reportError, setTypeRegistration, setDecisionHooks, reportDecision, reportInput, addInput
+    } = host.runtime;
+    const {resolveModule, loadModule: loadModuleSource, log: writeLog} = host.modules;
+    const {takeEntry} = host.prelude;
     const setup = getSetup();
     const hookNames = setup.hookNames;
     const knownHooks = createObject(null);
@@ -149,113 +132,64 @@
         return records;
     }
 
-    // The core functions whose records the scripts see frozen, by their global names.
-    const CORE_WRAPPERS = {
-        'core.events.getFrameEvents': function (getFrameEvents) {
-            return copyIdentity(function () {
-                let records = local ? localFrameEvents : frameEvents;
+    const getFrameEvents = core.events.getFrameEvents;
+    const getInputEvents = core.local.getInputEvents;
+    const getOrderQueue = core.unit.getOrderQueue;
 
-                if (records === null) {
-                    records = freezeRecords(getFrameEvents());
+    core.events.getFrameEvents = copyIdentity(function () {
+        let records = local ? localFrameEvents : frameEvents;
 
-                    if (local) {
-                        localFrameEvents = records;
-                    } else {
-                        frameEvents = records;
-                    }
-                }
+        if (records === null) {
+            records = freezeRecords(getFrameEvents());
 
-                return reflectApply(arraySlice, records, []);
-            }, getFrameEvents);
-        },
-        'core.local.getInputEvents': function (getInputEvents) {
-            return copyIdentity(function () {
-                const records = getInputEvents();
-                const objects = [];
-
-                for (let index = 0; index < records.length; index++) {
-                    let object = frameInputObjects[index];
-
-                    if (object === undefined) {
-                        object = freeze(records[index]);
-                        frameInputObjects[index] = object;
-                    }
-
-                    objects[index] = object;
-                }
-
-                return objects;
-            }, getInputEvents);
-        },
-        'core.unit.getOrderQueue': function (getOrderQueue) {
-            return copyIdentity(function (unitId) {
-                return freezeRecords(reflectApply(getOrderQueue, undefined, arguments));
-            }, getOrderQueue);
+            if (local) {
+                localFrameEvents = records;
+            } else {
+                frameEvents = records;
+            }
         }
-    };
 
-    // Moves the host functions of a namespace into a new namespace object: its functions, then its inner namespaces.
-    function createNamespace(path, layout) {
-        const namespace = {};
-        const functionNames = layout.functions;
-        const namespaces = layout.namespaces;
+        return reflectApply(arraySlice, records, []);
+    }, getFrameEvents);
+    core.local.getInputEvents = copyIdentity(function () {
+        const records = getInputEvents();
+        const objects = [];
 
-        for (let index = 0; index < functionNames.length; index++) {
-            const name = functionNames[index];
-            const globalName = path + HOST_SEPARATOR + name;
-            const wrap = CORE_WRAPPERS[globalName];
-            let target = takeGlobal(globalName);
+        for (let index = 0; index < records.length; index++) {
+            let object = frameInputObjects[index];
 
-            defineProperty(target, 'name', {value: name});
-
-            if (wrap !== undefined) {
-                target = wrap(target);
+            if (object === undefined) {
+                object = freeze(records[index]);
+                frameInputObjects[index] = object;
             }
 
-            defineMember(namespace, name, target);
+            objects[index] = object;
         }
 
-        for (let index = 0; index < namespaces.length; index++) {
-            const inner = namespaces[index];
+        return objects;
+    }, getInputEvents);
+    core.unit.getOrderQueue = copyIdentity(function (unitId) {
+        return freezeRecords(reflectApply(getOrderQueue, undefined, arguments));
+    }, getOrderQueue);
 
-            defineMember(namespace, inner.name, createNamespace(path + HOST_SEPARATOR + inner.name, inner));
-        }
-
-        return preventExtensions(namespace);
-    }
-
-    const core = createNamespace(CORE_NAME, setup.core);
     const random = {};
-    const randomNext = takeGlobal('random.next');
-    const randomNextInt = takeGlobal('random.nextInt');
-    const randomChance = takeGlobal('random.chance');
+    const hostNextInt = hostRandom.nextInt;
+    const hostChance = hostRandom.chance;
 
-    defineMember(global, CORE_NAME, core);
-
-    defineProperty(randomNext, 'name', {value: 'next'});
-    defineFunctionMember(random, 'next', randomNext);
+    defineFunctionMember(random, 'next', hostRandom.next);
     defineFunctionMember(random, 'nextInt', {
         nextInt(bound) {
-            return randomNextInt(toNumber(bound));
+            return hostNextInt(toNumber(bound));
         }
     }.nextInt);
     defineFunctionMember(random, 'chance', {
         chance(probability) {
-            return randomChance(toNumber(probability));
+            return hostChance(toNumber(probability));
         }
     }.chance);
     defineFunctionMember(global, 'random', random);
 
-    const mathRandom = takeGlobal('Math.random');
-
-    defineProperty(mathRandom, 'name', {value: 'random'});
-    defineFunctionMember(Math, 'random', mathRandom);
-
-    getOwnPropertyNames(global).forEach(function (name) {
-        if (name.indexOf(HOST_SEPARATOR) >= 0) {
-            delete global[name];
-        }
-    });
+    defineFunctionMember(Math, 'random', hostMath.random);
 
     REMOVED_GLOBALS.forEach(function (name) {
         delete global[name];
@@ -382,7 +316,7 @@
         return plain;
     }
 
-    // Hands a copy of a record to the runtime, unless reading the record fails.
+    // Passes a copy of a record to the runtime, unless reading the record fails.
     function reportRecord(report, record) {
         let plain;
 
@@ -799,7 +733,7 @@
     }
 
     // Defines an entry point: a read-only global that throws a TypeError unless the runtime calls it, which it marks for each of its calls
-    // (sc4j.takeEntry).
+    // (takeEntry).
     function defineEntry(name, target) {
         defineMember(global, name, function () {
             if (takeEntry() !== true) {

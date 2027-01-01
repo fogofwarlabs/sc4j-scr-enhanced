@@ -1,5 +1,6 @@
 package org.fogofwarlabs.sc4j.screnhanced.translation;
 
+import org.fogofwarlabs.sc4j.base.file.LocalFolder;
 import org.fogofwarlabs.sc4j.base.log.Logger;
 import org.fogofwarlabs.sc4j.base.work.ComputeLane;
 import org.fogofwarlabs.sc4j.base.work.WorkScope;
@@ -9,7 +10,6 @@ import org.fogofwarlabs.sc4j.translate.TranslationContext;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -32,7 +32,7 @@ public final class TranslationContexts {
      * @return the created {@link TranslationContexts} instance
      * @throws java.io.UncheckedIOException if the resource of the players' terms is missing or malformed ({@link SlangGlossary#load})
      */
-    public static @NotNull TranslationContexts load(@NotNull WorkScope work, @NotNull Path gameFolder, @NotNull Logger logger) {
+    public static @NotNull TranslationContexts load(@NotNull WorkScope work, @NotNull LocalFolder gameFolder, @NotNull Logger logger) {
         CompletableFuture<GameTerms> terms = work.getBlocking().supply(READER_TASK_NAME, () -> readTerms(work.getCompute(), gameFolder, logger));
 
         return new TranslationContexts(terms.exceptionally(failure -> GameTerms.EMPTY), SlangGlossary.load());
@@ -79,7 +79,7 @@ public final class TranslationContexts {
         return context.build();
     }
 
-    private static @NotNull GameTerms readTerms(@NotNull ComputeLane compute, @NotNull Path gameFolder, @NotNull Logger logger) {
+    private static @NotNull GameTerms readTerms(@NotNull ComputeLane compute, @NotNull LocalFolder gameFolder, @NotNull Logger logger) {
         try (CascStorage storage = CascStorage.open(gameFolder, compute)) {
             GameTerms terms = GameTerms.read(storage);
 

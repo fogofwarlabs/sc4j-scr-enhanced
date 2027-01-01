@@ -1,5 +1,6 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
+import org.fogofwarlabs.sc4j.base.file.LocalFile;
 import org.fogofwarlabs.sc4j.scr.core.test.ExternalInput;
 import org.fogofwarlabs.sc4j.scr.game.frame.GameSpeed;
 import org.fogofwarlabs.sc4j.scr.game.replay.ReplayRuntime;
@@ -10,7 +11,7 @@ import org.fogofwarlabs.sc4j.scr.game.state.GameData;
 import org.fogofwarlabs.sc4j.scr.game.test.LiveMapGameScenario;
 import org.fogofwarlabs.sc4j.scr.game.test.RunningGameScenario;
 import org.fogofwarlabs.sc4j.screnhanced.script.ScriptResources;
-import org.fogofwarlabs.sc4j.screnhanced.script.runtime.ScriptRuntime;
+import org.fogofwarlabs.sc4j.screnhanced.script.runtime.MapScript;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.IOException;
@@ -22,7 +23,7 @@ import java.util.List;
  * queued map tile changes after each script frame.
  * <p>
  * A melee game has a human Terran and a computer Zerg with their start units; a Use Map Settings game has the human alone and the map's
- * locations. Closing the scenario closes the script runtime.
+ * locations. Closing the scenario closes the map script.
  */
 final class LiveScriptGameScenario implements AutoCloseable {
     /**
@@ -40,11 +41,6 @@ final class LiveScriptGameScenario implements AutoCloseable {
      * The frames the game runs before the script starts.
      */
     private static final int START_FRAMES = 8;
-
-    private final @NotNull LiveGame live;
-    private final @NotNull ReplayRuntime gameRuntime;
-
-    private final @NotNull ScriptGameScenario script;
 
     /**
      * Starts a melee game and the script on it.
@@ -68,7 +64,7 @@ final class LiveScriptGameScenario implements AutoCloseable {
     static @NotNull LiveScriptGameScenario startMelee(@NotNull GameData gameData, @NotNull String mainSource,
                                                       @NotNull ScriptResources resources) throws IOException {
         Path map = getMap();
-        MeleeGameSetup setup = MeleeGameSetup.load(map, PLAYER_NAME, HUMAN_RACE, COMPUTER_RACE, HUMAN_SLOT, GameSpeed.FASTEST);
+        MeleeGameSetup setup = MeleeGameSetup.load(LocalFile.of(map), PLAYER_NAME, HUMAN_RACE, COMPUTER_RACE, HUMAN_SLOT, GameSpeed.FASTEST);
 
         return new LiveScriptGameScenario(gameData, map, setup, mainSource, resources);
     }
@@ -82,15 +78,36 @@ final class LiveScriptGameScenario implements AutoCloseable {
      */
     static @NotNull LiveScriptGameScenario startUseMapSettings(@NotNull GameData gameData, @NotNull String mainSource) throws IOException {
         Path map = getMap();
-        MeleeGameSetup setup = MeleeGameSetup.loadUseMapSettings(map, PLAYER_NAME, HUMAN_RACE, HUMAN_SLOT, GameSpeed.FASTEST);
+        MeleeGameSetup setup = MeleeGameSetup.loadUseMapSettings(LocalFile.of(map), PLAYER_NAME, HUMAN_RACE, HUMAN_SLOT, GameSpeed.FASTEST);
 
         return new LiveScriptGameScenario(gameData, map, setup, mainSource, ScriptResources.EMPTY);
+    }
+
+    /**
+     * Runs a script in a melee game for a number of frames after its start.
+     *
+     * @param gameData   the installed game data
+     * @param mainSource the text of the main script
+     * @param frameCount the number of frames
+     * @return the state hash of the game at the end
+     */
+    static long computeStateHash(@NotNull GameData gameData, @NotNull String mainSource, int frameCount) throws IOException {
+        try (LiveScriptGameScenario scenario = startMelee(gameData, mainSource)) {
+            scenario.stepFrames(frameCount);
+
+            return scenario.getGame().getEngineGame().computeStateHash();
+        }
     }
 
     private static @NotNull Path getMap() {
         return ExternalInput.INSTALLATION.getPath().resolve(MAP_PATH);
     }
 
+
+    private final @NotNull LiveGame live;
+    private final @NotNull ReplayRuntime gameRuntime;
+
+    private final @NotNull ScriptGameScenario script;
 
     /**
      * Creates a {@link LiveScriptGameScenario} instance that starts the game, runs its first frames, starts the script and runs its first frame.
@@ -109,9 +126,9 @@ final class LiveScriptGameScenario implements AutoCloseable {
         int frame = this.getGame().getCurrentFrame();
 
         RunningGameScenario.runInCommandDispatch(this.gameRuntime, () -> {
-            this.script.getRuntime().start();
-            this.script.getRuntime().runFrame(frame);
-            this.script.getRuntime().applyTerrainChanges();
+            this.script.getScript().start();
+            this.script.getScript().runFrame(frame);
+            this.script.getScript().applyTerrainChanges();
         });
     }
 
@@ -123,10 +140,10 @@ final class LiveScriptGameScenario implements AutoCloseable {
     }
 
     /**
-     * @return the script runtime
+     * @return the map script
      */
-    @NotNull ScriptRuntime getRuntime() {
-        return this.script.getRuntime();
+    @NotNull MapScript getScript() {
+        return this.script.getScript();
     }
 
     /**
@@ -153,9 +170,20 @@ final class LiveScriptGameScenario implements AutoCloseable {
         int frame = this.getGame().getCurrentFrame();
 
         RunningGameScenario.runInCommandDispatch(this.gameRuntime, () -> {
-            this.script.getRuntime().runFrame(frame);
-            this.script.getRuntime().applyTerrainChanges();
+            this.script.getScript().runFrame(frame);
+            this.script.getScript().applyTerrainChanges();
         });
+    }
+
+    /**
+     * Runs a number of game frames, each with the script's frame.
+     *
+     * @param count the number of frames
+     */
+    void stepFrames(int count) {
+        for (int frame = 0; frame < count; frame++) {
+            this.stepFrame();
+        }
     }
 
     /**
@@ -165,14 +193,14 @@ final class LiveScriptGameScenario implements AutoCloseable {
      * @param data the command data
      */
     void runModCommand(int slot, byte @NotNull [] data) {
-        RunningGameScenario.runInCommandDispatch(this.gameRuntime, () -> this.script.getRuntime().queueModCommand(slot, data));
+        RunningGameScenario.runInCommandDispatch(this.gameRuntime, () -> this.script.getScript().queueModCommand(slot, data));
     }
 
     /**
      * Runs the script's local frame of the current game frame.
      */
     void runLocalFrame() {
-        this.script.getRuntime().callLocalFrame(this.getGame().getCurrentFrame());
+        this.script.getScript().callLocalFrame(this.getGame().getCurrentFrame());
     }
 
 

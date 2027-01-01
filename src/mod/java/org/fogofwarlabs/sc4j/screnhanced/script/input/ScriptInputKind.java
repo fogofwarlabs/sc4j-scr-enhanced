@@ -22,6 +22,10 @@ public enum ScriptInputKind {
      */
     MOUSE_UP,
     /**
+     * A turn of the mouse wheel over the map.
+     */
+    MOUSE_WHEEL,
+    /**
      * A chat line the local player submitted.
      */
     CHAT,

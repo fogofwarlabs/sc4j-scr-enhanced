@@ -1,8 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced.script;
 
+import org.fogofwarlabs.sc4j.base.file.LocalFile;
 import org.fogofwarlabs.sc4j.scr.core.test.ExternalInput;
-import org.fogofwarlabs.sc4j.scr.game.extension.ScrSimulationPlugin;
-import org.fogofwarlabs.sc4j.scr.game.extension.ScrSimulationPlugins;
 import org.fogofwarlabs.sc4j.scr.game.frame.GameSpeed;
 import org.fogofwarlabs.sc4j.scr.game.presentation.MessageLines;
 import org.fogofwarlabs.sc4j.scr.game.replay.ReplayRuntime;
@@ -12,6 +11,7 @@ import org.fogofwarlabs.sc4j.scr.game.session.setup.MeleeGameSetup;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
 import org.fogofwarlabs.sc4j.scr.game.state.GameData;
 import org.fogofwarlabs.sc4j.scr.game.test.LiveMapGameScenario;
+import org.fogofwarlabs.sc4j.screnhanced.TestModContextUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -26,7 +26,7 @@ import java.util.*;
  * advances it frame by frame; the game's {@link ScriptSimulationPlugin} runs the script. After each frame the scenario collects the texts
  * the script printed that start with {@value #PRINT_PREFIX}, once each. Closing the scenario closes the game's simulation plugins.
  */
-final class ScriptMapGameScenario implements AutoCloseable {
+public final class ScriptMapGameScenario implements AutoCloseable {
     /**
      * The prefix of the printed texts the scenario collects.
      */
@@ -107,14 +107,28 @@ final class ScriptMapGameScenario implements AutoCloseable {
      * @throws IOException if a map file cannot be read or written
      */
     static @NotNull Path packMap(@NotNull Path folder, @NotNull String mainSource, @NotNull Map<String, byte[]> resources, boolean protectedMap) throws IOException {
-        Path map = ExternalInput.INSTALLATION.getPath().resolve(MAP_PATH);
+        return packMap(ExternalInput.INSTALLATION.getPath().resolve(MAP_PATH), folder.resolve(PACKED_MAP_NAME), mainSource, resources, protectedMap);
+    }
+
+    /**
+     * Packs a main script and resources into a map.
+     *
+     * @param map          the map
+     * @param packedMap    the packed map to write; its folder is created when missing
+     * @param mainSource   the text of the main script
+     * @param resources    the resource contents by name
+     * @param protectedMap whether the packed map is protected, with the main script in protected form
+     * @return the packed map
+     * @throws IOException if a map file cannot be read or written
+     */
+    public static @NotNull Path packMap(@NotNull Path map, @NotNull Path packedMap, @NotNull String mainSource,
+                                        @NotNull Map<String, byte[]> resources, boolean protectedMap) throws IOException {
         ScriptPackage scriptPackage = ScriptPackage.create(ScriptManifest.parse(MANIFEST.getBytes(StandardCharsets.UTF_8)),
                                                            Map.of(MAIN_NAME, mainSource.getBytes(StandardCharsets.UTF_8)), resources);
         ScriptPackage packedPackage = protectedMap ? ScriptProtector.protectPackage(scriptPackage, new ScriptSourceMap()) : scriptPackage;
-        byte[] packed = ScriptStorageUtils.writePackage(Files.readAllBytes(map), MAP_PATH, packedPackage, protectedMap);
-        Path packedMap = folder.resolve(PACKED_MAP_NAME);
+        byte[] packed = ScriptStorageUtils.writePackage(Files.readAllBytes(map), map.toString(), packedPackage, protectedMap);
 
-        Files.createDirectories(folder);
+        Files.createDirectories(packedMap.getParent());
         Files.write(packedMap, packed);
 
         return packedMap;
@@ -127,19 +141,7 @@ final class ScriptMapGameScenario implements AutoCloseable {
      * @return the game's script plugin, or {@code null} if the game has none
      */
     static @Nullable ScriptSimulationPlugin findPlugin(@NotNull Game game) {
-        ScrSimulationPlugins plugins = game.getSimulationPlugins();
-
-        if (plugins == null) {
-            return null;
-        }
-
-        for (ScrSimulationPlugin plugin : plugins.getPlugins()) {
-            if (plugin instanceof ScriptSimulationPlugin scriptPlugin) {
-                return scriptPlugin;
-            }
-        }
-
-        return null;
+        return game.findSimulationPlugin(ScriptSimulationPlugin.class);
     }
 
     /**
@@ -162,12 +164,12 @@ final class ScriptMapGameScenario implements AutoCloseable {
     }
 
     /**
-     * Closes the simulation plugins of a game, which close their script runtimes.
+     * Closes a game, whose plugins close their map scripts.
      *
      * @param game the game
      */
     static void closePlugins(@NotNull Game game) {
-        game.closeSimulationPlugins();
+        game.getEngineGame().close();
     }
 
 
@@ -180,7 +182,8 @@ final class ScriptMapGameScenario implements AutoCloseable {
      * Creates a {@link ScriptMapGameScenario} instance: starts the game on the map.
      */
     private ScriptMapGameScenario(@NotNull GameData gameData, @NotNull Path map) throws IOException {
-        this(gameData, map, new LiveGame(MeleeGameSetup.load(map, PLAYER_NAME, HUMAN_RACE, COMPUTER_RACE, HUMAN_SLOT, GameSpeed.FASTEST), GAME_SEED));
+        this(gameData, map, new LiveGame(MeleeGameSetup.load(LocalFile.of(map), PLAYER_NAME, HUMAN_RACE, COMPUTER_RACE, HUMAN_SLOT,
+                                                             GameSpeed.FASTEST), GAME_SEED));
     }
 
     /**
@@ -195,6 +198,13 @@ final class ScriptMapGameScenario implements AutoCloseable {
 
     @NotNull Game getGame() {
         return this.gameRuntime.getGame();
+    }
+
+    /**
+     * @return the collected printed texts without the prefix, in the order they were first seen
+     */
+    @NotNull List<@NotNull String> getPrints() {
+        return new ArrayList<>(this.prints);
     }
 
 
@@ -258,6 +268,8 @@ final class ScriptMapGameScenario implements AutoCloseable {
      * @throws IllegalStateException if the saved game cannot be read into the started game
      */
     @NotNull ScriptMapGameScenario load(@NotNull GameData gameData, @NotNull SaveGameFile file) throws IOException {
+        TestModContextUtils.allowReading(this.map);
+
         ScriptMapGameScenario loaded = new ScriptMapGameScenario(gameData, this.map, SaveGameSession.read(file).createLiveGame());
 
         SaveGameUtils.read(file, loaded.createContext());
@@ -272,13 +284,6 @@ final class ScriptMapGameScenario implements AutoCloseable {
      */
     @NotNull SaveGameContext createContext() {
         return new SaveGameContext(this.gameRuntime, this.live);
-    }
-
-    /**
-     * @return the collected printed texts without the prefix, in the order they were first seen
-     */
-    @NotNull List<@NotNull String> getPrints() {
-        return new ArrayList<>(this.prints);
     }
 
     /**

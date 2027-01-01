@@ -72,7 +72,7 @@ final class ScriptGraphicsTest {
     }
 
     private static @NotNull ClassicImageGraphics findImageGraphics(@NotNull Game game) {
-        for (ScrGamePlugin plugin : game.getPlugins()) {
+        for (ScrGamePlugin plugin : game.getGamePlugins().getPlugins()) {
             if (plugin instanceof ClassicImageGraphics graphics) {
                 return graphics;
             }

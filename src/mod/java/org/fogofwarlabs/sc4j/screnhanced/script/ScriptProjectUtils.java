@@ -1,18 +1,15 @@
 package org.fogofwarlabs.sc4j.screnhanced.script;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.base.file.LocalFolder;
 import org.fogofwarlabs.sc4j.base.json.JsonWriterUtils;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
 
 /**
  * Writes a new script folder or TypeScript project and reads the script API declarations.
@@ -128,17 +125,18 @@ public final class ScriptProjectUtils {
      * @param folder the script folder, absent or holding only hidden entries; its name becomes the package name
      * @throws IOException if the folder holds files, has no name or a file cannot be written
      */
-    public static void writeProject(@NotNull Path folder) throws IOException {
-        Path absoluteFolder = requireEmptyFolder(folder);
-        Map<String, Object> manifest = createManifest(absoluteFolder);
+    public static void writeProject(@NotNull LocalFolder folder) throws IOException {
+        createEmptyFolder(folder);
 
-        Files.createDirectories(absoluteFolder.resolve(ScriptPackage.RESOURCE_FOLDER));
-        Files.writeString(absoluteFolder.resolve(ScriptManifest.FILE_NAME), JsonWriterUtils.write(manifest), StandardCharsets.UTF_8);
-        Files.writeString(absoluteFolder.resolve(MAIN_FILE_NAME), MAIN_SCRIPT, StandardCharsets.UTF_8);
-        Files.writeString(absoluteFolder.resolve(JSCONFIG_FILE_NAME), JsonWriterUtils.write(createJsconfig()), StandardCharsets.UTF_8);
+        Map<String, Object> manifest = createManifest(folder);
+
+        folder.getFolder(ScriptPackage.RESOURCE_FOLDER).create();
+        folder.getFile(ScriptManifest.FILE_NAME).writeText(JsonWriterUtils.write(manifest));
+        folder.getFile(MAIN_FILE_NAME).writeText(MAIN_SCRIPT);
+        folder.getFile(JSCONFIG_FILE_NAME).writeText(JsonWriterUtils.write(createJsconfig()));
 
         for (String fileName : DECLARATION_FILE_NAMES) {
-            Files.write(absoluteFolder.resolve(fileName), readDeclarations(fileName));
+            folder.getFile(fileName).write(readDeclarations(fileName));
         }
     }
 
@@ -149,19 +147,21 @@ public final class ScriptProjectUtils {
      * @param folder the project folder, absent or holding only hidden entries; its name becomes the package name
      * @throws IOException if the folder holds files, has no name or a file cannot be written
      */
-    public static void writeTypeScriptProject(@NotNull Path folder) throws IOException {
-        Path absoluteFolder = requireEmptyFolder(folder);
-        Path scriptFolder = absoluteFolder.resolve(SCRIPT_FOLDER);
-        Map<String, Object> manifest = createManifest(absoluteFolder);
+    public static void writeTypeScriptProject(@NotNull LocalFolder folder) throws IOException {
+        createEmptyFolder(folder);
 
-        Files.createDirectories(scriptFolder.resolve(ScriptPackage.RESOURCE_FOLDER));
-        Files.createDirectories(absoluteFolder.resolve(SOURCE_FOLDER));
-        Files.writeString(scriptFolder.resolve(ScriptManifest.FILE_NAME), JsonWriterUtils.write(manifest), StandardCharsets.UTF_8);
-        Files.writeString(absoluteFolder.resolve(SOURCE_FOLDER).resolve(MAIN_SOURCE_FILE_NAME), MAIN_SOURCE, StandardCharsets.UTF_8);
-        Files.writeString(absoluteFolder.resolve(TSCONFIG_FILE_NAME), JsonWriterUtils.write(createTsconfig()), StandardCharsets.UTF_8);
+        LocalFolder scriptFolder = folder.getFolder(SCRIPT_FOLDER);
+        LocalFolder sourceFolder = folder.getFolder(SOURCE_FOLDER);
+        Map<String, Object> manifest = createManifest(folder);
+
+        scriptFolder.getFolder(ScriptPackage.RESOURCE_FOLDER).create();
+        sourceFolder.create();
+        scriptFolder.getFile(ScriptManifest.FILE_NAME).writeText(JsonWriterUtils.write(manifest));
+        sourceFolder.getFile(MAIN_SOURCE_FILE_NAME).writeText(MAIN_SOURCE);
+        folder.getFile(TSCONFIG_FILE_NAME).writeText(JsonWriterUtils.write(createTsconfig()));
 
         for (String fileName : DECLARATION_FILE_NAMES) {
-            Files.write(absoluteFolder.resolve(fileName), readDeclarations(fileName));
+            folder.getFile(fileName).write(readDeclarations(fileName));
         }
     }
 
@@ -183,39 +183,30 @@ public final class ScriptProjectUtils {
     }
 
     /**
-     * Checks that a folder to write is absent or holds only hidden entries, whose names start with {@code .}, and has a name.
-     *
-     * @return the absolute folder
+     * Creates a folder to write, which was absent or holds only hidden entries, whose names start with {@code .}, and has a name.
      */
-    private static @NotNull Path requireEmptyFolder(@NotNull Path folder) throws IOException {
-        Path absoluteFolder = folder.toAbsolutePath().normalize();
-
-        if (absoluteFolder.getFileName() == null) {
+    private static void createEmptyFolder(@NotNull LocalFolder folder) throws IOException {
+        // A whole drive has its location as its name.
+        if (folder.getName().equals(folder.getLocation())) {
             throw Exceptions.newIOException("The script folder {0} has no name.", folder);
         }
 
-        if (Files.exists(absoluteFolder)) {
-            if (!Files.isDirectory(absoluteFolder)) {
-                throw Exceptions.newIOException("The script folder {0} is a file.", folder);
-            }
+        ScriptPackage.requireEmpty(folder);
 
-            try (Stream<Path> entries = Files.list(absoluteFolder)) {
-                if (entries.anyMatch(entry -> !ScriptPackage.isHidden(absoluteFolder.relativize(entry)))) {
-                    throw Exceptions.newIOException("The script folder is not empty: {0}", folder);
-                }
-            }
+        try {
+            folder.create();
+        } catch (IOException exception) {
+            throw Exceptions.newIOException(exception, "The script folder {0} cannot be created.", folder);
         }
-
-        return absoluteFolder;
     }
 
     /**
      * Creates the manifest of a new folder: the folder name, the main script {@value #MAIN_FILE_NAME} and the script API {@value #API_VERSION}.
      */
-    private static @NotNull Map<String, Object> createManifest(@NotNull Path absoluteFolder) {
+    private static @NotNull Map<String, Object> createManifest(@NotNull LocalFolder folder) {
         Map<String, Object> manifest = new LinkedHashMap<>();
 
-        manifest.put("name", String.valueOf(absoluteFolder.getFileName()));
+        manifest.put("name", folder.getName());
         manifest.put("main", MAIN_FILE_NAME);
         manifest.put("api", API_VERSION);
 

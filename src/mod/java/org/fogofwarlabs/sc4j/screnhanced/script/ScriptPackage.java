@@ -1,13 +1,12 @@
 package org.fogofwarlabs.sc4j.screnhanced.script;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.base.file.LocalFile;
+import org.fogofwarlabs.sc4j.base.file.LocalFolder;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.*;
-import java.util.stream.Stream;
 
 /**
  * Represents a script package: the manifest, the scripts and the resources of a map.
@@ -68,14 +67,14 @@ public final class ScriptPackage {
      * @return the read script package
      * @throws IOException if a file cannot be read, the folder has no {@value ScriptManifest#FILE_NAME}, or the package is not valid ({@link #create})
      */
-    public static @NotNull ScriptPackage readFolder(@NotNull Path folder) throws IOException {
-        Path manifestFile = folder.resolve(ScriptManifest.FILE_NAME);
+    public static @NotNull ScriptPackage readFolder(@NotNull LocalFolder folder) throws IOException {
+        LocalFile manifestFile = folder.getFile(ScriptManifest.FILE_NAME);
 
-        if (!Files.isRegularFile(manifestFile)) {
+        if (!manifestFile.exists()) {
             throw Exceptions.newIOException("The script folder {0} has no {1}.", folder, ScriptManifest.FILE_NAME);
         }
 
-        ScriptManifest manifest = ScriptManifest.parse(Files.readAllBytes(manifestFile));
+        ScriptManifest manifest = ScriptManifest.parse(manifestFile.readAllBytes());
         Map<String, byte[]> scripts = new TreeMap<>();
         Map<String, byte[]> resources = new TreeMap<>();
 
@@ -97,40 +96,23 @@ public final class ScriptPackage {
      * @param resources receives the resource contents by name
      * @throws IOException if the folder or a file cannot be read
      */
-    static void readFolderFiles(@NotNull Path folder, @NotNull Map<String, byte[]> scripts, @NotNull Map<String, byte[]> resources) throws IOException {
+    static void readFolderFiles(@NotNull LocalFolder folder, @NotNull Map<String, byte[]> scripts,
+                                @NotNull Map<String, byte[]> resources) throws IOException {
         String resourcePrefix = RESOURCE_FOLDER + NAME_SEPARATOR;
 
-        try (Stream<Path> files = Files.walk(folder)) {
-            for (Path file : files.filter(Files::isRegularFile).toList()) {
-                Path relativePath = folder.relativize(file);
+        for (LocalFile file : folder.getAllFiles()) {
+            String name = folder.findRelativePath(file);
 
-                if (isHidden(relativePath)) {
-                    continue;
-                }
-
-                String name = toName(relativePath);
-
-                if (name.startsWith(resourcePrefix)) {
-                    resources.put(name.substring(resourcePrefix.length()), Files.readAllBytes(file));
-                } else if (name.endsWith(SCRIPT_EXTENSION)) {
-                    scripts.put(name, Files.readAllBytes(file));
-                }
-            }
-        }
-    }
-
-    private static @NotNull String toName(@NotNull Path relativePath) {
-        StringBuilder name = new StringBuilder();
-
-        for (Path segment : relativePath) {
-            if (!name.isEmpty()) {
-                name.append(NAME_SEPARATOR);
+            if (name == null || isHidden(name)) {
+                continue;
             }
 
-            name.append(segment);
+            if (name.startsWith(resourcePrefix)) {
+                resources.put(name.substring(resourcePrefix.length()), file.readAllBytes());
+            } else if (name.endsWith(SCRIPT_EXTENSION)) {
+                scripts.put(name, file.readAllBytes());
+            }
         }
-
-        return name.toString();
     }
 
     /**
@@ -139,14 +121,8 @@ public final class ScriptPackage {
      * @param relativePath the path of the file or folder relative to the script folder
      * @return {@code true} if a segment of the path starts with {@code .}, {@code false} otherwise
      */
-    static boolean isHidden(@NotNull Path relativePath) {
-        for (Path segment : relativePath) {
-            if (segment.toString().startsWith(HIDDEN_NAME_PREFIX)) {
-                return true;
-            }
-        }
-
-        return false;
+    static boolean isHidden(@NotNull String relativePath) {
+        return relativePath.startsWith(HIDDEN_NAME_PREFIX) || relativePath.contains(NAME_SEPARATOR + HIDDEN_NAME_PREFIX);
     }
 
     /**
@@ -216,11 +192,30 @@ public final class ScriptPackage {
         }
     }
 
-    private static void writeFile(@NotNull Path folder, @NotNull String name, byte @NotNull [] content) throws IOException {
-        Path file = folder.resolve(name);
+    /**
+     * Checks that a folder to write is absent or holds only hidden entries, whose names start with {@code .}.
+     *
+     * @param folder the folder
+     * @throws IOException if the folder holds a file or a folder that is not hidden, or cannot be read
+     */
+    static void requireEmpty(@NotNull LocalFolder folder) throws IOException {
+        if (!folder.exists()) {
+            return;
+        }
 
-        Files.createDirectories(file.getParent());
-        Files.write(file, content);
+        for (LocalFile file : folder.getFiles()) {
+            requireHidden(folder, file.getName());
+        }
+
+        for (LocalFolder entry : folder.getFolders()) {
+            requireHidden(folder, entry.getName());
+        }
+    }
+
+    private static void requireHidden(@NotNull LocalFolder folder, @NotNull String name) throws IOException {
+        if (!isHidden(name)) {
+            throw Exceptions.newIOException("The script folder is not empty: {0}", folder);
+        }
     }
 
 
@@ -269,24 +264,18 @@ public final class ScriptPackage {
      * @param folder the script folder, absent or holding only hidden entries, whose names start with {@code .}
      * @throws IOException if the folder holds files or a file cannot be written
      */
-    public void writeFolder(@NotNull Path folder) throws IOException {
-        if (Files.isDirectory(folder)) {
-            try (Stream<Path> entries = Files.list(folder)) {
-                if (entries.anyMatch(entry -> !isHidden(folder.relativize(entry)))) {
-                    throw Exceptions.newIOException("The script folder is not empty: {0}", folder);
-                }
-            }
-        }
+    public void writeFolder(@NotNull LocalFolder folder) throws IOException {
+        LocalFolder resourceFolder = folder.getFolder(RESOURCE_FOLDER);
 
-        Files.createDirectories(folder);
-        Files.write(folder.resolve(ScriptManifest.FILE_NAME), this.manifest.getContent());
+        requireEmpty(folder);
+        folder.getFile(ScriptManifest.FILE_NAME).write(this.manifest.getContent());
 
         for (Map.Entry<String, byte[]> script : this.scripts.entrySet()) {
-            writeFile(folder, script.getKey(), script.getValue());
+            folder.getFile(script.getKey()).write(script.getValue());
         }
 
         for (Map.Entry<String, byte[]> resource : this.resources.entrySet()) {
-            writeFile(folder.resolve(RESOURCE_FOLDER), resource.getKey(), resource.getValue());
+            resourceFolder.getFile(resource.getKey()).write(resource.getValue());
         }
     }
 }

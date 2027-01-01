@@ -1,5 +1,6 @@
 package org.fogofwarlabs.sc4j.screnhanced.translation;
 
+import org.fogofwarlabs.sc4j.base.file.LocalFolder;
 import org.fogofwarlabs.sc4j.base.log.Logger;
 import org.fogofwarlabs.sc4j.scr.core.test.TestWorkUtils;
 import org.fogofwarlabs.sc4j.translate.GlossaryEntry;
@@ -63,7 +64,8 @@ final class TranslationContextsTest {
 
     @Test
     void load_should_give_the_players_terms_when_the_game_terms_cannot_be_read(@TempDir @NotNull Path folder) {
-        TranslationContexts contexts = TranslationContexts.load(TestWorkUtils.getScope(), folder, Logger.of(TranslationContextsTest.class));
+        TranslationContexts contexts = TranslationContexts.load(TestWorkUtils.getScope(), LocalFolder.of(folder),
+                                                                Logger.of(TranslationContextsTest.class));
         TranslationContext context = contexts.getContext(TextKind.CHAT, Locale.ENGLISH).join();
 
         Assertions.assertEquals(SlangGlossary.load().createEntries(Locale.ENGLISH).size(), context.getGlossary().size());

@@ -9,8 +9,6 @@ import org.fogofwarlabs.sc4j.manifest.settings.value.SettingValuesFile;
 import org.fogofwarlabs.sc4j.runtime.link.RuntimeExitCode;
 import org.fogofwarlabs.sc4j.scr.core.test.ExternalInput;
 import org.fogofwarlabs.sc4j.scr.core.test.RequiresInstallation;
-import org.fogofwarlabs.sc4j.screnhanced.script.ScriptManifest;
-import org.fogofwarlabs.sc4j.screnhanced.script.ScriptToolExtension;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -24,7 +22,7 @@ import java.util.Map;
 
 /**
  * Checks that the runtime loads SC:R Enhanced headless with its own mod identity and the StarCraft: Remastered installation that the mods of
- * the install share, and runs the patch's script tool.
+ * the install share.
  */
 @RequiresInstallation
 final class ScrEnhancedModTest {
@@ -32,7 +30,7 @@ final class ScrEnhancedModTest {
     private static final @NotNull String SCR_ID = "scr";
     private static final @NotNull String SHARED_GAME_FOLDER = "starcraft-remastered";
     /**
-     * A headless task that the mods do not have.
+     * A task that the mods do not have.
      */
     private static final @NotNull String MISSING_TASK = "check";
 
@@ -50,9 +48,10 @@ final class ScrEnhancedModTest {
 
         Files.copy(jar, installed);
 
-        String[] arguments = {"--install", install.getRoot().toString(), "--mod", installed.toString(), "--task", MISSING_TASK};
+        String[] arguments = {"--install", install.getRoot().toString(), "--mod", installed.toString(), "--allow",
+                              "read-folder=" + ExternalInput.INSTALLATION.getPath(), "--task", MISSING_TASK};
         RuntimeExitCode exitCode = RuntimeTestUtils.run(arguments);
-        String log = Files.readString(install.getModFiles(modId).getLogDirectory().resolve(RollingLogFile.FILE_NAME), StandardCharsets.UTF_8);
+        String log = Files.readString(install.getModLayout(modId).getLogDirectory().resolve(RollingLogFile.FILE_NAME), StandardCharsets.UTF_8);
 
         Assertions.assertEquals(RuntimeExitCode.MOD_FAILURE, exitCode, log);
         Assertions.assertTrue(log.contains("has no task " + MISSING_TASK), log);
@@ -85,24 +84,6 @@ final class ScrEnhancedModTest {
         Assertions.assertTrue(enhancedLog.contains("IDENTITY: " + enhanced.describe()), enhancedLog);
         Assertions.assertTrue(scrLog.contains("IDENTITY: " + scr.describe()), scrLog);
         Assertions.assertNotEquals(scr.describe(), enhanced.describe());
-        Assertions.assertTrue(Files.isDirectory(install.getModFiles(ENHANCED_ID).getStorageDirectory()));
-    }
-
-    @Test
-    void the_runtime_runs_the_script_tool_of_the_patch(@TempDir @NotNull Path directory) throws IOException {
-        InstallLayout install = createInstall(directory.resolve("install"));
-        Path installed = install.getModsDirectory().resolve(ENHANCED_ID + ".jar");
-        Path scriptFolder = directory.resolve("script");
-
-        Files.copy(ScrEnhancedTestResources.getModJar(), installed);
-
-        String[] arguments = {"--install", install.getRoot().toString(), "--mod", installed.toString(), "--tool", ScriptToolExtension.TOOL_ID,
-                              "--", "init", scriptFolder.toString()};
-        RuntimeExitCode exitCode = RuntimeTestUtils.run(arguments);
-        String log = Files.readString(install.getModFiles(ENHANCED_ID).getLogDirectory().resolve(RollingLogFile.FILE_NAME), StandardCharsets.UTF_8);
-
-        Assertions.assertEquals(RuntimeExitCode.SUCCESS, exitCode, log);
-        Assertions.assertTrue(log.contains("TOOL END: " + ScriptToolExtension.TOOL_ID + " status 0"), log);
-        Assertions.assertTrue(Files.isRegularFile(scriptFolder.resolve(ScriptManifest.FILE_NAME)), scriptFolder.toString());
+        Assertions.assertTrue(Files.isDirectory(install.getModLayout(ENHANCED_ID).getStorageDirectory()));
     }
 }

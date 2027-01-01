@@ -19,7 +19,36 @@
   "images": {"icon": "meta/icon.png", "banner": "meta/banner.png"},
   "engineDefaults": {"gameFrameLimit": 300, "menuFrameLimit": 100},
   "tools": [
-    {"id": "script", "description": {"en": "Map script tool: init, check, pack, unpack, trace, run.", "ko": "맵 스크립트 도구: init, check, pack, unpack, trace, run."}}
+    {
+      "id": "init",
+      "entry": "org.fogofwarlabs.sc4j.screnhanced.script.tool.ScriptInitTool",
+      "description": {"en": "Creates a script folder.", "ko": "스크립트 폴더를 만듭니다."}
+    },
+    {
+      "id": "check",
+      "entry": "org.fogofwarlabs.sc4j.screnhanced.script.tool.ScriptCheckTool",
+      "description": {"en": "Checks a script folder.", "ko": "스크립트 폴더를 검사합니다."}
+    },
+    {
+      "id": "pack",
+      "entry": "org.fogofwarlabs.sc4j.screnhanced.script.tool.ScriptPackTool",
+      "description": {"en": "Packs a script folder into a map.", "ko": "스크립트 폴더를 맵에 넣습니다."}
+    },
+    {
+      "id": "unpack",
+      "entry": "org.fogofwarlabs.sc4j.screnhanced.script.tool.ScriptUnpackTool",
+      "description": {"en": "Unpacks the scripts of a map.", "ko": "맵에서 스크립트를 꺼냅니다."}
+    },
+    {
+      "id": "trace",
+      "entry": "org.fogofwarlabs.sc4j.screnhanced.script.tool.ScriptTraceTool",
+      "description": {"en": "Shows the original lines of a protected map.", "ko": "보호된 맵의 원래 줄을 보여 줍니다."}
+    },
+    {
+      "id": "run",
+      "entry": "org.fogofwarlabs.sc4j.screnhanced.script.tool.ScriptRunTool",
+      "description": {"en": "Starts a map with a script folder.", "ko": "스크립트 폴더를 넣은 맵으로 게임을 시작합니다."}
+    }
   ],
   "folders": [
     {"id": "maps", "path": "maps", "label": {"en": "Open maps folder", "ko": "맵 폴더 열기"}},
@@ -51,6 +80,14 @@
       "localeDefault": true,
       "default": "enUS",
       "label": {"en": "Text language", "ko": "텍스트 언어"}
+    },
+    {
+      "key": "memoryLayout",
+      "type": "choice",
+      "options": ["x64", "x86"],
+      "optionLabels": {"x64": {"en": "64-bit", "ko": "64비트"}, "x86": {"en": "32-bit", "ko": "32비트"}},
+      "default": "x64",
+      "label": {"en": "StarCraft program", "ko": "스타크래프트 프로그램"}
     },
     {
       "key": "translateChat",

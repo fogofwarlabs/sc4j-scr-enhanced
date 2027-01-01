@@ -72,21 +72,6 @@ final class ScriptGameSettingsCoreTest {
         return triggers.getPhaseGate() != 0;
     }
 
-    /**
-     * Runs a melee game with a script for {@link #CHANGE_FRAMES} frames.
-     *
-     * @return the state hash of the game at the end
-     */
-    private static long runChanges(@NotNull InstallationTestResources resources, @NotNull String source) throws IOException {
-        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), source)) {
-            for (int frame = 0; frame < CHANGE_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
-
-            return scenario.getGame().getEngineGame().computeStateHash();
-        }
-    }
-
 
     @Test
     void the_speed_table_and_the_settings_read_the_game(@NotNull InstallationTestResources resources) throws IOException {
@@ -209,9 +194,7 @@ final class ScriptGameSettingsCoreTest {
                                                                                                               step++;
                                                                                                           }
                                                                                                           """)) {
-            for (int frame = 0; frame < KEPT_CHEAT_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
+            scenario.stepFrames(KEPT_CHEAT_FRAMES);
 
             Assertions.assertEquals(List.of("0 false true", "1 true false", "2 true false", "3 false false"), scenario.getInfoMessages(),
                                     scenario.getLines()::toString);
@@ -244,10 +227,7 @@ final class ScriptGameSettingsCoreTest {
                                                                                                               }
                                                                                                           }
                                                                                                           """)) {
-            for (int frame = 0; frame < TIMER_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
-
+            scenario.stepFrames(TIMER_FRAMES);
             scenario.runLocalFrame();
 
             Assertions.assertEquals(List.of("true true", "once 2", "cancel false", "local TypeError"), scenario.getInfoMessages(),
@@ -291,10 +271,7 @@ final class ScriptGameSettingsCoreTest {
                                                                                                           """)) {
             int start = scenario.getGame().getCurrentFrame();
 
-            for (int frame = 0; frame < PAUSE_STEPS; frame++) {
-                scenario.stepFrame();
-            }
-
+            scenario.stepFrames(PAUSE_STEPS);
             scenario.runLocalFrame();
 
             Assertions.assertEquals(List.of("false", "false", "resume true true", "running 3 true", "local TypeError"), scenario.getInfoMessages(),
@@ -304,7 +281,7 @@ final class ScriptGameSettingsCoreTest {
     }
 
     @Test
-    void a_key_in_the_pause_game_rule_reaches_local_code_that_takes_it_and_its_channel_resumes(@NotNull InstallationTestResources resources) throws IOException {
+    void a_key_in_the_pause_game_rule_reaches_local_code_that_consumes_it_and_its_channel_resumes(@NotNull InstallationTestResources resources) throws IOException {
         try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), """
                                                                                                           var resume = sync.createChannel(function () {
                                                                                                               log.info('channel ' + game.isPaused());
@@ -324,13 +301,13 @@ final class ScriptGameSettingsCoreTest {
                                                                                                           }
                                                                                                           """)) {
             List<byte[]> commands = new ArrayList<>();
-            ScriptInputPlugin plugin = new ScriptInputPlugin(scenario::getRuntime, () -> data -> commands.add(data.clone()),
+            ScriptInputPlugin plugin = new ScriptInputPlugin(scenario::getScript, () -> data -> commands.add(data.clone()),
                                                              scenario.getGame().getInterfaceLink().getLocalView());
 
             stepWhilePaused(scenario, false);
 
             Assertions.assertTrue(isPaused(scenario), "the Pause Game rule pauses the game");
-            Assertions.assertFalse(plugin.isKeyInputTakenWhileTriggerPaused(), "no keys in the pause before local code lets them");
+            Assertions.assertFalse(plugin.isKeyInputTakenWhileTriggerPaused(), "no keys in the pause before local code allows them");
 
             scenario.runLocalFrame();
 
@@ -392,9 +369,9 @@ final class ScriptGameSettingsCoreTest {
                            game.pause();
                        }
                        """;
-        long first = runChanges(resources, pause);
-        long second = runChanges(resources, pause);
-        long unchanged = runChanges(resources, "");
+        long first = LiveScriptGameScenario.computeStateHash(resources.getGameData(), pause, CHANGE_FRAMES);
+        long second = LiveScriptGameScenario.computeStateHash(resources.getGameData(), pause, CHANGE_FRAMES);
+        long unchanged = LiveScriptGameScenario.computeStateHash(resources.getGameData(), "", CHANGE_FRAMES);
 
         Assertions.assertEquals(first, second);
         Assertions.assertNotEquals(first, unchanged);
@@ -402,9 +379,9 @@ final class ScriptGameSettingsCoreTest {
 
     @Test
     void the_same_cheats_and_speed_give_the_same_game_state(@NotNull InstallationTestResources resources) throws IOException {
-        long first = runChanges(resources, CHANGES);
-        long second = runChanges(resources, CHANGES);
-        long unchanged = runChanges(resources, "");
+        long first = LiveScriptGameScenario.computeStateHash(resources.getGameData(), CHANGES, CHANGE_FRAMES);
+        long second = LiveScriptGameScenario.computeStateHash(resources.getGameData(), CHANGES, CHANGE_FRAMES);
+        long unchanged = LiveScriptGameScenario.computeStateHash(resources.getGameData(), "", CHANGE_FRAMES);
 
         Assertions.assertEquals(first, second);
         Assertions.assertNotEquals(first, unchanged);

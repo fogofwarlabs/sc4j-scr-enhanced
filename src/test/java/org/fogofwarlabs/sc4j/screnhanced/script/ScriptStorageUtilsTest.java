@@ -1,5 +1,6 @@
 package org.fogofwarlabs.sc4j.screnhanced.script;
 
+import org.fogofwarlabs.sc4j.base.file.LocalFile;
 import org.fogofwarlabs.sc4j.scr.data.format.chk.ChkFile;
 import org.fogofwarlabs.sc4j.scr.data.format.mpq.MpqArchive;
 import org.fogofwarlabs.sc4j.scr.net.lan.LanMapTransfer;
@@ -380,7 +381,7 @@ final class ScriptStorageUtilsTest {
         Assertions.assertTrue(recorded.isProtected());
         Assertions.assertEquals(toTexts(trailer.getScripts().getScripts()), toTexts(recorded.getScripts().getScripts()));
         Assertions.assertFalse(ScriptStorageUtils.readReplaySection(ScriptStorageUtils.createReplaySection(requireTrailer(plainMap))).isProtected());
-        Assertions.assertNotNull(ScriptStorageUtils.readResourceIndex(protectedFile));
+        Assertions.assertNotNull(ScriptStorageUtils.readResourceIndex(LocalFile.of(protectedFile)));
         Assertions.assertEquals(plainMap.length, protectedMap.length);
         Assertions.assertThrows(IOException.class, () -> ScriptStorageUtils.readTrailer(unknownFlagMap, MAP_NAME));
     }
@@ -397,8 +398,8 @@ final class ScriptStorageUtilsTest {
 
         Assertions.assertEquals(firstMap.length, secondMap.length);
         Assertions.assertNotEquals(firstChecksum, secondChecksum);
-        Assertions.assertFalse(LanMapTransfer.createFileMatch(firstMap.length, firstChecksum).matches(secondFile));
-        Assertions.assertTrue(LanMapTransfer.createFileMatch(secondMap.length, secondChecksum).matches(secondFile));
+        Assertions.assertFalse(LanMapTransfer.createFileMatch(firstMap.length, firstChecksum).matches(LocalFile.of(secondFile)));
+        Assertions.assertTrue(LanMapTransfer.createFileMatch(secondMap.length, secondChecksum).matches(LocalFile.of(secondFile)));
     }
 
     @Test
@@ -410,13 +411,13 @@ final class ScriptStorageUtilsTest {
         Files.write(packedMap, ScriptStorageUtils.writePackage(createMap(), MAP_NAME, scriptPackage));
         Files.write(plainMap, createMap());
 
-        ScriptResources index = ScriptStorageUtils.readResourceIndex(packedMap);
+        ScriptResources index = ScriptStorageUtils.readResourceIndex(LocalFile.of(packedMap));
         ScriptResources resources = requireTrailer(Files.readAllBytes(packedMap)).getResources();
 
         Assertions.assertNotNull(index);
         Assertions.assertNotNull(index.select(resources.getEntries()));
         Assertions.assertEquals(1, index.getEntries().size());
-        Assertions.assertNull(ScriptStorageUtils.readResourceIndex(plainMap));
+        Assertions.assertNull(ScriptStorageUtils.readResourceIndex(LocalFile.of(plainMap)));
     }
 
     @Test
@@ -433,7 +434,7 @@ final class ScriptStorageUtilsTest {
 
         Files.write(otherVersionMap, otherVersion);
 
-        for (MpqArchive archive : List.of(MpqArchive.open(packedMap), MpqArchive.open(packed, MAP_NAME))) {
+        for (MpqArchive archive : List.of(MpqArchive.open(LocalFile.of(packedMap)), MpqArchive.open(packed, MAP_NAME))) {
             ScriptTrailer trailer = ScriptStorageUtils.readTrailer(archive, MAP_NAME);
 
             Assertions.assertNotNull(trailer);
@@ -445,7 +446,7 @@ final class ScriptStorageUtilsTest {
             Assertions.assertArrayEquals(resources.get(RESOURCE_NAME), readPackage.getResources().get(RESOURCE_NAME));
         }
 
-        Assertions.assertNull(ScriptStorageUtils.readTrailer(MpqArchive.open(plainMap), MAP_NAME));
-        Assertions.assertThrows(IOException.class, () -> ScriptStorageUtils.readTrailer(MpqArchive.open(otherVersionMap), MAP_NAME));
+        Assertions.assertNull(ScriptStorageUtils.readTrailer(MpqArchive.open(LocalFile.of(plainMap)), MAP_NAME));
+        Assertions.assertThrows(IOException.class, () -> ScriptStorageUtils.readTrailer(MpqArchive.open(LocalFile.of(otherVersionMap)), MAP_NAME));
     }
 }

@@ -9,7 +9,7 @@ import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
 import org.fogofwarlabs.sc4j.scr.game.terrain.GameMap;
 import org.fogofwarlabs.sc4j.scr.game.test.SystemSnapshotScenario;
-import org.fogofwarlabs.sc4j.screnhanced.script.runtime.ScriptRuntime;
+import org.fogofwarlabs.sc4j.screnhanced.script.runtime.MapScript;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -20,7 +20,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Tests the state of a script runtime in a state snapshot and in the state hash, including local calls that run again after a restore.
+ * Tests the state of a map script in a state snapshot and in the state hash, including local calls that run again after a restore.
  */
 final class ScriptSnapshotTest {
     private static final int MAP_TILE_WIDTH = 4;
@@ -48,23 +48,23 @@ final class ScriptSnapshotTest {
                                                   """;
 
     /**
-     * Writes and reads the state of a runtime as a part of a snapshot.
+     * Writes and reads the state of a map script as a part of a snapshot.
      */
-    private static final class RuntimePart implements SnapshotContributor {
-        private final @NotNull ScriptRuntime runtime;
+    private static final class MapScriptPart implements SnapshotContributor {
+        private final @NotNull MapScript script;
 
-        private RuntimePart(@NotNull ScriptRuntime runtime) {
-            this.runtime = runtime;
+        private MapScriptPart(@NotNull MapScript script) {
+            this.script = script;
         }
 
         @Override
         public void writeSnapshot(@NotNull StateSnapshotWriter writer) {
-            this.runtime.writeSnapshot(writer);
+            this.script.writeSnapshot(writer);
         }
 
         @Override
         public void readSnapshot(@NotNull StateSnapshotReader reader) throws IOException {
-            this.runtime.readSnapshot(reader);
+            this.script.readSnapshot(reader);
         }
     }
 
@@ -72,114 +72,135 @@ final class ScriptSnapshotTest {
         return Game.create(null, new GameMap(MAP_TILE_WIDTH, MAP_TILE_HEIGHT, MAP_TILESET, new int[MAP_TILE_WIDTH * MAP_TILE_HEIGHT]), 0);
     }
 
-    private static byte @NotNull [] capture(@NotNull ScriptRuntime runtime) throws IOException {
-        return SystemSnapshotScenario.captureSnapshot(new RuntimePart(runtime));
+    private static byte @NotNull [] capture(@NotNull MapScript script) throws IOException {
+        return SystemSnapshotScenario.captureSnapshot(new MapScriptPart(script));
     }
 
-    private static void restore(byte @NotNull [] snapshot, @NotNull ScriptRuntime runtime) throws IOException {
-        SystemSnapshotScenario.restoreSnapshot(snapshot, new RuntimePart(runtime));
+    private static void restore(byte @NotNull [] snapshot, @NotNull MapScript script) throws IOException {
+        SystemSnapshotScenario.restoreSnapshot(snapshot, new MapScriptPart(script));
     }
 
-    private static long computeHash(@NotNull ScriptRuntime runtime) {
+    private static long computeHash(@NotNull MapScript script) {
         StateHash hash = new StateHash();
 
-        runtime.contributeStateHash(hash, StateScope.MACHINE);
+        script.contributeStateHash(hash, StateScope.MACHINE);
 
         return hash.getValue();
     }
 
-    private static void runFrames(@NotNull ScriptRuntime runtime, int first, int count) {
-        for (int frame = first; frame < first + count; frame++) {
-            runtime.runFrame(frame);
-        }
-    }
-
-    private static @NotNull List<String> takeMessages(@NotNull ScriptGameScenario scenario, int from) {
-        List<String> messages = scenario.getInfoMessages();
-
-        return new ArrayList<>(messages.subList(from, messages.size()));
-    }
-
 
     @Test
-    void a_restored_runtime_runs_on_as_the_captured_one() throws IOException {
+    void a_restored_map_script_runs_on_as_the_captured_one() throws IOException {
         try (ScriptGameScenario scenario = new ScriptGameScenario(createGame(), SCRIPT)) {
-            ScriptRuntime runtime = scenario.getRuntime();
+            MapScript script = scenario.getScript();
 
-            runtime.start();
-            runFrames(runtime, 0, 5);
+            script.start();
+            scenario.runFrames(0, 5);
 
-            byte[] snapshot = capture(runtime);
-            long hash = computeHash(runtime);
+            byte[] snapshot = capture(script);
+            long hash = computeHash(script);
             int captured = scenario.getInfoMessages().size();
 
-            runFrames(runtime, 5, 5);
+            scenario.runFrames(5, 5);
 
-            List<String> straight = takeMessages(scenario, captured);
-            byte[] straightEnd = capture(runtime);
+            List<String> straight = scenario.getInfoMessages(captured);
+            byte[] straightEnd = capture(script);
 
-            Assertions.assertNotEquals(hash, computeHash(runtime), "the frames draw from the script RNG");
+            Assertions.assertNotEquals(hash, computeHash(script), "the frames draw from the script RNG");
 
-            restore(snapshot, runtime);
+            restore(snapshot, script);
 
-            Assertions.assertEquals(hash, computeHash(runtime));
-            Assertions.assertArrayEquals(snapshot, capture(runtime), "a restore reads back what was written");
+            Assertions.assertEquals(hash, computeHash(script));
+            Assertions.assertArrayEquals(snapshot, capture(script), "a restore reads back what was written");
 
             int restored = scenario.getInfoMessages().size();
 
-            runFrames(runtime, 5, 5);
+            scenario.runFrames(5, 5);
 
-            Assertions.assertEquals(straight, takeMessages(scenario, restored));
+            Assertions.assertEquals(straight, scenario.getInfoMessages(restored));
             Assertions.assertTrue(straight.getLast().startsWith("frame 10 "));
-            Assertions.assertArrayEquals(straightEnd, capture(runtime), "the run again ends in the same state");
-            Assertions.assertFalse(runtime.isStopped());
+            Assertions.assertArrayEquals(straightEnd, capture(script), "the run again ends in the same state");
+            Assertions.assertFalse(script.isStopped());
         }
     }
 
     @Test
-    void a_snapshot_before_the_start_returns_the_runtime_to_its_set_up_machine() throws IOException {
+    void a_snapshot_before_the_start_returns_the_map_script_to_its_set_up_machine() throws IOException {
         try (ScriptGameScenario scenario = new ScriptGameScenario(createGame(), SCRIPT)) {
-            ScriptRuntime runtime = scenario.getRuntime();
-            byte[] snapshot = capture(runtime);
+            MapScript script = scenario.getScript();
+            byte[] snapshot = capture(script);
 
-            runtime.start();
-            runFrames(runtime, 0, 3);
+            script.start();
+            scenario.runFrames(0, 3);
 
             List<String> first = scenario.getInfoMessages();
 
-            restore(snapshot, runtime);
+            restore(snapshot, script);
 
-            Assertions.assertThrows(IllegalStateException.class, () -> runtime.runFrame(3), "the restored runtime has not started");
+            Assertions.assertThrows(IllegalStateException.class, () -> script.runFrame(3), "the restored script has not started");
 
-            runtime.start();
-            runFrames(runtime, 0, 3);
+            script.start();
+            scenario.runFrames(0, 3);
 
-            Assertions.assertEquals(first, takeMessages(scenario, first.size()), "the script starts again from the set-up machine");
+            Assertions.assertEquals(first, scenario.getInfoMessages(first.size()), "the script starts again from the set-up machine");
+        }
+    }
+
+    @Test
+    void a_map_script_moved_to_the_debug_build_runs_on_as_one_that_started_on_it() throws IOException {
+        try (ScriptGameScenario moved = new ScriptGameScenario(createGame(), SCRIPT);
+             ScriptGameScenario direct = ScriptGameScenario.createDebuggable(createGame(), SCRIPT)) {
+            moved.getScript().useDebugBuild();
+
+            for (ScriptGameScenario scenario : List.of(moved, direct)) {
+                scenario.getScript().start();
+                scenario.runFrames(0, 5);
+            }
+
+            byte[] snapshot = capture(direct.getScript());
+            long hash = computeHash(direct.getScript());
+            int played = direct.getInfoMessages().size();
+
+            Assertions.assertEquals(direct.getLines(), moved.getLines());
+            Assertions.assertEquals(hash, computeHash(moved.getScript()));
+
+            direct.runFrames(5, 5);
+            moved.runFrames(5, 2);
+            restore(snapshot, moved.getScript());
+
+            Assertions.assertEquals(hash, computeHash(moved.getScript()));
+
+            int restored = moved.getInfoMessages().size();
+
+            moved.runFrames(5, 5);
+
+            Assertions.assertEquals(direct.getInfoMessages(played), moved.getInfoMessages(restored));
+            Assertions.assertEquals(computeHash(direct.getScript()), computeHash(moved.getScript()));
         }
     }
 
     @Test
     void local_code_changes_the_memory_but_not_the_state_hash() throws IOException {
         try (ScriptGameScenario scenario = new ScriptGameScenario(createGame(), SCRIPT)) {
-            ScriptRuntime runtime = scenario.getRuntime();
+            MapScript script = scenario.getScript();
 
-            runtime.start();
-            runFrames(runtime, 0, 2);
+            script.start();
+            scenario.runFrames(0, 2);
 
-            long hash = computeHash(runtime);
-            byte[] snapshot = capture(runtime);
+            long hash = computeHash(script);
+            byte[] snapshot = capture(script);
 
             for (int frame = 1; frame <= 20; frame++) {
-                runtime.callLocalFrame(frame);
+                script.callLocalFrame(frame);
             }
 
             Assertions.assertEquals("local 20", scenario.getInfoMessages().getLast());
-            Assertions.assertEquals(hash, computeHash(runtime), "local code changes no hashed state");
-            Assertions.assertFalse(Arrays.equals(snapshot, capture(runtime)), "local code changes the machine's memory");
+            Assertions.assertEquals(hash, computeHash(script), "local code changes no hashed state");
+            Assertions.assertFalse(Arrays.equals(snapshot, capture(script)), "local code changes the machine's memory");
 
-            runtime.runFrame(2);
+            script.runFrame(2);
 
-            Assertions.assertNotEquals(hash, computeHash(runtime), "shared code draws from the script RNG");
+            Assertions.assertNotEquals(hash, computeHash(script), "shared code draws from the script RNG");
         }
     }
 
@@ -189,47 +210,47 @@ final class ScriptSnapshotTest {
         org.fogofwarlabs.sc4j.engine.game.Game engineGame = game.getEngineGame();
 
         try (ScriptGameScenario scenario = new ScriptGameScenario(game, SCRIPT)) {
-            ScriptRuntime runtime = scenario.getRuntime();
+            MapScript script = scenario.getScript();
             List<byte[]> commands = new ArrayList<>();
 
-            runtime.start();
-            runtime.runFrame(0);
+            script.start();
+            script.runFrame(0);
 
             StateSnapshotBuffer gameSnapshot = new StateSnapshotBuffer();
 
             gameSnapshot.capture(engineGame, false);
 
-            byte[] snapshot = capture(runtime);
+            byte[] snapshot = capture(script);
             int captured = scenario.getInfoMessages().size();
 
-            runtime.callLocalFrame(1);
-            runtime.submitCommands(data -> commands.add(data.clone()));
+            script.callLocalFrame(1);
+            script.submitCommands(data -> commands.add(data.clone()));
 
-            Assertions.assertEquals(List.of("local 1"), takeMessages(scenario, captured));
+            Assertions.assertEquals(List.of("local 1"), scenario.getInfoMessages(captured));
             Assertions.assertEquals(1, commands.size());
             Assertions.assertEquals(1, engineGame.getLocalActions().getActionCount(), "the journal keeps the local frame");
 
             gameSnapshot.restore(engineGame, false);
-            restore(snapshot, runtime);
+            restore(snapshot, script);
 
             Assertions.assertEquals(1, engineGame.getLocalActions().getPendingCount(), "the restore leaves the local frame pending");
 
-            runtime.callLocalFrame(2);
-            runtime.submitCommands(data -> commands.add(data.clone()));
+            script.callLocalFrame(2);
+            script.submitCommands(data -> commands.add(data.clone()));
 
-            Assertions.assertEquals(List.of("local 1", "local 2"), takeMessages(scenario, captured),
+            Assertions.assertEquals(List.of("local 1", "local 2"), scenario.getInfoMessages(captured),
                                     "the local frame runs again without its log; the next local frame counts on");
             Assertions.assertEquals(2, commands.size(), "the local frame that runs again submits no command");
             Assertions.assertEquals(0, engineGame.getLocalActions().getPendingCount());
 
-            byte[] secondRun = capture(runtime);
+            byte[] secondRun = capture(script);
 
             gameSnapshot.restore(engineGame, false);
-            restore(snapshot, runtime);
+            restore(snapshot, script);
             engineGame.getLocalActions().run(() -> {
             });
 
-            Assertions.assertArrayEquals(secondRun, capture(runtime), "the local frames that run again rebuild the local state");
+            Assertions.assertArrayEquals(secondRun, capture(script), "the local frames that run again rebuild the local state");
             Assertions.assertEquals(2, commands.size());
         }
     }

@@ -1,5 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced;
 
+import org.fogofwarlabs.sc4j.base.file.LocalFile;
+import org.fogofwarlabs.sc4j.base.file.LocalFolder;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.SpriteSheet;
 import org.fogofwarlabs.sc4j.scr.content.ScrRaceIds;
 import org.fogofwarlabs.sc4j.scr.core.test.ExternalInput;
@@ -56,10 +58,10 @@ final class ClassicMapCheckTest {
     @Test
     void the_map_runs_and_draws_images_from_grps_in_game_memory() throws IOException {
         Path mapPath = Path.of(System.getProperty(MAP_PROPERTY));
-        byte[] mapData = MpqArchive.open(mapPath).readFile(SCENARIO_PATH);
+        byte[] mapData = MpqArchive.open(LocalFile.of(mapPath)).readFile(SCENARIO_PATH);
         MeleeGameSetup setup = MeleeGameSetup.createUseMapSettings(mapData, PLAYER_NAME, ScrRaceIds.TERRAN, 0, GameSpeed.FASTEST);
 
-        try (GameData gameData = GameData.loadFrom(ExternalInput.INSTALLATION.getPath(), TestWorkUtils.getCompute())) {
+        try (GameData gameData = GameData.loadFrom(LocalFolder.of(ExternalInput.INSTALLATION.getPath()), TestWorkUtils.getCompute())) {
             LiveGame live = new LiveGame(setup, SEED);
             ReplayRuntime runtime = LiveMapGameScenario.startLive(gameData, live, mapPath);
 
@@ -76,7 +78,7 @@ final class ClassicMapCheckTest {
 
             ClassicImageGraphics graphics = null;
 
-            for (ScrGamePlugin plugin : runtime.getGame().getPlugins()) {
+            for (ScrGamePlugin plugin : runtime.getGame().getGamePlugins().getPlugins()) {
                 if (plugin instanceof ClassicImageGraphics candidate) {
                     graphics = candidate;
                 }
@@ -93,7 +95,7 @@ final class ClassicMapCheckTest {
 
             Assertions.assertTrue(drawsFromMemory, "no image draws a GRP from game memory");
 
-            for (ScrGamePlugin plugin : runtime.getGame().getPlugins()) {
+            for (ScrGamePlugin plugin : runtime.getGame().getGamePlugins().getPlugins()) {
                 if (plugin instanceof ClassicConsoleGraphics console) {
                     ScrConsolePlacement placement = console.findConsolePlacement();
 
