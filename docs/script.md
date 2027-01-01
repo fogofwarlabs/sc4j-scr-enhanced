@@ -60,7 +60,7 @@ SC4J.bat tool scr-enhanced pack Map.scx --script my-map -o Out.sce
 `check` prints that the folder has no problems. `pack` writes the map with the script package and prints the file and the compatibility mark:
 
 ```text
-Packed 1 scripts and 0 resources into Out.sce.
+Packed into C:\maps\Out.sce: scripts 1, resources 0.
 The map is enhanced-only: the scripts change the game.
   main.js:5: CorePlayer.addMinerals or Player.addMinerals
 ```
@@ -116,7 +116,7 @@ The files and folders that a command names need no permission. The tools refuse 
 
 The options of `run`:
 
-- Without options `run` starts a Use Map Settings game. `--melee` starts a melee game against one computer of a random race.
+- Without options `run` starts a Use Map Settings game without the briefing of the map. `--melee` starts a melee game against one computer of a random race.
 - `--lan` hosts the game as a LAN game on UDP port 6118, which starts from its lobby by itself, so it runs with the rules of a multiplayer game (`game.settings.isMultiplayer()`, pause, cheats, saving). It needs the permission to use the network: always allow it in the launcher, or add `--allow network` before the mod id.
 - `--watch` packs the folder again after a change; the change loads when the map starts again.
 - `--inspect` lets DevTools debug the script (section 3.8). `run` refuses `--inspect` together with `--lan`.
@@ -125,18 +125,18 @@ The copy of the map goes to `<install>/userdata/mods/scr-enhanced/script-run/`; 
 
 ### 3.2 Running the tools from a clone
 
-In a clone of this repository the same commands run with Gradle, paths relative to the repository root:
+In a clone of this repository the same commands run with Gradle as `--tool <command> -- <arguments>`, paths relative to the repository root:
 
 ```powershell
-.\gradlew.bat runScriptTool --args="init my-map"
+.\gradlew.bat run --args="--tool init -- my-map"
 ```
 
 ```sh
-./gradlew runScriptTool --args="init my-map"
+./gradlew run --args="--tool init -- my-map"
 ```
 
-- The tools use the settings and files of the install that `installMod` uses, or of `build/sc4j-run` without one, and have every permission.
-- A build with an SC4J engine checkout makes the script host natives from the extracted wasmtime 50.0.3 C API release of this platform: name its folder with `-Psc4j.wasmtime.dir=<folder>` or the environment variable `SC4J_WASMTIME_DIR`. Without the natives `runScriptTool` fails.
+- The tools use the settings and files of the install that `installMod` uses, or of `build/sc4j-run` without one, and have every permission unless `--allow <permission>` before `--tool` names one.
+- With an SC4J engine checkout the tools need the wasmtime release that the [README](../README.md#build) names.
 
 ### 3.3 The script folder
 
@@ -151,7 +151,6 @@ In a clone of this repository the same commands run with Gradle, paths relative 
 
 - Only `manifest.json`, the `.js` files outside `resources/` and the files under `resources/` go into the map.
 - Hidden files and folders, whose names start with `.` (such as `.DS_Store` and `.git`), stay out of the map and do not count when `init` and `unpack` need an empty folder.
-- A `.js` file that names a source map file, as tsc writes it, takes the source map with it (section 3.7).
 
 ### 3.4 Editor completion
 
@@ -194,7 +193,7 @@ Every module can define hooks (section 4.1). Call `require` in shared code (sect
 
 ### 3.7 TypeScript
 
-Scripts can be written in TypeScript and compiled with `tsc` (checked with TypeScript 5.9). The map holds only the compiled JavaScript.
+Scripts can be written in TypeScript and compiled with `tsc` (checked with TypeScript 5.9).
 
 ```powershell
 SC4J.bat tool scr-enhanced init my-map --ts
@@ -263,38 +262,23 @@ export function give(player: Player, amount: number): void {
 }
 ```
 
-What works with target ES5 (tsc writes its helpers into each file):
+A new project uses target ES5, for which tsc writes its helpers into each file. Classes, destructuring, spread, optional chaining, enums, namespaces, generators, `async`/`await` and imports between modules, default imports included, work; `for...of` over `Map`, `Set` and strings needs `"downlevelIteration": true`. The runtime runs ECMAScript 2023, so targets up to ES2023 work too, and their output takes fewer steps (chapter 8) than the ES5 helpers.
 
-- classes with inheritance, `super`, getters and static members
-- arrow functions, template strings, rest and default parameters
-- `let` and `const`, also in loops with closures
-- destructuring with defaults and rest elements
-- spread in calls, arrays and objects
-- optional chaining `?.` and `??`
-- enums, const enums and namespaces
-- generators
-- `async` and `await` on the runtime's `Promise`; the jobs run as chapter 8 says
-- `for...of` over arrays; over `Map`, `Set` and strings with `"downlevelIteration": true`
-- imports between modules, default imports included
-
-What does not:
+What does not work:
 
 - `noEmitHelpers` leaves the helpers out, and the scripts fail with a `ReferenceError`. `importHelpers` loads them from a module `tslib`: copy `tslib.js` of the npm package `tslib` into the script folder.
 - `module` other than `commonjs`, `import()`, and the libraries of browsers and Node.js.
+- `mapRoot`: keep each `.js.map` file next to its `.js` file.
 
-The runtime runs ECMAScript 2023, so the output of a higher target, up to ES2023, keeps more of the source as it is and runs as well. It also takes fewer steps (chapter 8) than the helpers that tsc writes for ES5. A new project uses ES5.
+Errors in the log name the TypeScript file and line, relative to the project, such as `onFrame failed: Error: x (src/main.ts:12)`. This needs `"sourceMap": true` or `"inlineSourceMap": true`; without a source map an error names the compiled line (`main.js:72`). So does an error in a line that tsc adds on its own, such as a helper. `check` reports a source map file that a `.js` file names but that is missing or broken, and `pack` refuses it.
 
-Errors in the log name the TypeScript file and line, relative to the project, such as `onFrame failed: Error: x (src/main.ts:12)`. This needs `"sourceMap": true` or `"inlineSourceMap": true`; without a source map an error names the compiled line (`main.js:72`). A line that tsc adds on its own, such as a helper, has no TypeScript line: its error names the compiled line too. `check` reports a source map file that a `.js` file names but that is missing or broken, and `pack` refuses it.
-
-`pack` keeps only the lines of each source map: one entry per line, no names, no columns, no source contents, so the map and its replays stay small. `run` keeps the whole source map for DevTools. A protected map holds none (chapter 7).
-
-`mapRoot` is not supported: keep each `.js.map` file next to its `.js` file.
+`pack` keeps only the lines of each source map, without names, columns and source contents. `run` keeps the whole source map for DevTools.
 
 ### 3.8 DevTools
 
 Chrome or Edge DevTools can debug the script of a running game: a console with completion, object previews and the script's log, the scripts in the Sources panel, breakpoints and stepping.
 
-DevTools is off unless `run` starts the game with `--inspect`. The port is 9339; `--inspect=<port>` picks another. Only this computer reaches it.
+DevTools is off unless `run` starts the game with `--inspect`. The port is 9339; `--inspect=<port>` picks another.
 
 ```powershell
 SC4J.bat tool scr-enhanced run Map.scx --script my-map --inspect
@@ -312,7 +296,7 @@ To open it:
 2. Choose Configure and add `127.0.0.1:9339`.
 3. Click inspect under the target `SC:R Enhanced script`.
 
-The log `<install>/userdata/logs/scr-enhanced/sc4j.log` also has the address of the DevTools window (`devtools://devtools/bundled/js_app.html?...`); paste it into the address bar to open it directly.
+The log (section 3.6) also has the address of the DevTools window (`devtools://devtools/bundled/js_app.html?...`); paste it into the address bar to open it directly.
 
 Console code runs between frames, at the frame start after `onFrame`. Its context decides what it may do (section 4.2); pick the context in the context menu at the top of the Console panel.
 
@@ -320,7 +304,7 @@ Console code runs between frames, at the frame start after `onFrame`. Its contex
 |---|---|
 | single player, also `run` without `--lan` | `Shared code` (the default): may change the game and the script's variables; `Local code` |
 | replay | `Local code` only: the shared-only functions throw |
-| multiplayer | none: DevTools does not attach to the game, so a debugger can never make the games of the players differ |
+| multiplayer | none: DevTools does not attach to the game |
 
 What the console has:
 
@@ -329,7 +313,7 @@ What the console has:
 - `modules`: the top level of each loaded module by file name, such as `modules['bonus.js'].count`.
 - Assigning a top-level name of the script, such as `score = 10`, changes it in shared code and throws a `TypeError` in local code.
 - Objects expand. A unit, player, type or position shows its name (`Unit 12`, `Player 0`) and the values of its `get`, `is` and `has` methods.
-- `log.info`, `log.warn`, `log.error` and the script's errors appear in the console, an error with its file and line. The error texts are those of QuickJS.
+- `log.info`, `log.warn`, `log.error` and the script's errors appear in the console, an error with its file and line.
 - A line has the step limit of one call (chapter 8). A line over the limit ends with an error; the script runs on.
 
 The debugger:
@@ -342,7 +326,7 @@ The debugger:
 What it does not have:
 
 - No column breakpoints, no Restart frame, no editing of the scripts, no profiler.
-- Console code waits while the game runs no frame: while the game menu pauses the game, or while a replay is paused. After 5 seconds DevTools shows an error. While the debugger is paused, console code runs at once.
+- Console code waits while the game runs no frame: while the game menu pauses the game, or while a replay is paused. After 5 seconds DevTools shows an error.
 - While you type, DevTools previews names and property reads only; it calls no function.
 - In local code, changing an object of the script, such as `state.score = 1`, or calling a function that does is not refused. As in the local hooks, do not change what shared code reads (section 4.4).
 - The replay of a game whose console changed the game does not have those changes.
@@ -424,7 +408,7 @@ A damage amount the hook lowers, to 0 too, still takes at least half a hit point
 | May | change the game, add timers, create channels and buttons, draw random numbers, load modules | read the game, use `local`, draw, move the local screen, lock the local camera input, send over channels |
 | May not | use `local` (throws a `TypeError`) | change the game, add or cancel timers, create channels, draw random numbers, load modules (each throws a `TypeError`) |
 
-A member marked `Shared code only.` or `Local code only.` in the declarations throws a `TypeError` on the other side; `Only in onRender.` throws outside `onRender`. A member that changes the game also throws a `TypeError` inside a decision hook, where the game is read-only. [Enhanced Script API](script-api.md) lists the markers of each interface.
+The declarations mark where a member works; [Enhanced Script API](script-api.md#12-markers) explains the markers and lists them for each interface. A decision hook is shared code with the game read-only: a member that changes the game throws a `TypeError` there.
 
 ### 4.3 From local input to shared code
 
@@ -463,6 +447,7 @@ Shared code must give the same result on every game, or the games split.
 - There is no `Date` and no clock. Count frames: `game.getFrame()`, `game.getElapsedTime()`, timers.
 - Local code must not change a variable that shared code reads. Pass local input to shared code through a channel.
 - When the game goes back to an earlier frame, the local hooks after it run again in the same order, so the local variables come back. Their logs, channel sends, camera moves and pause requests are not repeated. `onRender` runs for shown frames only.
+- Do not keep state in `onRender`: what it writes is lost when the game goes back.
 - Sprite and image slots can differ between players: the pools also hold the buildings each player remembers in the fog of war. Shared code may show sprites and images but must not let their ids decide the game.
 - `local.*` and the local selection differ between players; they are local code only.
 - `Math` gives the same results on every machine, and the step limit (chapter 8) counts the same steps on every machine: a shared call reaches it at the same point on every game.
@@ -473,7 +458,6 @@ Shared code must give the same result on every game, or the games split.
 - An error that a hook, timer or handler does not catch ends that call only, and is logged with the call, the error and its line, such as `onFrame failed: TypeError: cannot read property 'x' of null (main.js:12)`. The error texts are those of QuickJS.
 - A shared call that reaches the step limit or the fuel limit, or runs out of memory (chapter 8), stops the script for the rest of the game: `onFrame reached the step limit; the script stopped.`
 - A local call that reaches one of them ends that call only; an `onRender` call that reaches one draws nothing.
-- Recursion deeper than the stack allows throws a `RangeError` (`Maximum call stack size exceeded`), which the script can catch.
 
 ## 5. How-to
 
@@ -754,7 +738,7 @@ game.every(Time.fromSeconds(5), () => {
 
 Result: every 5 seconds each Ghost plays its spell animation.
 
-- `unit.playAnimation(Animation.CastSpell)` plays an iscript animation as an order does, with the opcodes it has: an attack animation attacks the unit's target. A sprite in a section that must not be broken keeps its animation, and the unit's orders play their own animations again when their state changes. `Init` and `Death` are refused. Shared code only.
+- `unit.playAnimation(Animation.CastSpell)` plays an iscript animation as an order does, with the opcodes it has: an attack animation attacks the unit's target. A sprite in a section that must not be broken keeps its animation, and the unit's orders play their own animations again when their state changes. `Init` and `Death` throw a `RangeError`. Shared code only.
 - `game.createEffect(spriteType, position)` creates a sprite that lives as long as its image scripts run; a looping effect never ends by itself. `sprite.remove()` removes the sprite of an effect, its images first, and returns `false` for the sprite of a unit or a bullet. Shared code only.
 - `image.setFrame(frame)` draws a frame until the image's own frame changes; `image.holdFrame(frame)` keeps it while the image's iscript runs on, until `holdFrame(null)`. Both change only what is drawn. The frame includes the direction (`image.getDirection()`), and the image's graphics must have it.
 - The selection circle, its vertical offset and the health bar width of a sprite type can be set: `spriteType.setSelectionCircle(size)` (0 to 9), `setSelectionCircleOffset(pixels)`, `setHealthBarWidth(pixels)`. A circle takes them when it is shown, a bar when it is drawn. Shared code only.
@@ -790,13 +774,15 @@ The layout:
 - `teamColor`: a picture of the same size whose alpha says how strongly a pixel takes the owner's color. `shadow`: a picture of the same size whose alpha is the shadow.
 - `sd`: a GRP of the same frames, drawn in SD instead of the picture in the tileset palette.
 
-A sheet works where a GRP and anims do: `display.images.replace(type, {sheet})`, `replaceUnit`, `image.replaceGraphics`. SD draws the frames in the map's tileset palette; HD and HD2 draw an anim built when the sheet is first drawn.
+A sheet works where a GRP and anims do: `display.images.replace(type, {sheet})`, `replaceUnit`, `image.replaceGraphics`. SD draws the frames in the map's tileset palette; HD and HD2 draw the frames of the picture, compressed when the sheet is first drawn.
 
 `frameSets` lets a sheet follow a script with more frame sets than it has: for each frame set the image's iscript plays, the frame set of the sheet that draws it. In the example a sheet of a walking unit with four frame sets replaces the Marine, whose iscript plays thirteen.
 
 `replace` and `replaceUnit` take options for the shadow and the remains, `null` to draw nothing:
 
 ```js
+const soldier = game.map.resources.getSheet('units/soldier.png', {frameWidth: 64, frameHeight: 64, directions: 17});
+
 display.images.replace(UnitType.TerranMarine.getFlingyType().getSprite().getImage(), null, {remains: null});
 
 defineHooks({
@@ -804,7 +790,7 @@ defineHooks({
         const unit = event.getUnit();
 
         if (unit.exists() && unit.getType() === UnitType.TerranMarine) {
-            display.images.replaceUnit(unit, {sheet: soldier}, {shadow: null, remains: null});
+            display.images.replaceUnit(unit, {sheet: soldier, frameSets: [0, 0, 1, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3]}, {shadow: null, remains: null});
         }
     }
 });
@@ -950,7 +936,7 @@ function onStart() {
 Result: at the next trigger step the top left 96 by 96 tiles show the tile of group 12, index 0, as on a map that had them from the start.
 
 - `game.map.terrain` changes the tiles of the map in shared code. The changes apply together at the next trigger step.
-- `setTile(tileX, tileY, tile)` sets one tile. `setTiles(left, top, width, height, tiles)` sets a rectangle in one call, from Tiles or tile ids row by row; a 96 by 96 rectangle costs one call.
+- `setTile(tileX, tileY, tile)` sets one tile. `setTiles(left, top, width, height, tiles)` sets a rectangle in one call, from Tiles or tile ids row by row.
 - `fillTiles` and `copyTiles` take a location, or a rectangle of tiles (`left, top, width, height`). A rectangle that leaves the map throws a `RangeError` and changes nothing.
 - Ground units on tiles that became unwalkable move to the nearest free walkable ground and start their current order again, so a moving unit keeps moving to its target. Buildings stay.
 - `terrain.creep.fillTiles(left, top, width, height)` or `fillTiles(location)` adds creep to every tile of the area that can take it, as a finished building does under its footprint, and returns the number of tiles that took creep.
@@ -964,7 +950,7 @@ game.map.terrain.replaceTileImage(game.map.tileset.getTile(12, 0), game.map.reso
 Result: every tile that shows the megatile of that tile draws `resources/tiles/wall.png`.
 
 - Every tile that shows the same megatile shows the picture; pick a tile the map does not use elsewhere, then place it with `setTile`.
-- The picture is 32, 64 or 128 pixels square (any multiple of 32). HD and HD2 draw it stretched over the tile with its alpha, over the installed tile; SD draws its opaque pixels in the tileset palette.
+- The picture is 32, 64 or 128 pixels square for SD, HD2 or HD detail; a side that is not a multiple of 32 throws a `RangeError`. HD and HD2 draw it stretched over the tile with its alpha, over the installed tile; SD draws its opaque pixels in the tileset palette.
 - The picture changes only what is drawn: walkability, buildability and sight stay those of the tile.
 
 ### 5.16 Make the map dark
@@ -1007,7 +993,7 @@ function onLocalFrame() {
 }
 ```
 
-Result: the player cannot move the camera, and the screen stays at 1024, 768.
+Result: the player cannot move the camera, and the top left of the screen stays at 1024, 768.
 
 - `local.setCameraInputEnabled(input, enabled)` lets a kind of camera input move the camera or locks it: `CameraInput.EdgeScroll` (with the drag panning of `/pan`), `KeyScroll`, `Minimap`, `Hotkeys` (stored screen positions, the last alert, the active unit, control groups, the portrait) and `Zoom`. `local.isCameraInputEnabled(input)` tells which.
 - It works in local code only and locks only this machine's camera; a call in every player's local code locks every player.
@@ -1074,9 +1060,7 @@ Result: in a single-player game the Pause key pauses the game and resumes it, an
 
 ## 6. API reference
 
-The upper API is a set of globals over objects: units, players, types. The lower API `core` works on ids and raw values; the upper API is built on it, and scripts may call both.
-
-[Enhanced Script API](script-api.md) lists every global and interface with a one-line description and its markers. The members, their parameters and their errors are declared in [`scr-enhanced.d.ts`](../src/mod/resources/org/fogofwarlabs/sc4j/screnhanced/script/scr-enhanced.d.ts) and [`core.d.ts`](../src/mod/resources/org/fogofwarlabs/sc4j/screnhanced/script/core.d.ts); `init` copies both into every new script folder.
+[Enhanced Script API](script-api.md) lists the globals and interfaces of the upper API and of the lower API `core`. The members, their parameters and their errors are in `scr-enhanced.d.ts` and `core.d.ts`, which `init` copies into every new script folder.
 
 ## 7. Map protection
 
@@ -1104,7 +1088,7 @@ SC4J.bat tool scr-enhanced trace Protected.json --at main.js:3
 SC4J.bat tool scr-enhanced trace Protected.json --log sc4j.log
 ```
 
-`trace` may not read the log of SC:R Enhanced in the SC4J folder: copy `<install>/userdata/logs/scr-enhanced/sc4j.log` to another folder first and name the copy.
+`trace` may not read the log in the SC4J folder (section 3.6): copy it to another folder first and name the copy.
 
 `trace` prints the original location, such as `main.js:5`. For TypeScript it prints the TypeScript file and line, such as `src/main.ts:12`, or the compiled line for a line that tsc added on its own.
 
@@ -1114,12 +1098,12 @@ SC4J.bat tool scr-enhanced trace Protected.json --log sc4j.log
 - Undeclared names: an assignment to a name that neither the module nor a global declares (`count = 0` without `let`, `const` or `var`) makes it a top-level variable of the module, as a property set on the module's top-level `this` does; other modules do not see it. In strict code it throws a `ReferenceError` instead.
 - Reserved names: names that start with `__sc4j` belong to the runtime. A module that declares one at its top level or assigns one without declaring it does not load, and `check` reports it.
 - Promises: `Promise` works. Its jobs (`then`, `catch`, `finally`) run when the call into the script that queued them returns (the loading, a hook, a timer or a channel handler), within the same step limit. Promises do not wait for time: use `game.after`.
-- Globals: no `eval`, no `Function` from strings, no `Date`, no `WeakRef` or `FinalizationRegistry`, no `setTimeout` or other timers.
-- Step limit: each call into the script (loading, a frame, a decision, a local input, a local frame, a render) may take 500,000 steps. A step is a function call or a jump of the code (a loop test, the end of a loop body, a branch), or an element that some built-in functions visit; a short loop iteration takes two steps. That is about 250,000 iterations of a short loop, or about 160,000 iterations of a loop that calls a small function: a pass over every tile of a large map with a call per tile can take a whole frame. Use lookup tables instead of calls in such passes, and spread long work over frames with timers. A single built-in call that runs very long, such as sorting a huge array, reaches the fuel limit and ends the same way; the fuel limit can differ between machines near its edge.
-- Heavy calls: a hook, a timer, a handler or the loading that uses more than half of the step limit or of the fuel limit writes a warning to the log and the DevTools console, at most once every 240 frames (10 seconds at Fastest) for each call of a module and each limit: `main.js: onFrame used 62% of the step limit.` Timers and channel handlers are named by their function, such as `timer spawnWave`, an anonymous one by its line, such as `Timer (main.js:6)`. The warning only logs; spread such work over frames before it reaches the limit.
-- Recursion: calls nest at least 10,000 deep for ordinary functions, plain calls and calls through built-in functions such as `map` or `Reflect.apply` alike. Deeper recursion throws a `RangeError`.
-- Memory: the scripts of a game share 64 MiB; near the limit the memory in use can differ between machines. A shared call that allocates past it stops the script: `onFrame ran out of memory; the script stopped.` A local call that allocates past it ends with `InternalError: out of memory`, and the script keeps running. The script cannot catch this error.
-- Terrain: buildings stay when the tiles under them change; nothing moves or removes a building that stands on tiles that became unbuildable. Computer players keep planning with the regions of the terrain the game started with, also in a game loaded from a save.
+- Globals: no `eval`, no `Function` from strings, no `Date`, no `WeakRef` or `FinalizationRegistry`, no `setTimeout` or other timers, no Java access.
+- Step limit: each call into the script (loading, a frame, a decision, a local input, a local frame, a render) may take 500,000 steps. A step is a function call or a jump of the code (a loop test, the end of a loop body, a branch), or an element that some built-in functions visit; a short loop iteration takes two steps. That is about 250,000 iterations of a short loop, or about 160,000 iterations of a loop that calls a small function: a pass over every tile of a large map with a call per tile can take a whole frame. Use lookup tables instead of calls in such passes, and spread long work over frames with timers. A single built-in call that runs very long, such as sorting a huge array, reaches the fuel limit and ends the same way (section 4.5).
+- Heavy calls: a hook, a timer, a handler or the loading that uses more than half of the step limit or of the fuel limit writes a warning to the log and the DevTools console, at most once every 240 frames (10 seconds at Fastest) for each call of a module and each limit: `main.js: onFrame used 62% of the step limit.` Timers and channel handlers are named by their function, such as `timer spawnWave`, an anonymous one by its line, such as `Timer (main.js:6)`.
+- Recursion: calls nest at least 10,000 deep for ordinary functions, plain calls and calls through built-in functions such as `map` or `Reflect.apply` alike. Deeper recursion throws a `RangeError` (`Maximum call stack size exceeded`), which the script can catch.
+- Memory: the scripts of a game share 64 MiB. A call that allocates past it ends as section 4.5 says: a shared call with `onFrame ran out of memory; the script stopped.`, a local call with `InternalError: out of memory`. The script cannot catch this error.
+- Terrain: a building stays when the tiles under it become unbuildable. Computer players keep planning with the regions of the terrain the game started with, also in a game loaded from a save.
 - Script buttons: at most 256 per game.
 - Types of your own: 256 image types, 256 sprite types and 128 flingy types per game. A sheet's canvas is at most 255 by 255 map pixels, a picture at most 4096 by 4096 pixels, and the graphics made of a map's sheets at most 256 MiB, one byte per texel and layer of each distinct frame they show (frames no graphics shows take nothing).
 - Effects take sprite, image and effect slots that spells and dust use too; `createEffect` returns `null` when they are full.
@@ -1133,13 +1117,7 @@ A map is `enhanced-only` or `compatible`:
 - `enhanced-only`: the scripts change the game, so the map plays correctly only in SC:R Enhanced. `pack` writes it with the extension `.sce`, the same MPQ format as `.scm` and `.scx`; the scenario keeps its original or expansion version. StarCraft: Remastered and the SC:R mod do not list `.sce` files.
 - `compatible`: the scripts only add graphics and conveniences, which StarCraft: Remastered and the SC:R mod do not run; the map plays the same there. It keeps `.scm` or `.scx`.
 
-The mark comes from `--compatibility`, else from `"compatibility"` in `manifest.json`, else it is `auto`: `pack` scans the scripts and picks one. `pack` prints the file it wrote, the mark and its reasons:
-
-```text
-Packed 1 scripts and 0 resources into Out.sce.
-The map is enhanced-only: the scripts change the game.
-  main.js:12: Player.setMinerals
-```
+The mark comes from `--compatibility`, else from `"compatibility"` in `manifest.json`, else it is `auto`: `pack` scans the scripts and picks one. `pack` prints the mark, and for `auto` its reasons: at most five uses and five warnings, then the number of the others (section 2.3).
 
 The scan:
 

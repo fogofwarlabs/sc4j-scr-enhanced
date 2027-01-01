@@ -24,7 +24,7 @@ import org.fogofwarlabs.sc4j.scr.game.trigger.ScrTriggerContext;
 import org.fogofwarlabs.sc4j.scr.game.unit.UnitPool;
 import org.fogofwarlabs.sc4j.scr.game.visibility.MapVisibility;
 import org.fogofwarlabs.sc4j.screnhanced.save.ExtendedSaveLayout;
-import org.fogofwarlabs.sc4j.screnhanced.script.runtime.ScriptRuntime;
+import org.fogofwarlabs.sc4j.screnhanced.script.runtime.MapScript;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -36,9 +36,9 @@ import java.util.Arrays;
  * holds, in a {@link DataOutputStream}:
  * <ol>
  * <li>the format {@value #FORMAT}, the mod and engine versions of the script host ({@link ScriptHost#getModVersion()},
- * {@link ScriptHost#getEngineVersion()}) and the runtime's digest ({@link ScriptRuntime#computeSaveIdentity()}), which a load must match;</li>
+ * {@link ScriptHost#getEngineVersion()}) and the map script's digest ({@link MapScript#computeSaveIdentity()}), which a load must match;</li>
  * <li>the leading block, read before the pool parts of the saved game: the graphics log of the script and its played sound files
- * ({@link ScriptRuntime#writeSavedGraphics}), and the tables the script and EUD writes change, as a state snapshot of the table subject: the
+ * ({@link MapScript#writeSavedGraphics}), and the tables the script and EUD writes change, as a state snapshot of the table subject: the
  * content tables of the engine game, the requirements, the game speed, the host button sets, the damage overlay counts of the game data, the
  * live unit strengths, the flee distances and damage multipliers, the mineral, gas and supply costs of the cost tests, the cheat flags but
  * {@link GameCheats#KEPT_FLAGS}, which a loaded game keeps from the game before it, and, in its local section, the stat text overrides, the fog
@@ -210,7 +210,7 @@ final class ScriptSaveState {
         public void writeLocalSnapshot(@NotNull StateSnapshotWriter writer) {
             PlayerColorRows rows = super.game.getPlayerTable().getPlayerColorRows();
 
-            super.game.getInterfaceLink().getStatTextOverrides().writeLocalSnapshot(writer);
+            super.game.getLocalClient().getStatTextOverrides().writeLocalSnapshot(writer);
             writer.writeInt(super.game.getGameContext().getVisibleFogLevel());
 
             if (writer.writePresence(rows)) {
@@ -228,7 +228,7 @@ final class ScriptSaveState {
         public void readLocalSnapshot(@NotNull StateSnapshotReader reader) throws IOException {
             PlayerColorRows rows = super.game.getPlayerTable().getPlayerColorRows();
 
-            super.game.getInterfaceLink().getStatTextOverrides().readLocalSnapshot(reader);
+            super.game.getLocalClient().getStatTextOverrides().readLocalSnapshot(reader);
             super.game.getGameContext().setVisibleFogLevel(reader.readInt());
 
             if (reader.readPresence(rows, "player color rows")) {
@@ -251,7 +251,11 @@ final class ScriptSaveState {
             MapVisibility visibility = this.findVisibility();
 
             super.game.getEngineGame().getContent().contributeStateHash(hash, StateScope.SHARED);
-            hash.mix(speed == null ? 0 : speed.computeStateHash(0));
+            hash.mixBoolean(speed != null);
+
+            if (speed != null) {
+                speed.contributeStateHash(hash);
+            }
 
             if (strengths != null) {
                 hash.mixArray(strengths.getLiveStrengths());
@@ -398,17 +402,17 @@ final class ScriptSaveState {
      * @throws IllegalStateException if the state refers to an object that cannot be saved
      */
     byte @NotNull [] capture() {
-        ScriptRuntime runtime = this.plugin.getRuntime();
-        ScriptHost host = runtime.getHost();
+        MapScript script = this.plugin.getScript();
+        ScriptHost host = script.getHost();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
 
         try (DataOutputStream output = new DataOutputStream(bytes)) {
             output.writeInt(FORMAT);
             output.writeUTF(host.getModVersion());
             output.writeUTF(host.getEngineVersion());
-            output.write(runtime.computeSaveIdentity());
+            output.write(script.computeSaveIdentity());
 
-            runtime.writeSavedGraphics(output);
+            script.writeSavedGraphics(output);
             StateSnapshot.capture(new TableSubject(this.game)).write(output);
 
             byte[] trailing = this.captureTrailing();
@@ -423,7 +427,7 @@ final class ScriptSaveState {
     }
 
     /**
-     * Reads the leading block of the state part: checks the format, the versions ({@link #checkSaver}) and the runtime's digest, replays the
+     * Reads the leading block of the state part: checks the format, the versions ({@link #checkSaver}) and the map script's digest, replays the
      * graphics log and the played sound files, and restores the tables.
      *
      * @param part the bytes of the part
@@ -431,13 +435,13 @@ final class ScriptSaveState {
      * @throws IOException if the part is malformed, of another format, version or build, or does not fit the game
      */
     byte @NotNull [] readLeading(byte @NotNull [] part) throws IOException {
-        ScriptRuntime runtime = this.plugin.getRuntime();
-        ScriptHost host = runtime.getHost();
+        MapScript script = this.plugin.getScript();
+        ScriptHost host = script.getHost();
 
         try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(part))) {
             readSaver(input, host);
 
-            byte[] expectedIdentity = runtime.computeSaveIdentity();
+            byte[] expectedIdentity = script.computeSaveIdentity();
             byte[] identity = new byte[expectedIdentity.length];
 
             input.readFully(identity);
@@ -446,7 +450,7 @@ final class ScriptSaveState {
                 throw Exceptions.newIOException("The saved game's script was saved by another build of SC:R Enhanced {0}.", host.getModVersion());
             }
 
-            runtime.replaySavedGraphics(input);
+            script.replaySavedGraphics(input);
             StateSnapshot.read(input).restore(new TableSubject(this.game));
 
             int trailingSize = input.readInt();

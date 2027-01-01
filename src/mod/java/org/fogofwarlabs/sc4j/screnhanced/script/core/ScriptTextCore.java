@@ -2,6 +2,8 @@ package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
 import org.fogofwarlabs.sc4j.engine.script.ScriptCall;
 import org.fogofwarlabs.sc4j.engine.script.ScriptException;
+import org.fogofwarlabs.sc4j.engine.script.ScriptNamespace;
+import org.fogofwarlabs.sc4j.engine.script.ScriptRefusalException;
 import org.fogofwarlabs.sc4j.scr.data.format.text.LegacyTextUtils;
 import org.fogofwarlabs.sc4j.scr.game.presentation.MessageLines;
 import org.fogofwarlabs.sc4j.scr.game.presentation.StatTextOverrides;
@@ -31,10 +33,10 @@ final class ScriptTextCore {
      */
     private static final int MAXIMUM_STRING_ID = 0xFFFF;
 
-    /**
-     * The largest next-line value, a byte.
-     */
-    private static final int MAXIMUM_NEXT_LINE = 0xFF;
+    private static int readLine(@NotNull ScriptCall call) throws ScriptException {
+        return ScriptCoreUtils.requireId("message line", call.getInt(0), MessageLines.LINE_COUNT);
+    }
+
 
     private final @NotNull ScriptGame scriptGame;
 
@@ -52,12 +54,12 @@ final class ScriptTextCore {
      *
      * @param namespace the namespace
      */
-    void defineStrings(@NotNull ScriptCoreNamespace namespace) {
-        namespace.define("setStatText", 2, call -> {
+    void defineStrings(@NotNull ScriptNamespace namespace) {
+        namespace.defineFunction("setStatText", 2, call -> {
             int id = call.getInt(0);
 
             if (id < 1 || id > MAXIMUM_STRING_ID) {
-                throw ScriptCoreException.newRangeError("The stat_txt string id {0} is not from 1 to {1}.", id, MAXIMUM_STRING_ID);
+                throw ScriptRefusalException.newRangeError("The stat_txt string id {0} is not from 1 to {1}.", id, MAXIMUM_STRING_ID);
             }
 
             this.getOverrides().set(id, call.isNull(1) || call.isUndefined(1) ? null : call.getString(1));
@@ -71,8 +73,8 @@ final class ScriptTextCore {
      *
      * @param namespace the namespace
      */
-    void defineMessages(@NotNull ScriptCoreNamespace namespace) {
-        namespace.define("clear", 0, call -> {
+    void defineMessages(@NotNull ScriptNamespace namespace) {
+        namespace.defineFunction("clear", 0, call -> {
             MessageLines lines = this.getMessageLines();
 
             for (int line = 0; line < MessageLines.LINE_COUNT; line++) {
@@ -81,13 +83,13 @@ final class ScriptTextCore {
 
             return null;
         });
-        namespace.define("getLineCount", 0, call -> (double) MessageLines.LINE_COUNT);
-        namespace.define("getLine", 1, call -> {
+        namespace.defineFunction("getLineCount", 0, call -> (double) MessageLines.LINE_COUNT);
+        namespace.defineFunction("getLine", 1, call -> {
             byte[] text = this.getMessageLines().getLine(readLine(call));
 
             return LegacyTextUtils.decode(text, 0, text.length);
         });
-        namespace.define("setLine", 2, call -> {
+        namespace.defineFunction("setLine", 2, call -> {
             int line = readLine(call);
             byte[] text = call.getString(1).getBytes(StandardCharsets.UTF_8);
             int length = Math.min(text.length, MessageLines.LINE_SIZE - 1);
@@ -101,13 +103,9 @@ final class ScriptTextCore {
 
             return null;
         });
-        namespace.define("getNextLine", 0, call -> (double) this.getMessageLines().getNextLine());
-        namespace.define("setNextLine", 1, call -> {
-            int value = call.getInt(0);
-
-            if (value < 0 || value > MAXIMUM_NEXT_LINE) {
-                throw ScriptCoreException.newRangeError("The next line {0} is not from 0 to {1}.", value, MAXIMUM_NEXT_LINE);
-            }
+        namespace.defineFunction("getNextLine", 0, call -> (double) this.getMessageLines().getNextLine());
+        namespace.defineFunction("setNextLine", 1, call -> {
+            int value = ScriptCoreUtils.requireId("next line", call.getInt(0), ScriptCoreUtils.BYTE_MAXIMUM + 1);
 
             this.getMessageLines().setNextLine(value);
 
@@ -115,15 +113,11 @@ final class ScriptTextCore {
         });
     }
 
-    private static int readLine(@NotNull ScriptCall call) throws ScriptException {
-        return ScriptCoreUtils.requireId("message line", call.getInt(0), MessageLines.LINE_COUNT);
-    }
-
     private @NotNull MessageLines getMessageLines() {
-        return this.scriptGame.getGame().getInterfaceLink().getMessageLines();
+        return this.scriptGame.getGame().getLocalClient().getMessageLines();
     }
 
     private @NotNull StatTextOverrides getOverrides() {
-        return this.scriptGame.getGame().getInterfaceLink().getStatTextOverrides();
+        return this.scriptGame.getGame().getLocalClient().getStatTextOverrides();
     }
 }

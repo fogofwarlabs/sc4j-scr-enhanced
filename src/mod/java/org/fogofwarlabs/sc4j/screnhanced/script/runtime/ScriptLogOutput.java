@@ -5,7 +5,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Receives the messages of a script runtime: the messages of the scripts' {@code log} and the runtime's own warnings and errors.
+ * Receives the messages of a map script: the messages of the scripts' {@code log} and the warnings and errors of the map script.
  */
 @FunctionalInterface
 public interface ScriptLogOutput {

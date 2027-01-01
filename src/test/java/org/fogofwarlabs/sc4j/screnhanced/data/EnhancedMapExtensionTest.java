@@ -14,7 +14,7 @@ import java.util.List;
  */
 final class EnhancedMapExtensionTest {
     @Test
-    void the_scr_mod_takes_the_declared_map_extension() {
+    void the_scr_mod_accepts_the_declared_map_extension() {
         Assertions.assertEquals(List.of(".sce"), ScrDataExtensionUtils.getExtraMapFileExtensions());
         Assertions.assertTrue(FileBrowserScreen.isMapFile(LocalFile.of(Path.of("Arena.sce"))));
         Assertions.assertTrue(FileBrowserScreen.isMapFile(LocalFile.of(Path.of("maps", "ARENA.SCE"))));

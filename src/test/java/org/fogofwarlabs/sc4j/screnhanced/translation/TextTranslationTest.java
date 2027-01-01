@@ -49,6 +49,7 @@ final class TextTranslationTest {
         return new ScrKeyInput(virtualKey, pressed, NO_MODIFIERS);
     }
 
+
     @Test
     void present_chat_should_ask_once_with_the_chat_context_on_every_surface_and_kind() {
         RecordingTranslator translator = new RecordingTranslator();
@@ -209,7 +210,7 @@ final class TextTranslationTest {
     void shows_original_texts_should_follow_the_held_key() {
         OriginalTextKey key = new OriginalTextKey();
         LocalInterfaceState localInterface = new LocalInterfaceState();
-        OriginalTextKeyExtension.Plugin plugin = new OriginalTextKeyExtension.Plugin(key, localInterface, () -> false);
+        OriginalTextKeyPlugin plugin = new OriginalTextKeyPlugin(key, localInterface, () -> false);
         TextTranslation translation = new TextTranslation(new RecordingTranslator(), CONTEXTS, key, true, true);
 
         localInterface.setChatMode(CLOSED_CHAT_MODE);
@@ -227,7 +228,7 @@ final class TextTranslationTest {
     void shows_original_texts_should_be_false_while_the_chat_line_is_open() {
         OriginalTextKey key = new OriginalTextKey();
         LocalInterfaceState localInterface = new LocalInterfaceState();
-        OriginalTextKeyExtension.Plugin plugin = new OriginalTextKeyExtension.Plugin(key, localInterface, () -> false);
+        OriginalTextKeyPlugin plugin = new OriginalTextKeyPlugin(key, localInterface, () -> false);
         TextTranslation translation = new TextTranslation(new RecordingTranslator(), CONTEXTS, key, true, true);
 
         localInterface.setChatMode(CLOSED_CHAT_MODE);
@@ -246,7 +247,7 @@ final class TextTranslationTest {
         OriginalTextKey key = new OriginalTextKey();
         LocalInterfaceState localInterface = new LocalInterfaceState();
         boolean[] ended = {false};
-        OriginalTextKeyExtension.Plugin plugin = new OriginalTextKeyExtension.Plugin(key, localInterface, () -> ended[0]);
+        OriginalTextKeyPlugin plugin = new OriginalTextKeyPlugin(key, localInterface, () -> ended[0]);
         TextTranslation translation = new TextTranslation(new RecordingTranslator(), CONTEXTS, key, true, true);
 
         localInterface.setChatMode(CLOSED_CHAT_MODE);
@@ -257,10 +258,29 @@ final class TextTranslationTest {
     }
 
     @Test
+    void shows_original_texts_should_be_false_once_the_game_of_the_held_key_closed() {
+        OriginalTextKey key = new OriginalTextKey();
+        LocalInterfaceState closedInterface = new LocalInterfaceState();
+        LocalInterfaceState localInterface = new LocalInterfaceState();
+        OriginalTextKeyPlugin closed = new OriginalTextKeyPlugin(key, closedInterface, () -> false);
+        OriginalTextKeyPlugin plugin = new OriginalTextKeyPlugin(key, localInterface, () -> false);
+        TextTranslation translation = new TextTranslation(new RecordingTranslator(), CONTEXTS, key, true, true);
+
+        localInterface.setChatMode(CLOSED_CHAT_MODE);
+        plugin.onKeyInput(createKeyInput(OriginalTextKey.VIRTUAL_KEY, true));
+        closed.close();
+
+        Assertions.assertTrue(translation.showsOriginalTexts(), "The close of another game leaves the key held.");
+
+        plugin.close();
+
+        Assertions.assertFalse(translation.showsOriginalTexts());
+    }
+
+    @Test
     void translate_map_text_should_ask_once_per_text_and_answer_once_the_translation_came() {
         RecordingTranslator translator = new RecordingTranslator();
         TextTranslation translation = new TextTranslation(translator, CONTEXTS, new OriginalTextKey(), false, true);
-
         TextTranslation.Answer first = translation.translateMapText("Defend the base", TARGET);
         TextTranslation.Answer second = translation.translateMapText("Defend the base", TARGET);
 
@@ -281,7 +301,6 @@ final class TextTranslationTest {
     void digit_runs_share_one_template_translation() {
         RecordingTranslator translator = new RecordingTranslator();
         TextTranslation translation = new TextTranslation(translator, CONTEXTS, new OriginalTextKey(), false, true);
-
         TextTranslation.Answer third = translation.translateMapText("Wave 3 - 120 seconds left", TARGET);
 
         Assertions.assertNotNull(third);
@@ -291,7 +310,7 @@ final class TextTranslationTest {
 
         Assertions.assertEquals("웨이브 3 - 120초 남음", third.findTranslatedText());
         Assertions.assertEquals("웨이브 4 - 119초 남음", translation.presentMapText("Wave 4 - 119 seconds left", TARGET),
-                                "A text with other numbers takes the translated template at once.");
+                                "A text with other numbers uses the translated template at once.");
         Assertions.assertEquals(1, translator.getRequests().size());
     }
 
@@ -363,7 +382,7 @@ final class TextTranslationTest {
         Assertions.assertEquals("\u0013\u0004:+: \u001FWave: \u00041 \u0002| \u0011Era: \u0004Ancient \u0002| \u0007Total value: \u0004450 \u0002| " +
                                 "\u0010Culture: \u00042 \u0002| \u0008Enemies: \u000412/300 \u0004:+:",
                                 translation.presentMapText(changed, TARGET),
-                                "A row with other values takes the translated template.");
+                                "A row with other values uses the translated template.");
         Assertions.assertEquals(1, translator.getRequests().size());
     }
 
@@ -387,7 +406,6 @@ final class TextTranslationTest {
         translation.translateChat("앞마당 지켜줘", 0, Locale.ENGLISH);
 
         List<TranslationRequest> requests = translator.getRequests();
-
         TranslationContext englishChat = CONTEXTS.getContext(TextKind.CHAT, Locale.ENGLISH).join();
 
         Assertions.assertEquals(3, requests.size());

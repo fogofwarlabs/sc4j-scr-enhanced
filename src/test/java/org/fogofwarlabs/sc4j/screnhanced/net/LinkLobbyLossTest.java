@@ -119,7 +119,7 @@ final class LinkLobbyLossTest {
     }
 
     /**
-     * Tells whether every room settled: each client is in the room with the map and sees every client's player in a slot, and the host sees
+     * Checks whether every room settled: each client is in the room with the map and sees every client's player in a slot, and the host sees
      * every member's map at {@value #COMPLETE_PERCENT} percent.
      */
     private static boolean isSettled(@NotNull List<@NotNull EngineRoomClient<?>> clients) {

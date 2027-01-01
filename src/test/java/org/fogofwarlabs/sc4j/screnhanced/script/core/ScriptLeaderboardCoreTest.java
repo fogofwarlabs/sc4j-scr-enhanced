@@ -68,7 +68,7 @@ final class ScriptLeaderboardCoreTest {
     }
 
     @Test
-    void each_leaderboard_form_takes_its_action_type(@NotNull InstallationTestResources resources) throws IOException {
+    void each_leaderboard_form_uses_its_action_type(@NotNull InstallationTestResources resources) throws IOException {
         try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), """
                                                                                                           function onStart() {
                                                                                                               var anywhere = game.map.locations.get(0);

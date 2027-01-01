@@ -114,7 +114,7 @@ final class ScriptSimulationExtensionTest {
                 Assertions.assertTrue(playback.step(0));
             }
 
-            Assertions.assertFalse(plugin.getRuntime().isStopped());
+            Assertions.assertFalse(plugin.getScript().isStopped());
             Assertions.assertNotNull(plugin.getImageReplacements().findImageGraphics(REPLACED_IMAGE_TYPE), "the replay's script reads the GRP");
 
             MAP_FOLDER.deleteTree();
@@ -157,7 +157,7 @@ final class ScriptSimulationExtensionTest {
                 Assertions.assertTrue(playback.step(0));
             }
 
-            Assertions.assertFalse(plugin.getRuntime().isStopped());
+            Assertions.assertFalse(plugin.getScript().isStopped());
             Assertions.assertNotNull(plugin.getImageReplacements().findImageGraphics(REPLACED_IMAGE_TYPE), "the replay's script reads the GRP");
         }
     }

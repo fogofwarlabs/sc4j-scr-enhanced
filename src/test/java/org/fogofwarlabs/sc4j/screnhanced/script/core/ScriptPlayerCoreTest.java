@@ -44,22 +44,6 @@ final class ScriptPlayerCoreTest {
      */
     private static final int CHANGE_FRAMES = 4;
 
-    /**
-     * Runs a melee game with a script for {@link #CHANGE_FRAMES} frames.
-     *
-     * @return the state hash of the game at the end
-     */
-    private static long runPlayerChanges(@NotNull InstallationTestResources resources, @NotNull String source) throws IOException {
-        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), source)) {
-            for (int frame = 0; frame < CHANGE_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
-
-            return scenario.getGame().getEngineGame().computeStateHash();
-        }
-    }
-
-
     @Test
     void upgrade_levels_refresh_the_existing_units_and_technologies_change_their_state(@NotNull InstallationTestResources resources) throws IOException {
         try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), """
@@ -219,7 +203,7 @@ final class ScriptPlayerCoreTest {
     }
 
     @Test
-    void counters_and_unit_removals_take_the_trigger_routines(@NotNull InstallationTestResources resources) throws IOException {
+    void counters_and_unit_removals_use_the_trigger_routines(@NotNull InstallationTestResources resources) throws IOException {
         try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), """
                                                                                                           var human, computer;
                                                                                                           var frames = 0;
@@ -266,9 +250,7 @@ final class ScriptPlayerCoreTest {
                                                                                                               }
                                                                                                           }
                                                                                                           """)) {
-            for (int frame = 0; frame < COUNTED_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
+            scenario.stepFrames(COUNTED_FRAMES);
 
             Assertions.assertEquals(List.of("0 1",
                                             "6 6 0 0",
@@ -289,7 +271,7 @@ final class ScriptPlayerCoreTest {
     }
 
     @Test
-    void alliances_and_ai_scripts_take_the_trigger_routines(@NotNull InstallationTestResources resources) throws IOException {
+    void alliances_and_ai_scripts_use_the_trigger_routines(@NotNull InstallationTestResources resources) throws IOException {
         try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), """
                                                                                                           function onStart() {
                                                                                                               var human = game.players.getHumans()[0];
@@ -489,8 +471,10 @@ final class ScriptPlayerCoreTest {
                              human.setMinimapColor(9);
                          }
                          """;
+        long first = LiveScriptGameScenario.computeStateHash(resources.getGameData(), "", CHANGE_FRAMES);
+        long second = LiveScriptGameScenario.computeStateHash(resources.getGameData(), changes, CHANGE_FRAMES);
 
-        Assertions.assertEquals(runPlayerChanges(resources, ""), runPlayerChanges(resources, changes));
+        Assertions.assertEquals(first, second);
     }
 
     @Test
@@ -503,9 +487,9 @@ final class ScriptPlayerCoreTest {
                              human.setStartLocation(Position.of(100, 200));
                          }
                          """;
-        long first = runPlayerChanges(resources, changes);
-        long second = runPlayerChanges(resources, changes);
-        long unchanged = runPlayerChanges(resources, "");
+        long first = LiveScriptGameScenario.computeStateHash(resources.getGameData(), changes, CHANGE_FRAMES);
+        long second = LiveScriptGameScenario.computeStateHash(resources.getGameData(), changes, CHANGE_FRAMES);
+        long unchanged = LiveScriptGameScenario.computeStateHash(resources.getGameData(), "", CHANGE_FRAMES);
 
         Assertions.assertEquals(first, second);
         Assertions.assertNotEquals(first, unchanged);

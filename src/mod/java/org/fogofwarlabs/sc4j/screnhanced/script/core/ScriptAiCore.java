@@ -2,7 +2,8 @@ package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
 import org.fogofwarlabs.sc4j.engine.script.ScriptCall;
 import org.fogofwarlabs.sc4j.engine.script.ScriptException;
-import org.fogofwarlabs.sc4j.scr.content.ScrUnitIds;
+import org.fogofwarlabs.sc4j.engine.script.ScriptNamespace;
+import org.fogofwarlabs.sc4j.engine.script.ScriptRefusalException;
 import org.fogofwarlabs.sc4j.scr.data.format.dat.UnitsDat;
 import org.fogofwarlabs.sc4j.scr.game.ai.UnitStrengthTable;
 import org.jetbrains.annotations.NotNull;
@@ -15,6 +16,20 @@ import org.jetbrains.annotations.NotNull;
  * its own strengths ({@code core.unit.getAirStrength}, {@code core.unit.getGroundStrength}) when it is created or changes.
  */
 final class ScriptAiCore {
+    /**
+     * Reads the unit type and direction arguments as the index of their entry in the strength table: the air strengths, then the ground ones.
+     *
+     * @throws ScriptException        if an argument is not of its type
+     * @throws ScriptRefusalException if the unit type is outside its range
+     */
+    private static int readStrengthIndex(@NotNull ScriptCall call) throws ScriptException {
+        int unitType = ScriptCoreUtils.readUnitType(call, 0);
+        boolean air = call.getBoolean(1);
+
+        return (air ? UnitStrengthTable.AIR : UnitStrengthTable.GROUND) * UnitsDat.UNIT_COUNT + unitType;
+    }
+
+
     private final @NotNull ScriptGame scriptGame;
 
     /**
@@ -31,50 +46,33 @@ final class ScriptAiCore {
      *
      * @param namespace the namespace
      */
-    void define(@NotNull ScriptCoreNamespace namespace) {
-        namespace.define("getUnitStrength", 2, call -> {
-            int index = this.readStrengthIndex(call);
+    void define(@NotNull ScriptNamespace namespace) {
+        namespace.defineFunction("getUnitStrength", 2, call -> {
+            int index = readStrengthIndex(call);
 
             return (double) Integer.toUnsignedLong(this.requireStrengths().getLiveStrengths()[index]);
         });
-        namespace.define("setUnitStrength", 3, call -> {
+        namespace.defineFunction("setUnitStrength", 3, call -> {
             this.scriptGame.checkWritable();
 
-            int index = this.readStrengthIndex(call);
-            long value = ScriptCoreUtils.readLong(call, 2);
+            int index = readStrengthIndex(call);
+            int value = ScriptCoreUtils.readUnsigned(call, 2, "strength");
 
-            if (value < 0) {
-                throw ScriptCoreException.newRangeError("The strength {0} is negative.", value);
-            }
-
-            this.requireStrengths().getLiveStrengths()[index] = (int) value;
+            this.requireStrengths().getLiveStrengths()[index] = value;
 
             return null;
         });
     }
 
     /**
-     * Reads the unit type and direction arguments as the index of their entry in the strength table: the air strengths, then the ground ones.
-     *
-     * @throws ScriptException     if an argument is not of its type
-     * @throws ScriptCoreException if the unit type is outside its range
-     */
-    private int readStrengthIndex(@NotNull ScriptCall call) throws ScriptException {
-        int unitType = ScriptCoreUtils.requireId("unit type", call.getInt(0), ScrUnitIds.NONE);
-        boolean air = call.getBoolean(1);
-
-        return (air ? UnitStrengthTable.AIR : UnitStrengthTable.GROUND) * UnitsDat.UNIT_COUNT + unitType;
-    }
-
-    /**
      * @return the strength table of the game
-     * @throws ScriptCoreException if the game has none
+     * @throws ScriptRefusalException if the game has none
      */
     private @NotNull UnitStrengthTable requireStrengths() {
         UnitStrengthTable strengths = this.scriptGame.getGame().getUnitStrengthTable();
 
         if (strengths == null) {
-            throw ScriptCoreException.newTypeError("The game has no unit strength table.");
+            throw ScriptRefusalException.newTypeError("The game has no unit strength table.");
         }
 
         return strengths;

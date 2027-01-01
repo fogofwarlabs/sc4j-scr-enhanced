@@ -5,6 +5,8 @@ import org.fogofwarlabs.sc4j.engine.resource.audio.EncodedSound;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.Picture;
 import org.fogofwarlabs.sc4j.engine.script.ScriptCall;
 import org.fogofwarlabs.sc4j.engine.script.ScriptException;
+import org.fogofwarlabs.sc4j.engine.script.ScriptNamespace;
+import org.fogofwarlabs.sc4j.engine.script.ScriptRefusalException;
 import org.fogofwarlabs.sc4j.scr.data.format.image.GrpFile;
 import org.fogofwarlabs.sc4j.scr.data.resource.ScrResourceKeys;
 import org.fogofwarlabs.sc4j.scr.data.resource.importer.TilesetGraphicsUtils;
@@ -47,8 +49,8 @@ import java.util.function.Function;
  * {@code -1} for every whole frame and the frame center, {@code teamColor} and {@code shadow} the names of pictures of the same size or
  * {@code null}, {@code sd} a GRP handle of SD frames of the sheet's frame count and canvas or {@code -1}. It returns a sheet handle, the same for
  * the same name and arguments; a layout that does not fit throws a {@code RangeError}. Graphics made of a sheet take one byte per texel and
- * layer of each distinct sheet frame they show, frames no graphics shows nothing; a call whose graphics would take the anims of a game past
- * {@value #ANIMATION_BUDGET_MEBIBYTES} MiB throws a {@code RangeError}. {@code getSheetFrameCount(id)}, {@code getSheetDirections(id)},
+ * layer of each distinct sheet frame they show, frames no graphics shows nothing; a call whose graphics would take the sheets of a game past
+ * {@value #SHEET_BUDGET_MEBIBYTES} MiB throws a {@code RangeError}. {@code getSheetFrameCount(id)}, {@code getSheetDirections(id)},
  * {@code getSheetWidth(id)} and {@code getSheetHeight(id)} read a sheet handle: its frames, the frames of its frame sets and its canvas in map
  * pixels. {@code getSheetFrames(sheet, frameSets)} returns the handle of a sheet's graphics in the order of frame sets, the sheet's frame set for
  * each frame set an iscript plays (the same handle for the same sheet and frame sets), which every graphics argument takes in place of a sheet
@@ -63,7 +65,8 @@ import java.util.function.Function;
  * ({@link ImageReplacements}): SD draws the GRP, else the installed GRP; HD draws the HD anim, else the HD2 anim; HD2 draws the
  * HD2 anim, else the HD anim at half size; graphics without an anim draw the GRP in HD too. A unit's replacement wins over that of the image
  * type, and a replacement wins over the GRP and anim pointers that EUD writes give the image. A sheet handle in place of the GRP, with both
- * anims {@code -1}, replaces with the sheet's frames: its GRP quantized to the map's tileset palette and an anim built when first drawn.
+ * anims {@code -1}, replaces with the sheet's frames: its GRP quantized to the map's tileset palette and an HD or HD2 sprite
+ * sheet created when first drawn.
  * <p>
  * {@code replaceImageShadow(imageType, grp, hdAnim, hd2Anim)} and {@code replaceImageRemains(imageType, grp, hdAnim, hd2Anim)} give graphics to
  * the shadow and the remains of the sprites whose main image is of the type, {@code replaceUnitShadow(unit, grp, hdAnim, hd2Anim)} and
@@ -111,11 +114,11 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
     private static final char BYTE_ORDER_MARK = '\uFEFF';
 
     /**
-     * The most block-compressed bytes the sheet anims of a game take, in mebibytes.
+     * The most block-compressed bytes the sheet graphics of a game take, in mebibytes.
      */
-    private static final int ANIMATION_BUDGET_MEBIBYTES = 256;
+    private static final int SHEET_BUDGET_MEBIBYTES = 256;
     private static final int MEBIBYTE_SHIFT = 20;
-    private static final long ANIMATION_BUDGET = (long) ANIMATION_BUDGET_MEBIBYTES << MEBIBYTE_SHIFT;
+    private static final long SHEET_BUDGET = (long) SHEET_BUDGET_MEBIBYTES << MEBIBYTE_SHIFT;
 
     /**
      * The tags of the entries of a saved graphics log: the resource handles of each kind, sheets, the graphics of sheets in the order of frame
@@ -424,7 +427,7 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
          * Finds the handle of a resource, reading the resource on its first use.
          *
          * @return the handle id
-         * @throws ScriptCoreException if the resource is missing or cannot be read as the kind
+         * @throws ScriptRefusalException if the resource is missing or cannot be read as the kind
          */
         private int find(@NotNull String name) {
             return ScriptGraphicsCore.this.findHandle(this.ids, name, this.kindName, () -> this.reader.read(name),
@@ -495,21 +498,12 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
     }
 
     /**
-     * Reads an argument that is a string or {@code null}.
-     *
-     * @throws ScriptException if the argument is neither a string nor {@code null}
-     */
-    private static @Nullable String readOptionalString(@NotNull ScriptCall call, int index) throws ScriptException {
-        return call.isNull(index) ? null : call.getString(index);
-    }
-
-    /**
      * Expands the frame sets a script plays into the sheet frame of each frame of the graphics.
      *
      * @param layout    the layout of the sheet
      * @param frameSets the sheet's frame set for each frame set the script plays, or {@code null} for the sheet's own order
      * @return the sheet frame of each frame
-     * @throws ScriptCoreException if there is no frame set or a frame set is outside the sheet
+     * @throws ScriptRefusalException if there is no frame set or a frame set is outside the sheet
      */
     static int @NotNull [] expandFrameSets(@NotNull SheetLayout layout, int @Nullable [] frameSets) {
         int directions = layout.getDirections();
@@ -525,7 +519,7 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
         }
 
         if (sets.length == 0) {
-            throw ScriptCoreException.newRangeError("The frame sets are empty.");
+            throw ScriptRefusalException.newRangeError("The frame sets are empty.");
         }
 
         int[] frames = new int[sets.length * directions];
@@ -544,8 +538,8 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
     /**
      * Reads a value from {@code 0} to a maximum, or {@code -1} for none.
      *
-     * @throws ScriptException     if the argument is not an integer
-     * @throws ScriptCoreException if the argument is neither {@code -1} nor from {@code 0} to the maximum
+     * @throws ScriptException        if the argument is not an integer
+     * @throws ScriptRefusalException if the argument is neither {@code -1} nor from {@code 0} to the maximum
      */
     private static int readOptionalValue(@NotNull ScriptCall call, int index, @NotNull String kind, int maximum) throws ScriptException {
         int value = call.getInt(index);
@@ -583,17 +577,17 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
      */
     private final @NotNull Map<PictureSheet, ImageGraphics> sheetGraphics;
     /**
-     * The bytes the anims of each graphics of sheet frames take ({@link PictureSheetConverter#countAnimBytes}).
+     * The bytes the sprite sheets of each graphics of sheet frames take ({@link PictureSheetConverter#countSheetBytes}).
      */
     private final @NotNull Map<ImageGraphics, Long> sheetGraphicsBytes;
 
     /**
-     * The graphics of sheet frames shared code was given and the bytes their anims take, the same on every machine.
+     * The graphics of sheet frames shared code was given and the bytes their sprite sheets take, the same on every machine.
      */
     private final @NotNull Set<ImageGraphics> sharedSheetGraphics;
     private long sharedSheetBytes;
     /**
-     * The graphics of sheet frames shared or local code was given and the bytes their anims take.
+     * The graphics of sheet frames shared or local code was given and the bytes their sprite sheets take.
      */
     private final @NotNull Set<ImageGraphics> countedSheetGraphics;
     private long sheetBytes;
@@ -606,7 +600,7 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
     private final @NotNull List<LogEntry> log;
     private final @NotNull Map<Object, Integer> logIndices;
     /**
-     * Whether a saved log is being replayed, which counts no anim bytes ({@link #countSheetGraphics}).
+     * Whether a saved log is being replayed, which counts no sheet bytes ({@link #countSheetGraphics}).
      */
     private boolean replaying;
 
@@ -655,33 +649,33 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
      *
      * @param namespace the namespace
      */
-    void defineResources(@NotNull ScriptCoreNamespace namespace) {
-        namespace.define("has", 1, call -> {
+    void defineResources(@NotNull ScriptNamespace namespace) {
+        namespace.defineFunction("has", 1, call -> {
             String name = call.getString(0);
 
             return this.resources.findEntry(name) != null;
         });
-        namespace.define("getGrp", 1, call -> {
+        namespace.defineFunction("getGrp", 1, call -> {
             String name = call.getString(0);
 
             return (double) this.grps.find(name);
         });
-        namespace.define("getAnim", 1, call -> {
+        namespace.defineFunction("getAnim", 1, call -> {
             String name = call.getString(0);
 
             return (double) this.anims.find(name);
         });
-        namespace.define("getImage", 1, call -> {
+        namespace.defineFunction("getImage", 1, call -> {
             String name = call.getString(0);
 
             return (double) this.images.find(name);
         });
-        namespace.define("getSound", 1, call -> {
+        namespace.defineFunction("getSound", 1, call -> {
             String name = call.getString(0);
 
             return (double) this.sounds.find(name);
         });
-        namespace.define("readText", 1, call -> {
+        namespace.defineFunction("readText", 1, call -> {
             String name = call.getString(0);
             String text = this.texts.get(name);
 
@@ -690,15 +684,15 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
             }
 
             try {
-                byte[] content = this.resources.read(this.requireEntry(name));
+                byte[] content = this.readContent(name);
                 CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                                                                .onUnmappableCharacter(CodingErrorAction.REPORT);
 
                 text = decoder.decode(ByteBuffer.wrap(content)).toString();
             } catch (CharacterCodingException exception) {
-                throw ScriptCoreException.newError("The resource {0} is no UTF-8 text.", name);
+                throw ScriptRefusalException.newError("The resource {0} is no UTF-8 text.", name);
             } catch (IOException exception) {
-                throw ScriptCoreException.newError("The resource {0} cannot be read: {1}", name, exception.getMessage());
+                throw ScriptRefusalException.newError("The resource {0} cannot be read: {1}", name, exception.getMessage());
             }
 
             if (!text.isEmpty() && text.charAt(0) == BYTE_ORDER_MARK) {
@@ -709,7 +703,7 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
 
             return text;
         });
-        namespace.define("getSheet", 11, call -> {
+        namespace.defineFunction("getSheet", 11, call -> {
             String name = call.getString(0);
             int[] layout = new int[SHEET_LAYOUT_ARGUMENTS];
 
@@ -717,23 +711,23 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
                 layout[index] = call.getInt(index + 1);
             }
 
-            String teamColor = readOptionalString(call, SHEET_TEAM_COLOR_ARGUMENT);
-            String shadow = readOptionalString(call, SHEET_SHADOW_ARGUMENT);
+            String teamColor = ScriptCoreUtils.readOptionalString(call, SHEET_TEAM_COLOR_ARGUMENT);
+            String shadow = ScriptCoreUtils.readOptionalString(call, SHEET_SHADOW_ARGUMENT);
             ImageGrp sd = this.readHandle(call, SHEET_SD_ARGUMENT, ImageGrp.class, "GRP");
 
             return (double) this.findSheet(name, layout, teamColor, shadow, sd);
         });
-        namespace.define("getSheetFrames", 2, call -> {
+        namespace.defineFunction("getSheetFrames", 2, call -> {
             PictureSheet sheet = this.readSheet(call, 0);
 
             return (double) this.findSheetFrames(sheet, expandFrameSets(sheet.getLayout(), ScriptCoreUtils.readIntegers(call, 1)));
         });
-        namespace.define("getSheetFrameCount", 1, call -> (double) this.readSheet(call, 0).getLayout().getFrameCount());
-        namespace.define("getSheetDirections", 1, call -> (double) this.readSheet(call, 0).getLayout().getDirections());
-        namespace.define("getSheetWidth", 1, call -> (double) this.readSheet(call, 0).getLayout().getCanvasWidth());
-        namespace.define("getSheetHeight", 1, call -> (double) this.readSheet(call, 0).getLayout().getCanvasHeight());
-        namespace.define("getImageWidth", 1, call -> (double) this.readPicture(call, 0).getWidth());
-        namespace.define("getImageHeight", 1, call -> (double) this.readPicture(call, 0).getHeight());
+        namespace.defineFunction("getSheetFrameCount", 1, call -> (double) this.readSheet(call, 0).getLayout().getFrameCount());
+        namespace.defineFunction("getSheetDirections", 1, call -> (double) this.readSheet(call, 0).getLayout().getDirections());
+        namespace.defineFunction("getSheetWidth", 1, call -> (double) this.readSheet(call, 0).getLayout().getCanvasWidth());
+        namespace.defineFunction("getSheetHeight", 1, call -> (double) this.readSheet(call, 0).getLayout().getCanvasHeight());
+        namespace.defineFunction("getImageWidth", 1, call -> (double) this.readPicture(call, 0).getWidth());
+        namespace.defineFunction("getImageHeight", 1, call -> (double) this.readPicture(call, 0).getHeight());
     }
 
     /**
@@ -742,14 +736,14 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
      * @param call  the call
      * @param index the argument index
      * @return the picture of the image
-     * @throws ScriptException     if the argument is not an integer
-     * @throws ScriptCoreException if the argument names no image handle
+     * @throws ScriptException        if the argument is not an integer
+     * @throws ScriptRefusalException if the argument names no image handle
      */
     @NotNull Picture readPicture(@NotNull ScriptCall call, int index) throws ScriptException {
         Picture picture = this.readOptionalPicture(call, index);
 
         if (picture == null) {
-            throw ScriptCoreException.newRangeError("An image handle is needed, not -1.");
+            throw ScriptRefusalException.newRangeError("An image handle is needed, not -1.");
         }
 
         return picture;
@@ -761,8 +755,8 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
      * @param call  the call
      * @param index the argument index
      * @return the picture of the image, or {@code null} for {@code -1}
-     * @throws ScriptException     if the argument is not an integer
-     * @throws ScriptCoreException if the argument names no image handle
+     * @throws ScriptException        if the argument is not an integer
+     * @throws ScriptRefusalException if the argument names no image handle
      */
     @Nullable Picture readOptionalPicture(@NotNull ScriptCall call, int index) throws ScriptException {
         return this.readHandle(call, index, Picture.class, "image");
@@ -774,14 +768,14 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
      * @param call  the call
      * @param index the argument index
      * @return the sheet
-     * @throws ScriptException     if the argument is not an integer
-     * @throws ScriptCoreException if the argument names no sheet handle
+     * @throws ScriptException        if the argument is not an integer
+     * @throws ScriptRefusalException if the argument names no sheet handle
      */
     @NotNull PictureSheet readSheet(@NotNull ScriptCall call, int index) throws ScriptException {
         PictureSheet sheet = this.readHandle(call, index, PictureSheet.class, "sheet");
 
         if (sheet == null) {
-            throw ScriptCoreException.newRangeError("A sheet handle is needed, not -1.");
+            throw ScriptRefusalException.newRangeError("A sheet handle is needed, not -1.");
         }
 
         return sheet;
@@ -791,7 +785,7 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
      * Returns the converter of sheets to the GRPs of the map's tileset palette, made on first use.
      *
      * @return the converter
-     * @throws ScriptCoreException if the game has no game data or the palette cannot be read
+     * @throws ScriptRefusalException if the game has no game data or the palette cannot be read
      */
     @NotNull PictureSheetConverter getConverter() {
         PictureSheetConverter current = this.converter;
@@ -801,7 +795,7 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
             GameData gameData = game.getGameData();
 
             if (gameData == null) {
-                throw ScriptCoreException.newTypeError("The game has no game data to convert a sheet with.");
+                throw ScriptRefusalException.newTypeError("The game has no game data to convert a sheet with.");
             }
 
             String palettePath = ScrResourceKeys.getTilesetPalettePath(game.getMap().getTileset());
@@ -809,7 +803,7 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
             try {
                 current = new PictureSheetConverter(TilesetGraphicsUtils.createPalette(gameData.readInstalledFile(palettePath)));
             } catch (IOException exception) {
-                throw ScriptCoreException.newError("The tileset palette cannot be read: {0}", exception.getMessage());
+                throw ScriptRefusalException.newError("The tileset palette cannot be read: {0}", exception.getMessage());
             }
 
             this.converter = current;
@@ -819,13 +813,14 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
     }
 
     /**
-     * Creates the graphics of frames of a sheet: its GRP ({@link PictureSheetConverter#createGrp}) and the anims built when first drawn.
+     * Creates the graphics of frames of a sheet: its GRP ({@link PictureSheetConverter#createGrp}) and the sprite sheets created when first
+     * drawn.
      *
      * @param sheet  the sheet
      * @param frames the sheet frame of each frame of the graphics
      * @param grp    the GRP bytes of the frames
      * @return the graphics
-     * @throws ScriptCoreException if the GRP of the shadow picture cannot be made or a GRP cannot be read
+     * @throws ScriptRefusalException if the GRP of the shadow picture cannot be made or a GRP cannot be read
      */
     @NotNull ImageGraphics createSheetGraphics(@NotNull PictureSheet sheet, int @NotNull [] frames, byte @NotNull [] grp) {
         ImageGraphics graphics;
@@ -835,11 +830,11 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
 
             graphics = this.getReplacements().createSheetGraphics(sheet, frames, grp, shadowGrp);
         } catch (IOException | IllegalArgumentException exception) {
-            throw ScriptCoreException.newError("The sheet {0} cannot be converted: {1}", sheet.getName(), exception.getMessage());
+            throw ScriptRefusalException.newError("The sheet {0} cannot be converted: {1}", sheet.getName(), exception.getMessage());
         }
 
         this.sheetGraphicsBytes.put(graphics,
-                                    PictureSheetConverter.countAnimBytes(sheet.getLayout(), frames, sheet.hasTeamColor(), sheet.hasShadow()));
+                                    PictureSheetConverter.countSheetBytes(sheet.getLayout(), frames, sheet.hasTeamColor(), sheet.hasShadow()));
         this.countSheetGraphics(sheet, graphics);
 
         return graphics;
@@ -851,13 +846,13 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
      * @param sheet  the sheet
      * @param frames the sheet frame of each GRP frame
      * @return the GRP bytes
-     * @throws ScriptCoreException if the SD frames of the sheet cannot be decoded
+     * @throws ScriptRefusalException if the SD frames of the sheet cannot be decoded
      */
     byte @NotNull [] createGrp(@NotNull PictureSheet sheet, int @NotNull [] frames) {
         try {
             return this.getConverter().createGrp(sheet, frames);
         } catch (IOException exception) {
-            throw ScriptCoreException.newError("The sheet {0} cannot be converted: {1}", sheet.getName(), exception.getMessage());
+            throw ScriptRefusalException.newError("The sheet {0} cannot be converted: {1}", sheet.getName(), exception.getMessage());
         }
     }
 
@@ -869,7 +864,7 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
      * @param sheet      the sheet
      * @param frames     the sheet frame of each frame of the graphics
      * @return the graphics
-     * @throws ScriptCoreException if the sheet cannot be converted or the game has no game data
+     * @throws ScriptRefusalException if the sheet cannot be converted or the game has no game data
      */
     @NotNull ImageGraphics registerImageGraphics(@NotNull String framesPath, @NotNull PictureSheet sheet, int @NotNull [] frames) {
         return this.registerImageGraphics(framesPath, sheet, frames, this.createGrp(sheet, frames));
@@ -879,7 +874,7 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
      * Creates the graphics of a registered image type of a sheet's frames from the GRP of the frames, which goes into the game's copy of the
      * game data under the frames path of the type ({@link GameData#putGameFile}).
      *
-     * @throws ScriptCoreException if the shadow GRP cannot be made or the game has no game data
+     * @throws ScriptRefusalException if the shadow GRP cannot be made or the game has no game data
      */
     private @NotNull ImageGraphics registerImageGraphics(@NotNull String framesPath,
                                                          @NotNull PictureSheet sheet, int @NotNull [] frames, byte @NotNull [] grp) {
@@ -917,7 +912,7 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
     }
 
     /**
-     * Writes the graphics log for a saved game: the entries in creation order, then the anim bytes of the graphics of sheet frames that shared code
+     * Writes the graphics log for a saved game: the entries in creation order, then the sheet bytes of the graphics of sheet frames that shared code
      * was given and of those that shared or local code was given, then the log indices of both.
      *
      * @param output the output
@@ -938,10 +933,10 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
 
     /**
      * Replays the graphics log of a saved game ({@link #writeLog}): creates the logged objects in log order under the same handle ids, the GRPs
-     * of the registered image types in the game data included, then takes the counted graphics of sheet frames and checks their anim bytes.
+     * of the registered image types in the game data included, then takes the counted graphics of sheet frames and checks their sheet bytes.
      *
      * @param input the input
-     * @throws IOException           if the log ends early, an entry does not create its object again or the anim bytes differ
+     * @throws IOException           if the log ends early, an entry does not create its object again or the sheet bytes differ
      * @throws IllegalStateException if the core created an object already
      */
     void replayLog(@NotNull DataInputStream input) throws IOException {
@@ -961,7 +956,7 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
                     throw Exceptions.newIOException("The saved graphics log entry {0} creates no object.", logIndex);
                 }
             }
-        } catch (ScriptCoreException exception) {
+        } catch (ScriptRefusalException exception) {
             throw Exceptions.newIOException(exception, "The saved graphics cannot be created again: {0}", exception.getMessage());
         } finally {
             this.replaying = false;
@@ -973,11 +968,11 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
         this.readLogIndices(input, this.sharedSheetGraphics);
         this.readLogIndices(input, this.countedSheetGraphics);
 
-        this.sharedSheetBytes = this.sumAnimBytes(this.sharedSheetGraphics);
-        this.sheetBytes       = this.sumAnimBytes(this.countedSheetGraphics);
+        this.sharedSheetBytes = this.sumSheetBytes(this.sharedSheetGraphics);
+        this.sheetBytes       = this.sumSheetBytes(this.countedSheetGraphics);
 
         if (this.sharedSheetBytes != sharedBytes || this.sheetBytes != bytes) {
-            throw Exceptions.newIOException("The saved sheet graphics take {0} and {1} anim bytes; created again they take {2} and {3}.",
+            throw Exceptions.newIOException("The saved sheet graphics take {0} and {1} bytes; created again they take {2} and {3}.",
                                             sharedBytes, bytes, this.sharedSheetBytes, this.sheetBytes);
         }
     }
@@ -1007,7 +1002,7 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
      * Finds the handle of a sheet of a resource and its arguments, reading the sheet on its first use.
      *
      * @return the handle id
-     * @throws ScriptCoreException if a picture is missing or the layout does not fit it
+     * @throws ScriptRefusalException if a picture is missing or the layout does not fit it
      */
     private int findSheet(@NotNull String name, int @NotNull [] layout, @Nullable String teamColor, @Nullable String shadow, @Nullable ImageGrp sd) {
         return this.findHandle(this.sheetIds, createSheetKey(name, layout, teamColor, shadow, sd), "sheet",
@@ -1021,7 +1016,7 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
      * @param sheet  the sheet
      * @param frames the sheet frame of each frame of the graphics
      * @return the handle id
-     * @throws ScriptCoreException if the sheet cannot be converted or the anims would exceed the budget
+     * @throws ScriptRefusalException if the sheet cannot be converted or the sheets would exceed the budget
      */
     private int findSheetFrames(@NotNull PictureSheet sheet, int @NotNull [] frames) {
         Map<String, Integer> ids = this.sheetFrameIds.computeIfAbsent(sheet, created -> new HashMap<>());
@@ -1058,9 +1053,9 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
      * @throws IllegalStateException if the log does not hold the object
      */
     private int requireLogIndex(@NotNull Object object) {
-        Integer logIndex = this.logIndices.get(object);
+        int logIndex = this.findLogIndex(object);
 
-        if (logIndex == null) {
+        if (logIndex == ScriptCoreUtils.NO_ID) {
             throw Exceptions.newIllegalStateException("The graphics log holds no {0} the script uses.", object.getClass().getSimpleName());
         }
 
@@ -1108,9 +1103,9 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
     }
 
     /**
-     * Sums the anim bytes of graphics of sheet frames.
+     * Sums the sheet bytes of graphics of sheet frames.
      */
-    private long sumAnimBytes(@NotNull Set<ImageGraphics> graphics) {
+    private long sumSheetBytes(@NotNull Set<ImageGraphics> graphics) {
         long bytes = 0;
 
         for (ImageGraphics counted : graphics) {
@@ -1126,14 +1121,14 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
      * @param call  the call
      * @param index the argument index
      * @return the sound file of the handle
-     * @throws ScriptException     if the argument is not an integer
-     * @throws ScriptCoreException if the argument names no sound handle
+     * @throws ScriptException        if the argument is not an integer
+     * @throws ScriptRefusalException if the argument names no sound handle
      */
     byte @NotNull [] readSoundFile(@NotNull ScriptCall call, int index) throws ScriptException {
         byte[] file = this.readHandle(call, index, byte[].class, "sound");
 
         if (file == null) {
-            throw ScriptCoreException.newRangeError("A sound handle is needed, not -1.");
+            throw ScriptRefusalException.newRangeError("A sound handle is needed, not -1.");
         }
 
         return file;
@@ -1144,8 +1139,8 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
      *
      * @param namespace the namespace
      */
-    void defineGraphics(@NotNull ScriptCoreNamespace namespace) {
-        namespace.define("replaceImage", 4, call -> {
+    void defineGraphics(@NotNull ScriptNamespace namespace) {
+        namespace.defineFunction("replaceImage", 4, call -> {
             int imageType = this.readImageType(call, 0);
             ImageGraphics graphics = this.readGraphics(call, 1);
 
@@ -1153,12 +1148,12 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
 
             return null;
         });
-        namespace.define("restoreImage", 1, call -> {
+        namespace.defineFunction("restoreImage", 1, call -> {
             this.getReplacements().restoreImage(this.readImageType(call, 0));
 
             return null;
         });
-        namespace.define("replaceUnitImage", 5, call -> {
+        namespace.defineFunction("replaceUnitImage", 5, call -> {
             Unit unit = this.unitCore.readUnit(call, 0);
             int imageType = this.readImageType(call, 1);
             ImageGraphics graphics = this.readGraphics(call, 2);
@@ -1167,62 +1162,62 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
 
             return null;
         });
-        namespace.define("restoreUnitImage", 2, call -> {
+        namespace.defineFunction("restoreUnitImage", 2, call -> {
             Unit unit = this.unitCore.readUnit(call, 0);
 
             this.getReplacements().restoreUnitImage(unit, this.readImageType(call, 1));
 
             return null;
         });
-        namespace.define("replaceImageShadow", 4, call -> {
+        namespace.defineFunction("replaceImageShadow", 4, call -> {
             int imageType = this.readImageType(call, 0);
 
             this.getReplacements().setTypeShadow(imageType, this.readPartGraphics(call, 1));
 
             return null;
         });
-        namespace.define("restoreImageShadow", 1, call -> {
+        namespace.defineFunction("restoreImageShadow", 1, call -> {
             this.getReplacements().setTypeShadow(this.readImageType(call, 0), null);
 
             return null;
         });
-        namespace.define("replaceImageRemains", 4, call -> {
+        namespace.defineFunction("replaceImageRemains", 4, call -> {
             int imageType = this.readImageType(call, 0);
 
             this.getReplacements().setTypeRemains(imageType, this.readPartGraphics(call, 1));
 
             return null;
         });
-        namespace.define("restoreImageRemains", 1, call -> {
+        namespace.defineFunction("restoreImageRemains", 1, call -> {
             this.getReplacements().setTypeRemains(this.readImageType(call, 0), null);
 
             return null;
         });
-        namespace.define("replaceUnitShadow", 4, call -> {
+        namespace.defineFunction("replaceUnitShadow", 4, call -> {
             Unit unit = this.unitCore.readUnit(call, 0);
 
             this.getReplacements().setUnitShadow(unit, this.readPartGraphics(call, 1));
 
             return null;
         });
-        namespace.define("restoreUnitShadow", 1, call -> {
+        namespace.defineFunction("restoreUnitShadow", 1, call -> {
             this.getReplacements().setUnitShadow(this.unitCore.readUnit(call, 0), null);
 
             return null;
         });
-        namespace.define("replaceUnitRemains", 4, call -> {
+        namespace.defineFunction("replaceUnitRemains", 4, call -> {
             Unit unit = this.unitCore.readUnit(call, 0);
 
             this.getReplacements().setUnitRemains(unit, this.readPartGraphics(call, 1));
 
             return null;
         });
-        namespace.define("restoreUnitRemains", 1, call -> {
+        namespace.defineFunction("restoreUnitRemains", 1, call -> {
             this.getReplacements().setUnitRemains(this.unitCore.readUnit(call, 0), null);
 
             return null;
         });
-        namespace.define("replaceImageGraphics", 4, call -> {
+        namespace.defineFunction("replaceImageGraphics", 4, call -> {
             SpriteImage image = this.spriteCore.readImage(call, 0);
             ImageGraphics graphics = this.readGraphics(call, 1);
 
@@ -1230,12 +1225,12 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
 
             return null;
         });
-        namespace.define("restoreImageGraphics", 1, call -> {
+        namespace.defineFunction("restoreImageGraphics", 1, call -> {
             this.getReplacements().restoreImageGraphics(this.spriteCore.readImage(call, 0));
 
             return null;
         });
-        namespace.define("setImageFrame", 2, call -> {
+        namespace.defineFunction("setImageFrame", 2, call -> {
             SpriteImage image = this.spriteCore.readImage(call, 0);
             int frame = readOptionalValue(call, 1, "frame", MAXIMUM_FRAME);
 
@@ -1243,7 +1238,7 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
 
             return null;
         });
-        namespace.define("holdImageFrame", 2, call -> {
+        namespace.defineFunction("holdImageFrame", 2, call -> {
             SpriteImage image = this.spriteCore.readImage(call, 0);
             int frame = readOptionalValue(call, 1, "frame", MAXIMUM_FRAME);
 
@@ -1251,7 +1246,7 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
 
             return null;
         });
-        namespace.define("playImage", 7, call -> {
+        namespace.defineFunction("playImage", 7, call -> {
             SpriteImage image = this.spriteCore.readImage(call, 0);
             int[] frameSets = ScriptCoreUtils.readIntegers(call, 1);
             int frameTime = call.getInt(2);
@@ -1264,17 +1259,17 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
             try {
                 this.getReplacements().playImage(image, frameSets, frameTime, loop, graphics);
             } catch (IllegalArgumentException exception) {
-                throw ScriptCoreException.newRangeError(exception.getMessage());
+                throw ScriptRefusalException.newRangeError(exception.getMessage());
             }
 
             return null;
         });
-        namespace.define("stopPlayingImage", 1, call -> {
+        namespace.defineFunction("stopPlayingImage", 1, call -> {
             this.getReplacements().stopPlayingImage(this.spriteCore.readImage(call, 0));
 
             return null;
         });
-        namespace.define("setImageDrawFunction", 2, call -> {
+        namespace.defineFunction("setImageDrawFunction", 2, call -> {
             SpriteImage image = this.spriteCore.readImage(call, 0);
             int drawFunction = readOptionalValue(call, 1, "draw function", ClassicDatRegion.DRAW_FUNCTION_LIMIT - 1);
 
@@ -1287,24 +1282,23 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
     /**
      * Reads an image type argument.
      *
-     * @throws ScriptException     if the argument is not an integer
-     * @throws ScriptCoreException if the argument is not an image type, the registered ones included
+     * @throws ScriptException        if the argument is not an integer
+     * @throws ScriptRefusalException if the argument is not an image type, the registered ones included
      */
     private int readImageType(@NotNull ScriptCall call, int index) throws ScriptException {
-        return ScriptCoreUtils.requireId("image type", call.getInt(index), this.scriptGame.getContentCore().getImageTypeCount());
+        return ScriptCoreUtils.requireId("image type", call.getInt(index), this.scriptGame.requireContentCore().getImageTypeCount());
     }
 
     private @NotNull ImageReplacements getReplacements() {
         return this.scriptGame.getImageReplacements();
     }
 
-
     /**
      * Reads the three handle arguments of graphics: a GRP, an HD anim and an HD2 anim, each {@code -1} for none; a sheet handle or a handle of
      * sheet frames ({@code getSheetFrames}) in place of the GRP, with both anims {@code -1}.
      *
-     * @throws ScriptException     if an argument is not an integer
-     * @throws ScriptCoreException if an argument names no handle of its kind, all three are {@code -1}, the HD anim is an HD2 anim or the HD2 anim an HD anim
+     * @throws ScriptException        if an argument is not an integer
+     * @throws ScriptRefusalException if an argument names no handle of its kind, all three are {@code -1}, the HD anim is an HD2 anim or the HD2 anim an HD anim
      */
     private @NotNull ImageGraphics readGraphics(@NotNull ScriptCall call, int index) throws ScriptException {
         int first = call.getInt(index);
@@ -1312,7 +1306,7 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
 
         if (handle instanceof PictureSheet || handle instanceof ImageGraphics) {
             if (call.getInt(index + 1) != ScriptCoreUtils.NO_ID || call.getInt(index + 2) != ScriptCoreUtils.NO_ID) {
-                throw ScriptCoreException.newRangeError("A sheet is given without anims.");
+                throw ScriptRefusalException.newRangeError("A sheet is given without anims.");
             }
 
             return handle instanceof ImageGraphics graphics ? graphics : this.findSheetGraphics((PictureSheet) handle);
@@ -1325,15 +1319,15 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
         try {
             return ImageGraphics.of(grp, hdAnim, hd2Anim);
         } catch (IllegalArgumentException exception) {
-            throw ScriptCoreException.newRangeError(exception.getMessage());
+            throw ScriptRefusalException.newRangeError(exception.getMessage());
         }
     }
 
     /**
      * Reads the three handle arguments of the graphics of a shadow or of remains ({@link #readGraphics}); all three {@code -1} draw nothing.
      *
-     * @throws ScriptException     if an argument is not an integer
-     * @throws ScriptCoreException if an argument names no handle of its kind, the HD anim is an HD2 anim or the HD2 anim an HD anim
+     * @throws ScriptException        if an argument is not an integer
+     * @throws ScriptRefusalException if an argument names no handle of its kind, the HD anim is an HD2 anim or the HD2 anim an HD anim
      */
     private @NotNull ImageGraphics readPartGraphics(@NotNull ScriptCall call, int index) throws ScriptException {
         if (call.getInt(index) == ScriptCoreUtils.NO_ID &&
@@ -1369,10 +1363,10 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
     }
 
     /**
-     * Counts the anim bytes of graphics of sheet frames a call gives, once per graphics, by the distinct sheet frames they show. Shared code
+     * Counts the sheet bytes of graphics of sheet frames a call gives, once per graphics, by the distinct sheet frames they show. Shared code
      * counts the graphics shared code was given, the same on every machine; local code counts all graphics. A replay of a saved log counts none.
      *
-     * @throws ScriptCoreException if the anims would exceed the budget
+     * @throws ScriptRefusalException if the sheets would exceed the budget
      */
     private void countSheetGraphics(@NotNull PictureSheet sheet, @NotNull ImageGraphics graphics) {
         if (this.replaying) {
@@ -1382,10 +1376,10 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
         long bytes = this.sheetGraphicsBytes.get(graphics);
         boolean local = this.scriptGame.isLocal();
 
-        if (local ? !this.countedSheetGraphics.contains(graphics) && this.sheetBytes + bytes > ANIMATION_BUDGET
-                  : !this.sharedSheetGraphics.contains(graphics) && this.sharedSheetBytes + bytes > ANIMATION_BUDGET) {
-            throw ScriptCoreException.newRangeError("The sheet {0} would take the anims of the map past {1} MiB.",
-                                                    sheet.getName(), ANIMATION_BUDGET_MEBIBYTES);
+        if (local ? !this.countedSheetGraphics.contains(graphics) && this.sheetBytes + bytes > SHEET_BUDGET
+                  : !this.sharedSheetGraphics.contains(graphics) && this.sharedSheetBytes + bytes > SHEET_BUDGET) {
+            throw ScriptRefusalException.newRangeError("The sheet {0} would take the sheets of the map past {1} MiB.",
+                                                       sheet.getName(), SHEET_BUDGET_MEBIBYTES);
         }
 
         if (!local && this.sharedSheetGraphics.add(graphics)) {
@@ -1400,15 +1394,15 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
     /**
      * Reads a picture as a sheet after checking its layout.
      *
-     * @throws IOException         if a picture cannot be read
-     * @throws ScriptCoreException if the layout does not fit the picture
+     * @throws IOException            if a picture cannot be read
+     * @throws ScriptRefusalException if the layout does not fit the picture
      */
     private @NotNull PictureSheet readSheet(@NotNull String name, int @NotNull [] layout,
                                             @Nullable String teamColor, @Nullable String shadow, @Nullable ImageGrp sd) throws IOException {
-        Picture picture = PictureFileUtils.read(this.resources.read(this.requireEntry(name)), name);
-        Picture teamPicture = teamColor == null ? null : PictureFileUtils.read(this.resources.read(this.requireEntry(teamColor)), teamColor);
-        Picture shadowPicture = shadow == null ? null : PictureFileUtils.read(this.resources.read(this.requireEntry(shadow)), shadow);
-        GrpFile sdFrames = sd == null ? null : GrpFile.parse(this.resources.read(this.requireEntry(sd.getName())));
+        Picture picture = PictureFileUtils.read(this.readContent(name), name);
+        Picture teamPicture = teamColor == null ? null : PictureFileUtils.read(this.readContent(teamColor), teamColor);
+        Picture shadowPicture = shadow == null ? null : PictureFileUtils.read(this.readContent(shadow), shadow);
+        GrpFile sdFrames = sd == null ? null : GrpFile.parse(this.readContent(sd.getName()));
         PictureSheet sheet;
 
         try {
@@ -1417,7 +1411,7 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
 
             sheet = PictureSheet.create(name, picture, sheetLayout, teamPicture, shadowPicture, sdFrames);
         } catch (IllegalArgumentException exception) {
-            throw ScriptCoreException.newRangeError("The sheet {0} does not fit: {1}", name, exception.getMessage());
+            throw ScriptRefusalException.newRangeError("The sheet {0} does not fit: {1}", name, exception.getMessage());
         }
 
         return sheet;
@@ -1427,8 +1421,8 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
      * Reads a handle argument of a kind.
      *
      * @return the handle's resource, or {@code null} for {@code -1}
-     * @throws ScriptException     if the argument is not an integer
-     * @throws ScriptCoreException if the argument names no handle of the kind
+     * @throws ScriptException        if the argument is not an integer
+     * @throws ScriptRefusalException if the argument names no handle of the kind
      */
     private <T> @Nullable T readHandle(@NotNull ScriptCall call, int index, @NotNull Class<T> kind, @NotNull String kindName) throws ScriptException {
         int id = call.getInt(index);
@@ -1440,7 +1434,7 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
         Object handle = id >= 0 && id < this.handles.size() ? this.handles.get(id) : null;
 
         if (!kind.isInstance(handle)) {
-            throw ScriptCoreException.newRangeError("The resource handle {0} is no {1}.", id, kindName);
+            throw ScriptRefusalException.newRangeError("The resource handle {0} is no {1}.", id, kindName);
         }
 
         return kind.cast(handle);
@@ -1455,7 +1449,7 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
      * @param read     reads the resource
      * @param recipe   creates the entry of the graphics log of a new handle
      * @return the handle id
-     * @throws ScriptCoreException if the resource is missing or cannot be read as the kind
+     * @throws ScriptRefusalException if the resource is missing or cannot be read as the kind
      */
     private int findHandle(@NotNull Map<String, Integer> ids, @NotNull String name, @NotNull String kindName, @NotNull ResourceReader read,
                            @NotNull Function<Object, LogEntry> recipe) {
@@ -1470,7 +1464,7 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
         try {
             handle = read.read();
         } catch (IOException exception) {
-            throw ScriptCoreException.newError("The resource {0} is no valid {1}: {2}", name, kindName, exception.getMessage());
+            throw ScriptRefusalException.newError("The resource {0} is no valid {1}: {2}", name, kindName, exception.getMessage());
         }
 
         int newId = this.handles.size();
@@ -1483,19 +1477,19 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
     }
 
     private @NotNull ImageGrp readGrp(@NotNull String name) throws IOException {
-        byte[] content = this.resources.read(this.requireEntry(name));
+        byte[] content = this.readContent(name);
 
         return this.getReplacements().readGrp(content, 0, content.length, name);
     }
 
     private @NotNull ImageAnim readAnim(@NotNull String name) throws IOException {
-        byte[] content = this.resources.read(this.requireEntry(name));
+        byte[] content = this.readContent(name);
 
         return this.getReplacements().readAnim(content, 0, content.length, name);
     }
 
     private @NotNull Picture readImage(@NotNull String name) throws IOException {
-        return PictureFileUtils.read(this.resources.read(this.requireEntry(name)), name);
+        return PictureFileUtils.read(this.readContent(name), name);
     }
 
     /**
@@ -1506,7 +1500,7 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
      * @throws IOException if the file is neither a RIFF WAVE of PCM nor an Ogg Vorbis file
      */
     private byte @NotNull [] readSound(@NotNull String name) throws IOException {
-        byte[] content = this.resources.read(this.requireEntry(name));
+        byte[] content = this.readContent(name);
 
         EncodedSound.of(content);
 
@@ -1514,15 +1508,25 @@ final class ScriptGraphicsCore implements SavedReferences.Log {
     }
 
     /**
+     * Reads the bytes of a resource of the map.
+     *
+     * @throws IOException            if the resource cannot be read
+     * @throws ScriptRefusalException if the map has no resource of the name
+     */
+    private byte @NotNull [] readContent(@NotNull String name) throws IOException {
+        return this.resources.read(this.requireEntry(name));
+    }
+
+    /**
      * Finds a resource of the map.
      *
-     * @throws ScriptCoreException if the map has no resource of the name
+     * @throws ScriptRefusalException if the map has no resource of the name
      */
     private @NotNull ScriptResources.Entry requireEntry(@NotNull String name) {
         ScriptResources.Entry entry = this.resources.findEntry(name);
 
         if (entry == null) {
-            throw ScriptCoreException.newError("The map has no resource {0}.", name);
+            throw ScriptRefusalException.newError("The map has no resource {0}.", name);
         }
 
         return entry;

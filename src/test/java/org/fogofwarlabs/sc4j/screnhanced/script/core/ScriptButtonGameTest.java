@@ -81,9 +81,9 @@ final class ScriptButtonGameTest {
                                                           ButtonCondition.PLUGIN.getNativeAddress(), 0,
                                                           ButtonAction.PLUGIN.getNativeAddress(), 0, false, false);
 
-            Assertions.assertFalse(live.getRuntime().callLocalInput(live.getRuntime().createButtonInput(press)));
+            Assertions.assertFalse(live.getScript().callLocalInput(live.getScript().getGame().createButtonInput(press)));
 
-            live.getRuntime().submitCommands(data -> commands.add(data.clone()));
+            live.getScript().submitCommands(data -> commands.add(data.clone()));
 
             Assertions.assertFalse(commands.isEmpty(), "the press sends a command");
 
@@ -103,7 +103,7 @@ final class ScriptButtonGameTest {
             String pressed = "pressed " + HUMAN_SLOT + " " + passing + " null";
 
             Assertions.assertEquals(4, scvs.length, live.getLines()::toString);
-            Assertions.assertTrue(passing.length() > 0 && passing.split(",").length < scvs.length, "isEnabled passes some of the SCVs: " + passing);
+            Assertions.assertTrue(!passing.isEmpty() && passing.split(",").length < scvs.length, "isEnabled passes some of the SCVs: " + passing);
             Assertions.assertNotEquals(passing, Arrays.stream(scvs).limit(2).filter(id -> id % 2 == 0).mapToObj(Integer::toString)
                                                       .collect(Collectors.joining(",")), "the selection of the press differs");
             Assertions.assertEquals(List.of(live.getInfoMessages().getFirst(), "state " + (enabledAtPress ? 1 : -1), pressed), live.getInfoMessages(),

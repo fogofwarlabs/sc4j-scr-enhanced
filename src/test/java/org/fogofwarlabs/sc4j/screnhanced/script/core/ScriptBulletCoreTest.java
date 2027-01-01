@@ -57,22 +57,6 @@ final class ScriptBulletCoreTest {
                                                    }
                                                    """.formatted(WEAPON, WEAPON);
 
-    /**
-     * Runs a melee game with a script for {@link #CHANGE_FRAMES} frames.
-     *
-     * @return the state hash of the game at the end
-     */
-    private static long runChanges(@NotNull InstallationTestResources resources, @NotNull String source) throws IOException {
-        try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), source)) {
-            for (int frame = 0; frame < CHANGE_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
-
-            return scenario.getGame().getEngineGame().computeStateHash();
-        }
-    }
-
-
     @Test
     void bullets_read_and_write_their_fields_and_end_when_released(@NotNull InstallationTestResources resources) throws IOException {
         try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), """
@@ -159,8 +143,8 @@ final class ScriptBulletCoreTest {
             int handle = UnitHandle.encode(source.getIndex(), pool.getGeneration(source.getIndex()), pool.getCapacity());
             SimulationUnit captured = new SimulationUnit(source, handle, source.getUnitId(), source.getOwnerIndex());
 
-            scenario.getRuntime().queueEvent(new BulletCreatedEvent(bullet, WEAPON, source.getOwnerIndex(), captured, null, 0, 0),
-                                             scenario.getGame().getCurrentFrame());
+            scenario.getScript().queueEvent(new BulletCreatedEvent(bullet, WEAPON, source.getOwnerIndex(), captured, null, 0, 0),
+                                            scenario.getGame().getCurrentFrame());
 
             for (int frame = 0; frame < END_FRAMES && scenario.getInfoMessages().size() < 13; frame++) {
                 scenario.stepFrame();
@@ -227,10 +211,7 @@ final class ScriptBulletCoreTest {
                                                                                                               }
                                                                                                           }
                                                                                                           """.formatted(FLYING_WEAPON))) {
-            for (int frame = 0; frame < HOLD_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
-
+            scenario.stepFrames(HOLD_FRAMES);
             scenario.runLocalFrame();
 
             Assertions.assertEquals(List.of("created false", "TypeError", "held true true", "released false true true", "local TypeError false"),
@@ -240,9 +221,9 @@ final class ScriptBulletCoreTest {
 
     @Test
     void the_same_bullets_give_the_same_game_state(@NotNull InstallationTestResources resources) throws IOException {
-        long first = runChanges(resources, CHANGES);
-        long second = runChanges(resources, CHANGES);
-        long unchanged = runChanges(resources, "");
+        long first = LiveScriptGameScenario.computeStateHash(resources.getGameData(), CHANGES, CHANGE_FRAMES);
+        long second = LiveScriptGameScenario.computeStateHash(resources.getGameData(), CHANGES, CHANGE_FRAMES);
+        long unchanged = LiveScriptGameScenario.computeStateHash(resources.getGameData(), "", CHANGE_FRAMES);
 
         Assertions.assertEquals(first, second);
         Assertions.assertNotEquals(first, unchanged);

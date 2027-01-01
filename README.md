@@ -26,7 +26,7 @@ SC:R Enhanced is an [SC4J](https://github.com/fogofwarlabs/sc4j) mod (id `scr-en
 
 ### Network play
 
-Beacon.Link rooms and games run on the SC4J engine's lobby, network protocol and map transfer, which is faster than the StarCraft: Remastered map transfer. Beacon.Link games run in delay or rollback mode; in rollback mode a game predicts the other players' commands and rolls back when a prediction is wrong.
+Beacon.Link rooms and games run on the SC4J engine's lobby, network protocol and map transfer. Beacon.Link games run in delay or rollback mode; in rollback mode a game predicts the other players' commands and rolls back when a prediction is wrong.
 
 LAN rooms use the StarCraft: Remastered lobby, protocol and map transfer with a join version of their own. Both kinds of room take only SC:R Enhanced players.
 
@@ -123,7 +123,7 @@ cd sc4j-scr-enhanced
 
 The engine version is `sc4jVersion` in `scr/gradle.properties`, taken from Maven Central. An engine checkout at `../sc4j` (or `-Psc4j.engine.dir=<folder>`) is used instead; `-Psc4j.engine.local=false` turns that off.
 
-With an engine checkout, `build`, `test` and `runScriptTool` need the extracted wasmtime 50.0.3 C API release of this platform. Name its folder with `-Psc4j.wasmtime.dir=<folder>` or the environment variable `SC4J_WASMTIME_DIR`.
+With an engine checkout, `build`, `test` and the tools (`run --args="--tool ..."`) need the extracted wasmtime 50.0.3 C API release of this platform. Name its folder with `-Psc4j.wasmtime.dir=<folder>` or the environment variable `SC4J_WASMTIME_DIR`.
 
 | Command | What it does |
 |---|---|
@@ -131,10 +131,10 @@ With an engine checkout, `build`, `test` and `runScriptTool` need the extracted 
 | `.\gradlew.bat test` | runs the tests that need no installation |
 | `.\gradlew.bat integrationTest` | runs the tests that need the installation (Gradle property `sc4j.data`, see the [SC:R mod](https://github.com/fogofwarlabs/sc4j-scr)) |
 | `..\sc4j\gradlew.bat -p ..\sc4j devInstall` | builds the engine development install `../sc4j/build/dev-install/` |
-| `.\gradlew.bat installMod` | copies the jar into `mods/` of the development install, or of `-Psc4j.install=<folder>` without an engine checkout |
+| `.\gradlew.bat installMod` | copies the jar into `mods/` of the development install, or of `-Psc4j.install=<folder>` when there is none |
 | `.\gradlew.bat run` | runs the jar with the user data of that install |
 | `..\sc4j\gradlew.bat -p ..\sc4j runDevLauncher` | opens the launcher of the development install |
-| `.\gradlew.bat runScriptTool --args="<command>"` | runs a map script tool ([Enhanced Script](docs/script.md)) |
+| `.\gradlew.bat run --args="--tool <command> -- <arguments>"` | runs a map script tool ([Enhanced Script](docs/script.md)) |
 
 ### Layout
 
@@ -143,11 +143,12 @@ With an engine checkout, `build`, `test` and `runScriptTool` need the extracted 
 | `scr/` | the SC:R mod, git submodule of [sc4j-scr](https://github.com/fogofwarlabs/sc4j-scr) |
 | `overlay/` | files that replace or add to the cloned sources (`overlay/<module>/src/main/...`) |
 | `overlay.lock`, `overlay-base/` | SHA-256 and copy of each SC:R mod file an overlay file is based on |
-| `src/clone` | clone tool, used at build time only |
 | `src/mod` | the mod's own classes and resources |
 | `src/test` | tests, which read the built jars |
 
 ### Clone and overlay
+
+The Gradle plugin `org.fogofwarlabs.sc4j.scr.patch` of the SC:R mod (`scr/build-logic`) provides these tasks:
 
 | Task | What it does |
 |---|---|

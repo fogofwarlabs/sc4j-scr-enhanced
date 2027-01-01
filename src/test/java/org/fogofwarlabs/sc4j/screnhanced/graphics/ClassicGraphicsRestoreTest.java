@@ -83,7 +83,7 @@ final class ClassicGraphicsRestoreTest {
 
             triggers.setExtendedDeathsOperations(this.space);
 
-            for (ScrGamePlugin plugin : game.getPlugins()) {
+            for (ScrGamePlugin plugin : game.getGamePlugins().getPlugins()) {
                 switch (plugin) {
                     case ClassicImageGraphics observer -> this.observers.add(observer);
                     case ClassicTerrainGraphics observer -> this.observers.add(observer);

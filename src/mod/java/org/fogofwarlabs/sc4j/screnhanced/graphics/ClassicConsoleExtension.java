@@ -2,8 +2,6 @@ package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrGameExtension;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrGamePlugin;
-import org.fogofwarlabs.sc4j.scr.game.extension.ScrSimulationPlugin;
-import org.fogofwarlabs.sc4j.scr.game.extension.ScrSimulationPlugins;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -20,25 +18,21 @@ public final class ClassicConsoleExtension implements ScrGameExtension {
      * @return the settings, or {@code null} if no simulation plugin of the game sets the console
      */
     private static @Nullable ConsoleSettings findConsoleSettings(@NotNull Game game) {
-        ScrSimulationPlugins plugins = game.getSimulationPlugins();
+        ConsoleSettingsSource source = game.findSimulationPlugin(ConsoleSettingsSource.class);
 
-        if (plugins == null) {
-            return null;
-        }
-
-        for (ScrSimulationPlugin plugin : plugins.getPlugins()) {
-            if (plugin instanceof ConsoleSettingsSource source) {
-                return source.getConsoleSettings();
-            }
-        }
-
-        return null;
+        return source == null ? null : source.getConsoleSettings();
     }
 
 
     /**
-     * Creates the extension's plugin of a game, once, when the game's SC:R system attaches; the plugin lives as long as the game, so every new
-     * game, live, replay or loaded saved game, starts with a new plugin.
+     * Creates a {@link ClassicConsoleExtension} instance.
+     */
+    public ClassicConsoleExtension() {
+    }
+
+    /**
+     * Creates the extension's plugin of a game, once, when the game is created; the plugin lives as long as the game, so every new game, live,
+     * replay or loaded saved game, starts with a new plugin. The simulation plugins of the game exist ({@link Game#findSimulationPlugin}).
      *
      * @param game the game, attached and not yet initialized
      * @return the created {@link ClassicConsoleGraphics} instance

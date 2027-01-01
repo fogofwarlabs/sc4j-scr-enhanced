@@ -149,7 +149,7 @@ final class CooldownPauseRuleTest {
     }
 
     /**
-     * Runs a Pause command as the live game does: when the rule lets the sender pause, the view names the sender and the rule hears the pause.
+     * Runs a Pause command as the live game does: when the rule lets the sender pause, the view names the sender and the rule receives the pause.
      *
      * @return {@code true} if the game paused, {@code false} otherwise
      */
@@ -165,7 +165,7 @@ final class CooldownPauseRuleTest {
     }
 
     /**
-     * Runs a Resume command, or a resume by the rule for slot {@code -1}, as the live game does: the rule hears the resume before the view clears
+     * Runs a Resume command, or a resume by the rule for slot {@code -1}, as the live game does: the rule receives the resume before the view clears
      * the pausing slot.
      */
     private static void resume(@NotNull CooldownPauseRule rule, @NotNull TestPauseState state, int slot) {
@@ -175,7 +175,7 @@ final class CooldownPauseRuleTest {
     }
 
     /**
-     * Runs Resume commands of a player while paused, one per turn step, until the rule lets the player resume.
+     * Runs Resume commands of a player while paused, one per turn step, until the rule allows the player to resume.
      *
      * @return the turn steps the pause lasted
      */

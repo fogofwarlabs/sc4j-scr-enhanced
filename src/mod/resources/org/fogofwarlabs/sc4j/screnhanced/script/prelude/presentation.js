@@ -127,7 +127,7 @@ definePreludeArea(function (core, prelude) {
     var ConsoleImage = createConstantTable(consoleImagePrototype,
                                            ['Console', 'ConsoleLeft', 'ConsoleCenter', 'ConsoleRight', 'ConsoleTime', 'ConsoleApm', 'Conover'], 7,
                                            'Image ');
-    // The interface edges the classic screen of a console control's positions stands at.
+    // The interface edges the classic screen of a console control's positions is aligned to.
     var ConsoleAnchor = createConstantTable(consoleAnchorPrototype, ['Left', 'Center', 'Right'], 3, 'Anchor ');
     // The identifiers of the well-known controls of the console dialogs in their definitions, by dialog.
     var consoleChildren = {
@@ -187,7 +187,7 @@ definePreludeArea(function (core, prelude) {
         restoreChild: function (id) {
             core.console.restoreControl(this.control.id, id);
         },
-        // The interface edge the classic screen of the dialog's positions, and those of its controls, stands at.
+        // The interface edge the classic screen of the dialog's positions, and those of its controls, is aligned to.
         setAnchor: function (anchor) {
             core.console.setDialogAnchor(this.control.id, requireObject(anchor, consoleAnchorPrototype, 'A console anchor').id);
         },

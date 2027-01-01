@@ -82,6 +82,14 @@
       "label": {"en": "Text language", "ko": "텍스트 언어"}
     },
     {
+      "key": "memoryLayout",
+      "type": "choice",
+      "options": ["x64", "x86"],
+      "optionLabels": {"x64": {"en": "64-bit", "ko": "64비트"}, "x86": {"en": "32-bit", "ko": "32비트"}},
+      "default": "x64",
+      "label": {"en": "StarCraft program", "ko": "스타크래프트 프로그램"}
+    },
+    {
       "key": "translateChat",
       "type": "boolean",
       "default": true,

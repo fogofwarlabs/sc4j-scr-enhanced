@@ -7,7 +7,8 @@ import org.fogofwarlabs.sc4j.scr.core.test.ExternalInput;
 import org.fogofwarlabs.sc4j.scr.core.test.RequiresInstallation;
 import org.fogofwarlabs.sc4j.scr.core.test.TestWorkUtils;
 import org.fogofwarlabs.sc4j.scr.data.resource.ScrImageAnimation;
-import org.fogofwarlabs.sc4j.scr.game.extension.ScrGamePlugin;
+import org.fogofwarlabs.sc4j.scr.game.extension.ScrGamePlugins;
+import org.fogofwarlabs.sc4j.scr.game.extension.ScrImagePlugin;
 import org.fogofwarlabs.sc4j.scr.game.frame.GameSpeed;
 import org.fogofwarlabs.sc4j.scr.game.replay.ReplayRuntime;
 import org.fogofwarlabs.sc4j.scr.game.session.LiveGame;
@@ -46,24 +47,24 @@ final class ClassicImageMapCheckTest {
 
     private static final @NotNull String MAP_EXTENSION = ".chk";
     private static final @NotNull String PLAYER_NAME = "tester";
+
     private static final int SEED = 0x1234;
     private static final int FRAMES = 240;
-    private static final int HD_SCALE = 4;
-    private static final int HD2_SCALE = 2;
+
     /**
      * The time the check waits for the anims to be parsed after the run.
      */
     private static final long PARSE_TIMEOUT_NANOSECONDS = 30_000_000_000L;
 
     /**
-     * One run of a map: the state hash after every frame, the plugins and the images.
+     * One run of a map: the state hash after every frame, the image plugins and the images.
      */
     private static final class MapRun {
         private final @NotNull List<Long> hashes;
-        private final @NotNull ScrGamePlugin @NotNull [] plugins;
+        private final @NotNull ScrImagePlugin @NotNull [] plugins;
         private final @NotNull SpriteImagePool pool;
 
-        private MapRun(@NotNull List<Long> hashes, @NotNull ScrGamePlugin @NotNull [] plugins, @NotNull SpriteImagePool pool) {
+        private MapRun(@NotNull List<Long> hashes, @NotNull ScrImagePlugin @NotNull [] plugins, @NotNull SpriteImagePool pool) {
             this.hashes  = hashes;
             this.plugins = plugins;
             this.pool    = pool;
@@ -75,7 +76,7 @@ final class ClassicImageMapCheckTest {
      *
      * @param gameData the installed game data
      * @param mapPath  the raw map
-     * @param asked    {@code true} to ask the plugins for every image's graphics every frame, {@code false} to replace them by plugins that give nothing
+     * @param asked    {@code true} to ask the plugins for every image's graphics every frame, {@code false} to replace them by plugins that return nothing
      * @return the run
      * @throws IOException if the map cannot be read
      */
@@ -84,12 +85,16 @@ final class ClassicImageMapCheckTest {
         MeleeGameSetup setup = MeleeGameSetup.createUseMapSettings(mapData, PLAYER_NAME, ScrRaceIds.TERRAN, 0, GameSpeed.FASTEST);
         LiveGame live = new LiveGame(setup, SEED);
         ReplayRuntime runtime = LiveMapGameScenario.startLive(gameData, live, mapPath);
-        ScrGamePlugin[] plugins = runtime.getGame().getPlugins();
+        ScrGamePlugins plugins = runtime.getGame().getGamePlugins();
+        ScrImagePlugin[] imagePlugins = plugins.getImagePlugins();
         List<Long> hashes = new ArrayList<>();
 
         if (!asked) {
-            Arrays.fill(plugins, new ScrGamePlugin() {
-            });
+            ScrImagePlugin idlePlugin = new ScrImagePlugin() {
+            };
+
+            Arrays.fill(plugins.getPlugins(), idlePlugin);
+            Arrays.fill(imagePlugins, idlePlugin);
         }
 
         while (runtime.getGame().getCurrentFrame() < FRAMES) {
@@ -98,16 +103,16 @@ final class ClassicImageMapCheckTest {
             Assertions.assertNull(runtime.getFailure());
 
             if (asked) {
-                askGraphics(runtime.getGame().getSpriteSystem().getImagePool(), plugins);
+                askGraphics(runtime.getGame().getSpriteSystem().getImagePool(), imagePlugins);
             }
 
             hashes.add(runtime.getGame().getEngineGame().computeStateHash());
         }
 
-        return new MapRun(hashes, plugins, runtime.getGame().getSpriteSystem().getImagePool());
+        return new MapRun(hashes, imagePlugins, runtime.getGame().getSpriteSystem().getImagePool());
     }
 
-    private static void askGraphics(@NotNull SpriteImagePool pool, @NotNull ScrGamePlugin @NotNull [] plugins) {
+    private static void askGraphics(@NotNull SpriteImagePool pool, @NotNull ScrImagePlugin @NotNull [] plugins) {
         for (int slot = 0; slot < pool.getCapacity(); slot++) {
             if (!pool.isAllocated(slot)) {
                 continue;
@@ -115,7 +120,7 @@ final class ClassicImageMapCheckTest {
 
             SpriteImage image = pool.getImage(slot);
 
-            for (ScrGamePlugin plugin : plugins) {
+            for (ScrImagePlugin plugin : plugins) {
                 plugin.findImageSheet(image);
                 plugin.findImageTypeId(image);
                 plugin.findImageFrame(image);
@@ -124,8 +129,8 @@ final class ClassicImageMapCheckTest {
                 ScrImageAnimation animation = plugin.findImageAnimation(image);
 
                 if (animation != null) {
-                    animation.findSheet(HD_SCALE);
-                    animation.findSheet(HD2_SCALE);
+                    animation.findSheet(ImageFileScenario.HD_SCALE);
+                    animation.findSheet(ImageFileScenario.HD2_SCALE);
                 }
             }
         }
@@ -150,7 +155,7 @@ final class ClassicImageMapCheckTest {
 
             SpriteImage image = pool.getImage(slot);
 
-            for (ScrGamePlugin plugin : run.plugins) {
+            for (ScrImagePlugin plugin : run.plugins) {
                 int type = plugin.findImageTypeId(image);
                 ScrImageAnimation animation = plugin.findImageAnimation(image);
 
@@ -159,7 +164,7 @@ final class ClassicImageMapCheckTest {
                 }
 
                 if (animation != null) {
-                    for (int scale : new int[]{HD_SCALE, HD2_SCALE}) {
+                    for (int scale : new int[]{ImageFileScenario.HD_SCALE, ImageFileScenario.HD2_SCALE}) {
                         SpriteSheet sheet = animation.findSheet(scale);
 
                         while (sheet == null && System.nanoTime() < deadline) {
@@ -178,6 +183,7 @@ final class ClassicImageMapCheckTest {
 
         return String.join("; ", found);
     }
+
 
     @Test
     void every_map_keeps_its_state_hash_while_its_images_draw_graphics_from_game_memory() throws IOException {

@@ -12,13 +12,13 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Represents the source of a script that loads as a module of a script runtime.
+ * Represents the source of a script that loads as a module of a map script.
  * <p>
  * The source must compile alone as a script. It then runs wrapped in a function on its first line, with its line numbers unchanged, strict
- * when the source is: the wrapper hands the bootstrap of the prelude ({@link ScriptPrelude}) a function of {@code module}, {@code exports},
+ * when the source is: the wrapper passes the bootstrap of the prelude ({@link ScriptPrelude}) a function of {@code module}, {@code exports},
  * {@code require}, {@code log} and {@code defineHooks} that returns the module body. The wrapper declares the hook names ({@link ScriptHook})
- * and the other module-local names ({@link ScriptModuleNameUtils}) around the body; they belong to the module. The body first hands the
- * bootstrap the accessors of the module's names, which become properties of the module's scope object: the top-level names of the source and
+ * and the other module-local names ({@link ScriptModuleNameUtils}) around the body; they belong to the module. The body first passes
+ * the bootstrap the accessors of the module's names, which become properties of the module's scope object: the top-level names of the source and
  * its module-local names, then the parameters and the hook names that the source does not declare; a {@code const} has a getter only. The
  * body runs with {@code this} set to the scope object.
  */
@@ -122,7 +122,7 @@ final class ScriptModule {
 
     /**
      * Creates the part of the wrapper before the source: the module function with the declarations of the hook names and the module-local
-     * names, and the start of the body, which hands the bootstrap the accessors of the module's names.
+     * names, and the start of the body, which passes the bootstrap the accessors of the module's names.
      */
     private @NotNull String createWrapperPrefix(@NotNull ScriptTree tree, @NotNull Set<String> globalNames) {
         Map<String, ScriptBinding> rootBindings = tree.getRootScope().getBindings();

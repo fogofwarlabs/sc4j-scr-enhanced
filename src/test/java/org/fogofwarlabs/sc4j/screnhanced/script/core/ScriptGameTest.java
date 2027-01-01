@@ -40,7 +40,7 @@ final class ScriptGameTest {
     private static @NotNull ScriptGameScenario start(@NotNull Game game, @NotNull String mainSource) throws IOException {
         ScriptGameScenario scenario = new ScriptGameScenario(game, mainSource);
 
-        scenario.getRuntime().start();
+        scenario.getScript().start();
 
         return scenario;
     }
@@ -52,16 +52,16 @@ final class ScriptGameTest {
                                                                                 log.info(UnitType.TerranMarine.getName());
                                                                                 function onFrame(frame) { log.info('frame', frame); }
                                                                                 """, ScriptResources.EMPTY, SMALL_STEP_LIMIT)) {
-            scenario.getRuntime().start();
-            scenario.getRuntime().runFrame(0);
+            scenario.getScript().start();
+            scenario.getScript().runFrame(0);
 
-            Assertions.assertFalse(scenario.getRuntime().isStopped());
+            Assertions.assertFalse(scenario.getScript().isStopped());
             Assertions.assertEquals(List.of("Terran Marine", "frame 0"), scenario.getInfoMessages(), scenario.getLines()::toString);
         }
     }
 
     @Test
-    void constants_carry_the_original_data_names() throws IOException {
+    void constants_have_the_original_data_names() throws IOException {
         try (ScriptGameScenario scenario = start(createGame(), """
                                                                log.info(UnitType.TerranMarine.getId(), UnitType.TerranMarine.getName(), UnitType.HeroJimRaynorMarine.getId(),
                                                                         UnitType.ZergZergling.getId(), UnitType.TerranSiegeTankTankMode.getId(), UnitType.get(37) === UnitType.ZergZergling);
@@ -148,8 +148,7 @@ final class ScriptGameTest {
                                                                 game.players.get(12), game.players.get(-1));
                                                        log.info(game.units.getAll().length, game.units.count(), game.units.findOne(), game.units.get(1), game.units.find({owner: first}).length);
                                                        """)) {
-            Assertions.assertEquals(List.of("true 12 true null null",
-                                            "0 0 null null 0"), scenario.getInfoMessages(), scenario.getLines()::toString);
+            Assertions.assertEquals(List.of("true 12 true null null", "0 0 null null 0"), scenario.getInfoMessages(), scenario.getLines()::toString);
         }
     }
 
@@ -212,7 +211,7 @@ final class ScriptGameTest {
                                                        """)) {
             for (int frame = 0; frame <= 9; frame++) {
                 game.storeCurrentFrame(frame);
-                scenario.getRuntime().runFrame(frame);
+                scenario.getScript().runFrame(frame);
             }
 
             Assertions.assertEquals(List.of("frame 0",
@@ -237,7 +236,7 @@ final class ScriptGameTest {
                                                        game.every(1, function () { log.info('ran ' + game.getFrame()); });
                                                        """)) {
             game.storeCurrentFrame(1);
-            scenario.getRuntime().runFrame(1);
+            scenario.getScript().runFrame(1);
 
             Assertions.assertEquals(List.of("ERROR main.js: Timer failed: Error: broken (main.js:1)", "INFO main.js: ran 1"), scenario.getLines());
         }
@@ -265,11 +264,11 @@ final class ScriptGameTest {
                                                                             attempt('data', function () { UnitType.TerranMarine.setHitPoints(256); });
                                                                         }
                                                                         """)) {
-            scenario.getRuntime().start();
-            scenario.getRuntime().setReadOnly(true);
-            scenario.getRuntime().runFrame(0);
+            scenario.getScript().start();
+            scenario.getScript().getGame().setReadOnly(true);
+            scenario.getScript().runFrame(0);
 
-            Assertions.assertTrue(scenario.getRuntime().isReadOnly());
+            Assertions.assertTrue(scenario.getScript().getGame().isReadOnly());
             Assertions.assertEquals(List.of("read-only true 0", "minerals TypeError", "create TypeError", "kill TypeError", "location TypeError",
                                             "data TypeError"), scenario.getInfoMessages(), scenario.getLines()::toString);
         }
@@ -327,9 +326,9 @@ final class ScriptGameTest {
                                                                             log.info(changed.length === 0 ? 'all refused' : 'changed: ' + changed.join(' '));
                                                                         }
                                                                         """)) {
-            scenario.getRuntime().start();
-            scenario.getRuntime().setReadOnly(true);
-            scenario.getRuntime().runFrame(0);
+            scenario.getScript().start();
+            scenario.getScript().getGame().setReadOnly(true);
+            scenario.getScript().runFrame(0);
 
             Assertions.assertEquals(List.of("all refused"), scenario.getInfoMessages(), scenario.getLines()::toString);
         }
@@ -338,7 +337,7 @@ final class ScriptGameTest {
     @Test
     @RequiresInstallation
     @ExtendWith(GameResourcesExtension.class)
-    void switches_and_the_countdown_timer_take_the_trigger_routines(@NotNull InstallationTestResources resources) throws IOException {
+    void switches_and_the_countdown_timer_use_the_trigger_routines(@NotNull InstallationTestResources resources) throws IOException {
         try (LiveScriptGameScenario scenario = LiveScriptGameScenario.startMelee(resources.getGameData(), """
                                                                                                           var frames = 0;
                                                                                                           var started;
@@ -374,9 +373,7 @@ final class ScriptGameTest {
                                                                                                               }
                                                                                                           }
                                                                                                           """)) {
-            for (int frame = 0; frame < CLOCK_FRAMES; frame++) {
-                scenario.stepFrame();
-            }
+            scenario.stepFrames(CLOCK_FRAMES);
 
             Assertions.assertEquals(List.of("false false 0 false",
                                             "false true true",

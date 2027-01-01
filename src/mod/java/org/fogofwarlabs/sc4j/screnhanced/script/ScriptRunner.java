@@ -17,7 +17,7 @@ import java.util.TreeMap;
 
 /**
  * Packs a script folder into a copy of a map and starts a new run of SC:R Enhanced on it ({@link RuntimeStarter}) with the arguments
- * {@code --ums <packed map>}.
+ * {@code --ums <packed map> --skip-briefing}: the game starts without the briefing of the map.
  * <p>
  * A melee run has the arguments {@code --melee <packed map> --computer random} instead: one computer player of a random race against the
  * human of the client's default race, name and slot. A LAN run adds {@code --lan}: the client hosts the map as a LAN game and starts it
@@ -43,6 +43,7 @@ public final class ScriptRunner {
     public static final int NO_INSPECT_PORT = -1;
 
     private static final @NotNull String MAP_SETTINGS_OPTION = "--ums";
+    private static final @NotNull String SKIP_BRIEFING_OPTION = "--skip-briefing";
     private static final @NotNull String MELEE_OPTION = "--melee";
     private static final @NotNull String COMPUTER_OPTION = "--computer";
     private static final @NotNull String MELEE_COMPUTER_RACES = "random";
@@ -173,7 +174,7 @@ public final class ScriptRunner {
         if (this.melee) {
             arguments.addAll(List.of(MELEE_OPTION, this.packedMap.getLocation(), COMPUTER_OPTION, MELEE_COMPUTER_RACES));
         } else {
-            arguments.addAll(List.of(MAP_SETTINGS_OPTION, this.packedMap.getLocation()));
+            arguments.addAll(List.of(MAP_SETTINGS_OPTION, this.packedMap.getLocation(), SKIP_BRIEFING_OPTION));
         }
 
         if (this.lan) {

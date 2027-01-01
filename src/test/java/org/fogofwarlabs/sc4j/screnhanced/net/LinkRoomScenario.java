@@ -201,7 +201,7 @@ final class LinkRoomScenario implements AutoCloseable {
      *
      * @param name     the player's name
      * @param endpoint the session's endpoint, which the session closes
-     * @param maps     the player's map folder, which also takes the downloaded maps
+     * @param maps     the player's map folder, which also receives the downloaded maps
      * @return the room client: an engine room client, as SC:R Enhanced plays Beacon.Link games on the engine protocol
      * @throws IOException if a socket fails
      */

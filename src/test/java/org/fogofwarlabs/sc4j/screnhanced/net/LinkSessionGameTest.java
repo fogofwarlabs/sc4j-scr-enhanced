@@ -68,7 +68,7 @@ final class LinkSessionGameTest {
     private static final int COMMANDS_PER_MOVE = 2;
 
     /**
-     * The real time a silent player stays silent: longer than the time from which a person may drop a connected player.
+     * The real time a silent player stays silent: longer than the time from which the user may drop a connected player.
      */
     private static final long SILENT_MILLISECONDS = 25_000L;
     /**
@@ -261,7 +261,7 @@ final class LinkSessionGameTest {
         }
 
         /**
-         * Notes what the waiting dialog shows: the start and the end of the wait, the lines and whether a person may drop the players.
+         * Notes what the waiting dialog shows: the start and the end of the wait, the lines and whether the user may drop the players.
          */
         private void noteWait() {
             ClientSession current = this.requireSession();
@@ -276,8 +276,8 @@ final class LinkSessionGameTest {
             }
 
             boolean droppable = current.canDropNetworkWaitingPlayers();
-            List<String> lines = NetworkWaitDialog.describePlayers(current.getNetworkWaitingPlayers(), current.getGame().getPlugins(),
-                                                                   Locale.ENGLISH);
+            List<String> lines = NetworkWaitDialog.describePlayers(current.getNetworkWaitingPlayers(),
+                                                                   current.getGame().getGamePlugins().getWaitDialogPlugins(), Locale.ENGLISH);
 
             if (this.waitStart < 0L) {
                 this.waitStart = now;
@@ -510,9 +510,12 @@ final class LinkSessionGameTest {
         EngineGameRoom hostRoom = host.client.getRoom();
 
         Assertions.assertNotNull(hostRoom);
+
         link.runUntil(((LobbyHost<?>) hostRoom.getLobby())::isReadyToStart, "the room is ready to start");
+
         Assertions.assertTrue(hostRoom.startGame());
-        link.runUntil(() -> this.machines.stream().allMatch(Machine::hasStart), "every network game takes the start");
+
+        link.runUntil(() -> this.machines.stream().allMatch(Machine::hasStart), "every network game receives the start");
 
         for (Machine machine : this.machines) {
             ScrNetworkGameFactory<?> factory = machine.client.getGameFactory();
@@ -627,7 +630,8 @@ final class LinkSessionGameTest {
     /**
      * Runs a machine's part of a round of {@link #play}.
      *
-     * @return {@code true} if the game reached {@value #FRAMES} frames, the machine left and its network game closed, or it is gone, {@code false} otherwise
+     * @return {@code true} if the game reached {@value #FRAMES} frames, the machine left and its network game closed, or it is gone,
+     *         {@code false} otherwise
      */
     private boolean playFrame(@NotNull Machine machine, @Nullable Machine leaver) {
         ClientSession session = machine.requireSession();
@@ -657,7 +661,7 @@ final class LinkSessionGameTest {
         }
 
         if (frame == CHAT_FRAME && machine == this.machines.getFirst() && machine.commandedFrames.add(frame)) {
-            session.sendNetworkChat(CHAT_TEXT, ChatPrompt.MODE_ALL);
+            session.getChat().send(CHAT_TEXT, ChatPrompt.MODE_ALL);
         }
 
         if (frame == LEAVE_FRAME && machine == leaver) {
@@ -676,7 +680,7 @@ final class LinkSessionGameTest {
         Assertions.assertTrue(session.canStep() || session.getEnd() != null, () -> machine.name + ": " + session.getStatus());
 
         machine.noteWait();
-        session.receiveNetworkChat();
+        session.getChat().receive();
         session.updateNetworkGame();
 
         return machine.getFrame() >= FRAMES;
@@ -706,7 +710,7 @@ final class LinkSessionGameTest {
                 Assertions.assertEquals(reference.get(index).getTypeId(), history.get(index).getTypeId(), machine.name);
             }
 
-            Assertions.assertEquals(0, machine.requireLive().getSyncMismatches(), machine.name);
+            Assertions.assertEquals(0, machine.requireLive().getNetworkEvents().getDesyncCount(), machine.name);
         }
 
         Map<Long, Long> hashes = playing.getFirst().sharedHashes;

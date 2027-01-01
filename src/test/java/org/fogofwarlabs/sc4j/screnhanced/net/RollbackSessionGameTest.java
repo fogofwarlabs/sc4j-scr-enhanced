@@ -10,8 +10,8 @@ import org.fogofwarlabs.sc4j.engine.net.transport.SimulatedLockstepNetwork;
 import org.fogofwarlabs.sc4j.engine.net.transport.TransportTimeouts;
 import org.fogofwarlabs.sc4j.engine.rollback.DelayChoice;
 import org.fogofwarlabs.sc4j.engine.rollback.DelayPolicy;
+import org.fogofwarlabs.sc4j.engine.session.InputExchange;
 import org.fogofwarlabs.sc4j.engine.session.InputMode;
-import org.fogofwarlabs.sc4j.engine.session.SessionKind;
 import org.fogofwarlabs.sc4j.engine.session.SessionStatistics;
 import org.fogofwarlabs.sc4j.net.LinkConditions;
 import org.fogofwarlabs.sc4j.net.NetworkAddress;
@@ -181,7 +181,7 @@ final class RollbackSessionGameTest {
     }
 
     /**
-     * Records what a peer presents and the sounds it plays, and tells the game plugins of every played frame.
+     * Records what a peer presents and the sounds it plays, and calls the game plugins for every played frame.
      */
     private static final class RecordingSink implements PresentationSink, SoundPlayer {
         private final @NotNull Game game;
@@ -194,14 +194,8 @@ final class RollbackSessionGameTest {
             this.cancelled = new ArrayList<>();
         }
 
-        private @NotNull Handle record(@NotNull String line) {
-            this.played.add(line);
-
-            return () -> this.cancelled.add(line);
-        }
-
         /**
-         * @return what the sink presented and kept, sorted: every presentation it played less those a rollback took back
+         * @return what the sink presented and kept, sorted: every presentation it played less those a rollback cancelled
          */
         private @NotNull List<@NotNull String> getPresented() {
             List<String> presented = new ArrayList<>(this.played);
@@ -213,6 +207,13 @@ final class RollbackSessionGameTest {
             Collections.sort(presented);
 
             return presented;
+        }
+
+
+        private @NotNull Handle record(@NotNull String line) {
+            this.played.add(line);
+
+            return () -> this.cancelled.add(line);
         }
 
         @Override
@@ -234,7 +235,7 @@ final class RollbackSessionGameTest {
 
         @Override
         public void framePlayed(int frame) {
-            for (ScrGamePlugin plugin : this.game.getPlugins()) {
+            for (ScrGamePlugin plugin : this.game.getGamePlugins().getPlugins()) {
                 plugin.onFramePlayed(frame);
             }
         }
@@ -303,7 +304,7 @@ final class RollbackSessionGameTest {
     }
 
     /**
-     * A sound the recording player started: a rollback that takes it back stops it.
+     * A sound the recording player started: a rollback that cancels it stops it.
      */
     private static final class RecordedPlayback implements SoundPlayback {
         private final @NotNull RecordingSink sink;
@@ -343,6 +344,15 @@ final class RollbackSessionGameTest {
             this.sinks = new ArrayList<>();
         }
 
+        /**
+         * @param peer the peer's index in execution order
+         * @return what the peer presented and kept, sorted
+         */
+        private @NotNull List<@NotNull String> getPresented(int peer) {
+            return this.sinks.get(peer).getPresented();
+        }
+
+
         @Override
         public void prepare(int peer, @NotNull ReplayRuntime runtime) {
             RecordingSink sink = new RecordingSink(runtime.getGame());
@@ -350,14 +360,6 @@ final class RollbackSessionGameTest {
             runtime.setPresentationSink(sink);
             runtime.getSimulation().addTickListener(new SoundEffectListener(runtime.getSimulation().getEffects(), sink));
             this.sinks.add(sink);
-        }
-
-        /**
-         * @param peer the peer's index in execution order
-         * @return what the peer presented and kept, sorted
-         */
-        private @NotNull List<@NotNull String> getPresented(int peer) {
-            return this.sinks.get(peer).getPresented();
         }
     }
 
@@ -374,7 +376,6 @@ final class RollbackSessionGameTest {
 
         return packedMap;
     }
-
 
     /**
      * @return the transport timing of the Enhanced network games
@@ -436,7 +437,7 @@ final class RollbackSessionGameTest {
     }
 
     /**
-     * Closes the simulation plugins of every peer's game, which close their script runtimes, and the simulated network of a game over links.
+     * Closes every peer's game, whose plugins close their map scripts, and the simulated network of a game over links.
      */
     private static void close(@Nullable SessionMapGameScenario scenario, boolean overLinks) {
         if (scenario == null) {
@@ -444,7 +445,7 @@ final class RollbackSessionGameTest {
         }
 
         for (int peer = 0; peer < scenario.getPeerCount(); peer++) {
-            scenario.getGame(peer).closeSimulationPlugins();
+            scenario.getGame(peer).getEngineGame().close();
         }
 
         if (overLinks) {
@@ -453,7 +454,7 @@ final class RollbackSessionGameTest {
     }
 
     /**
-     * @return the snapshot bytes of a peer's game plugins: the map script's runtime and the graphics observers, local state included
+     * @return the snapshot bytes of a peer's game plugins, the graphics observers among them, local state included
      */
     private static byte @NotNull [] capturePluginState(@NotNull SessionMapGameScenario scenario, int peer) throws IOException {
         return SystemSnapshotScenario.captureSnapshot(scenario.getGame(peer).getEngineGame().getSystem(ScrGamePluginSystem.KEY));
@@ -467,7 +468,7 @@ final class RollbackSessionGameTest {
             return;
         }
 
-        for (ScrGamePlugin plugin : scenario.getGame(peer).getPlugins()) {
+        for (ScrGamePlugin plugin : scenario.getGame(peer).getGamePlugins().getPlugins()) {
             if (plugin instanceof ScriptInputPlugin input) {
                 delivered[0] = true;
 
@@ -527,7 +528,7 @@ final class RollbackSessionGameTest {
     }
 
     /**
-     * Plays and settles both games and checks them as {@link #assertReferenceGame(Path, int[], InputMode[])} tells.
+     * Plays and settles both games and checks them as {@link #assertReferenceGame(Path, int[], InputMode[])} describes.
      */
     private static void assertReferenceGame(@NotNull SessionMapGameScenario game, @NotNull RecordingSetup recording,
                                             @NotNull SessionMapGameScenario reference,
@@ -538,6 +539,7 @@ final class RollbackSessionGameTest {
         game.setStepAction(peer -> deliverChat(game, peer, delivered));
         game.runTicks(TICKS);
         game.settle();
+
         reference.setStepAction(peer -> deliverChat(reference, peer, referenceDelivered));
         reference.runTicks(TICKS);
         reference.settle();
@@ -567,7 +569,7 @@ final class RollbackSessionGameTest {
             Assertions.assertTrue(presented.stream().anyMatch(line -> line.startsWith(SOUND)), "peer " + peer + " " + presented);
             Assertions.assertTrue(presented.stream().anyMatch(line -> line.contains(GOT_TEXT)), "peer " + peer + " " + presented);
             Assertions.assertArrayEquals(capturePluginState(reference, peer), capturePluginState(game, peer), "peer " + peer);
-            Assertions.assertEquals(0, game.getLiveGame(peer).getSyncMismatches(), "peer " + peer);
+            Assertions.assertEquals(0, game.getLiveGame(peer).getNetworkEvents().getDesyncCount(), "peer " + peer);
         }
 
         Assertions.assertTrue(rollbacks > 0, "the game rolls back");
@@ -588,6 +590,7 @@ final class RollbackSessionGameTest {
         game.setStepAction(peer -> resumeOwnPause(game, peer, tracks));
         game.runTicks(PAUSE_GAME_TICKS);
         game.settle();
+
         reference.setStepAction(peer -> resumeOwnPause(reference, peer, referenceTracks));
         reference.runTicks(PAUSE_GAME_TICKS);
         reference.settle();
@@ -615,7 +618,7 @@ final class RollbackSessionGameTest {
             Assertions.assertEquals(presented, recording.getPresented(peer), "peer " + peer);
             Assertions.assertEquals(2, presented.stream().filter(line -> line.endsWith(PAUSED)).count(), "peer " + peer + " " + presented);
             Assertions.assertArrayEquals(rule, SystemSnapshotScenario.captureSnapshot(game.getLiveGame(peer).getPauseRule()), "peer " + peer);
-            Assertions.assertEquals(0, game.getLiveGame(peer).getSyncMismatches(), "peer " + peer);
+            Assertions.assertEquals(0, game.getLiveGame(peer).getNetworkEvents().getDesyncCount(), "peer " + peer);
         }
 
         Assertions.assertTrue(rollbacks > 0, "the pauses make the game roll back");
@@ -643,7 +646,7 @@ final class RollbackSessionGameTest {
             Assertions.assertEquals(game.getConfirmedHashes(0), game.getConfirmedHashes(peer), "peer " + peer);
             Assertions.assertEquals(frames, game.getGame(peer).getCurrentFrame(), "peer " + peer);
             Assertions.assertArrayEquals(game.getLiveGame(0).writeReplay(frames, 0), game.getLiveGame(peer).writeReplay(frames, 0), "peer " + peer);
-            Assertions.assertEquals(0, game.getLiveGame(peer).getSyncMismatches(), "peer " + peer);
+            Assertions.assertEquals(0, game.getLiveGame(peer).getNetworkEvents().getDesyncCount(), "peer " + peer);
         }
 
         Assertions.assertTrue(rollbacks > 0, "the machines start in rollback mode and roll back");
@@ -698,8 +701,9 @@ final class RollbackSessionGameTest {
 
             try {
                 game = SessionMapGameScenario.startMeleeOverLinks(gameData, map, PLAYER_IDS, SEED, GAME_NAME, OwnProtocolExtension.RULES, policies,
-                                                                  peers -> setConditions(new SimulatedLockstepNetwork(peers, SessionKind.TICK_STAMPED,
-                                                                                                                      createTimeouts(), LINK_SEED)),
+                                                                  peers -> setConditions(new SimulatedLockstepNetwork(
+                                                                          peers, InputExchange.TICK_STAMPED, createTimeouts(), LINK_SEED
+                                                                  )),
                                                                   new RecordingSetup());
 
                 assertSameGame(game);

@@ -22,7 +22,7 @@ import java.util.Map;
 
 /**
  * Tests the compatibility mark of {@link ScriptPackTool}: the mark of the option, the manifest or the scan, and the extension of the written
- * map, {@value ScriptCompatibility#ENHANCED_MAP_EXTENSION} for a map that needs SC:R Enhanced; and that {@link ScriptUnpackTool} takes such a
+ * map, {@value ScriptCompatibility#ENHANCED_MAP_EXTENSION} for a map that needs SC:R Enhanced; and that {@link ScriptUnpackTool} accepts such a
  * map.
  */
 final class ScriptCompatibilityTest {
@@ -158,7 +158,7 @@ final class ScriptCompatibilityTest {
     }
 
     @Test
-    void unpack_takes_an_enhanced_only_map(@TempDir @NotNull Path folder) throws IOException {
+    void unpack_accepts_an_enhanced_only_map(@TempDir @NotNull Path folder) throws IOException {
         Path map = writeMap(folder, "map.sce");
         Path scriptFolder = writeFolder(folder, "", GAMEPLAY_SCRIPT);
         Path unpackedFolder = folder.resolve("unpacked");

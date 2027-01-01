@@ -2,46 +2,19 @@ package org.fogofwarlabs.sc4j.screnhanced.graphics;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.Picture;
-import org.fogofwarlabs.sc4j.engine.resource.graphics.PixelStorage;
+import org.fogofwarlabs.sc4j.engine.resource.graphics.PictureCodecs;
 import org.fogofwarlabs.sc4j.engine.resource.graphics.PngCodec;
-import org.fogofwarlabs.sc4j.scr.data.format.image.DdsFile;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.IOException;
+import java.util.List;
 
 /**
- * Reads the pictures a map script draws: a PNG file, decoded by the engine ({@link PngCodec}), or a DDS file in a format the game's DDS reader
- * decodes ({@link DdsFile}). The picture has straight-alpha colours; a picture without alpha is opaque.
+ * Reads the pictures a map script draws: a PNG file ({@link PngCodec}) or a DDS file ({@link DdsCodec}). The picture has straight-alpha
+ * colours; a picture without alpha is opaque.
  */
 public final class PictureFileUtils {
-    /**
-     * The first bytes of a PNG file.
-     */
-    private static final byte @NotNull [] PNG_SIGNATURE = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
-    /**
-     * The first bytes of a DDS file.
-     */
-    private static final byte @NotNull [] DDS_SIGNATURE = {'D', 'D', 'S', ' '};
-
-    private static final int CHANNEL_COUNT = 4;
-    private static final int GREEN_CHANNEL = 1;
-    private static final int BLUE_CHANNEL = 2;
-    private static final int ALPHA_CHANNEL = 3;
-
-    private static final int BYTE_MASK = 0xFF;
-    private static final int RED_SHIFT = 16;
-    private static final int GREEN_SHIFT = 8;
-    private static final int ALPHA_SHIFT = 24;
-
-    /**
-     * Checks whether bytes start like a picture file this class reads.
-     *
-     * @param content the bytes
-     * @return {@code true} if the bytes start with the PNG or DDS signature, {@code false} otherwise
-     */
-    public static boolean isPicture(byte @NotNull [] content) {
-        return startsWith(content, PNG_SIGNATURE) || startsWith(content, DDS_SIGNATURE);
-    }
+    private static final @NotNull PictureCodecs CODECS = new PictureCodecs(List.of(new PngCodec(), new DdsCodec()));
 
     /**
      * Reads a picture file.
@@ -49,69 +22,14 @@ public final class PictureFileUtils {
      * @param content the bytes of a PNG or DDS file
      * @param name    the name of the file for messages
      * @return the created {@link Picture} instance
-     * @throws IOException if the bytes are neither PNG nor DDS, or cannot be decoded
+     * @throws IOException if the bytes are neither PNG nor DDS, or cannot be decoded; the message names the file
      */
     public static @NotNull Picture read(byte @NotNull [] content, @NotNull String name) throws IOException {
-        if (startsWith(content, PNG_SIGNATURE)) {
-            return readPng(content, name);
-        }
-
-        if (startsWith(content, DDS_SIGNATURE)) {
-            return readDds(content, name);
-        }
-
-        throw Exceptions.newIOException("The picture {0} is neither a PNG nor a DDS file.", name);
-    }
-
-    private static @NotNull Picture readPng(byte @NotNull [] content, @NotNull String name) throws IOException {
         try {
-            return new Picture(new PngCodec().read(content));
+            return new Picture(CODECS.read(content));
         } catch (IOException exception) {
-            throw Exceptions.newIOException(exception, "The PNG {0} cannot be decoded.", name);
+            throw Exceptions.newIOException(exception, "The picture {0} cannot be read: {1}", name, exception.getMessage());
         }
-    }
-
-    private static @NotNull Picture readDds(byte @NotNull [] content, @NotNull String name) throws IOException {
-        DdsFile file = DdsFile.parse(content);
-        int width = file.getWidth();
-        int height = file.getHeight();
-
-        if (width < 1 || height < 1) {
-            throw Exceptions.newIOException("The DDS {0} has no pixels.", name);
-        }
-
-        byte[] rgba;
-
-        try {
-            rgba = file.decodeRgba();
-        } catch (RuntimeException exception) {
-            throw Exceptions.newIOException(exception, "The DDS {0} cannot be decoded.", name);
-        }
-
-        int[] colors = new int[width * height];
-
-        for (int pixel = 0; pixel < colors.length; pixel++) {
-            int offset = pixel * CHANNEL_COUNT;
-
-            colors[pixel] = (rgba[offset + ALPHA_CHANNEL] & BYTE_MASK) << ALPHA_SHIFT | (rgba[offset] & BYTE_MASK) << RED_SHIFT |
-                            (rgba[offset + GREEN_CHANNEL] & BYTE_MASK) << GREEN_SHIFT | rgba[offset + BLUE_CHANNEL] & BYTE_MASK;
-        }
-
-        return new Picture(PixelStorage.ofRgba(width, height, colors));
-    }
-
-    private static boolean startsWith(byte @NotNull [] content, byte @NotNull [] signature) {
-        if (content.length < signature.length) {
-            return false;
-        }
-
-        for (int index = 0; index < signature.length; index++) {
-            if (content[index] != signature[index]) {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     private PictureFileUtils() {

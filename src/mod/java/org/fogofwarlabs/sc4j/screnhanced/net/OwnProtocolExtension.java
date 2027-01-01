@@ -1,11 +1,13 @@
 package org.fogofwarlabs.sc4j.screnhanced.net;
 
+import org.fogofwarlabs.sc4j.beaconlink.api.BeaconLinkSession;
 import org.fogofwarlabs.sc4j.engine.lockstep.WaitingTimes;
-import org.fogofwarlabs.sc4j.engine.net.lobby.FolderLobbyMaps;
 import org.fogofwarlabs.sc4j.engine.session.InputMode;
 import org.fogofwarlabs.sc4j.engine.session.SessionRules;
+import org.fogofwarlabs.sc4j.scr.game.extension.ScrSimulationExtension;
 import org.fogofwarlabs.sc4j.scr.net.extension.ScrNetworkExtension;
-import org.fogofwarlabs.sc4j.scr.net.lan.NetworkProvider;
+import org.fogofwarlabs.sc4j.scr.net.extension.ScrNetworkRules;
+import org.fogofwarlabs.sc4j.scr.net.lan.LanLobby;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -17,7 +19,7 @@ import java.util.EnumSet;
  * ({@link #RULES}), which waits for a silent player by the engine's standard waiting times ({@link WaitingTimes#STANDARD}). Each machine
  * chooses its own delay and mode by the engine's adaptive delay policy; a game that cannot snapshot runs in delay mode. Every member of such a
  * room runs SC:R Enhanced, as the room refuses a joiner of another session identity. A network without a Beacon.Link session keeps the native
- * lobby and session.
+ * lobby and session with a join version of SC:R Enhanced ({@link #JOIN_VERSION}), so its lobbies refuse other players too.
  */
 public final class OwnProtocolExtension implements ScrNetworkExtension {
     /**
@@ -32,6 +34,10 @@ public final class OwnProtocolExtension implements ScrNetworkExtension {
      * The longest map a joiner of a room on a Beacon.Link network receives, in bytes: 2 GiB, the largest map SC:R Enhanced reads.
      */
     public static final long MAXIMUM_MAP_LENGTH = 2L << 30;
+    /**
+     * The LAN join version of SC:R Enhanced: the version {@code 5} of StarCraft: Remastered with the high byte {@code 0xE0}.
+     */
+    public static final int JOIN_VERSION = 0xE005;
 
     /**
      * Creates an {@link OwnProtocolExtension} instance.
@@ -40,43 +46,31 @@ public final class OwnProtocolExtension implements ScrNetworkExtension {
     }
 
     /**
-     * Creates the rules of the engine session the games of a network run on. A network with session rules hosts and joins its games in the
-     * engine's room lobby and plays them on the engine's network game; a network without keeps the native lobby and the native Storm session.
+     * Finds the LAN join version of the mod: a host refuses a joiner of another version ({@link LanLobby#JOIN_VERSION}). A mod with a simulation
+     * extension gives a version of its own ({@link ScrSimulationExtension}). The method is called once, when the first lobby opens.
      *
-     * @param provider the network the client lists, hosts and joins its games on
-     * @return {@link #RULES} for a network with a Beacon.Link session, {@code null} otherwise
+     * @return {@link #JOIN_VERSION}
      */
     @Override
-    public @Nullable SessionRules createSessionRules(@NotNull NetworkProvider provider) {
-        return provider.getBeaconLinkSession() == null ? null : RULES;
+    public @NotNull Integer findJoinVersion() {
+        return JOIN_VERSION;
     }
 
     /**
-     * Creates the waiting times of the engine games of a network that has session rules ({@link #createSessionRules}): when an awaited
-     * participant is overdue, when a person may drop it and when it is dropped by itself, per connection state.
+     * Creates the rules of the games of a network that run on the engine. A network with rules hosts and joins its games in the engine's room
+     * lobby and plays them on the engine's network game; a network without keeps the native lobby and the native Storm session. Engine rooms
+     * need a Beacon.Link session: the local network keeps the native lobby and session with any rules.
      * <p>
-     * With the standard times a connected but silent player may be dropped by a person after
+     * With the standard waiting times a connected but silent player may be dropped by a person after
      * {@link WaitingTimes#STANDARD_CONNECTED_DROP_REQUEST_MILLIS} ms and is never dropped by itself; a reconnecting player may be dropped at
      * once and is dropped by itself after {@link WaitingTimes#STANDARD_CONNECTING_DROP_MILLIS} ms; a disconnected player may be dropped at once
      * and is dropped by itself after {@link WaitingTimes#STANDARD_DISCONNECTED_DROP_MILLIS} ms.
      *
-     * @param provider the network the client lists, hosts and joins its games on
-     * @return {@link WaitingTimes#STANDARD} for a network with a Beacon.Link session, {@code null} otherwise
+     * @param session the Beacon.Link session of the network the client lists, hosts and joins its games on, or {@code null} for the local network
+     * @return {@link #RULES} with {@link WaitingTimes#STANDARD} and {@link #MAXIMUM_MAP_LENGTH}, or {@code null} without a session
      */
     @Override
-    public @Nullable WaitingTimes createWaitingTimes(@NotNull NetworkProvider provider) {
-        return provider.getBeaconLinkSession() == null ? null : WaitingTimes.STANDARD;
-    }
-
-    /**
-     * Returns the longest map a joiner of an engine room of a network that has session rules ({@link #createSessionRules}) receives. The
-     * native lobby's map transfer keeps its own limit.
-     *
-     * @param provider the network the client lists, hosts and joins its games on
-     * @return {@link #MAXIMUM_MAP_LENGTH} for a network with a Beacon.Link session, {@link FolderLobbyMaps#DEFAULT_MAXIMUM_MAP_LENGTH} otherwise
-     */
-    @Override
-    public long getMaximumMapLength(@NotNull NetworkProvider provider) {
-        return provider.getBeaconLinkSession() == null ? ScrNetworkExtension.super.getMaximumMapLength(provider) : MAXIMUM_MAP_LENGTH;
+    public @Nullable ScrNetworkRules createRules(@Nullable BeaconLinkSession session) {
+        return session == null ? null : new ScrNetworkRules(RULES, WaitingTimes.STANDARD, MAXIMUM_MAP_LENGTH);
     }
 }

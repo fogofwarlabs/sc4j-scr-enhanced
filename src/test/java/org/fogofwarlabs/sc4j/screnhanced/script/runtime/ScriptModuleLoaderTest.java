@@ -29,13 +29,13 @@ final class ScriptModuleLoaderTest {
 
     @Test
     void require_loads_modules_relative_to_the_requiring_script_once() throws IOException {
-        ScriptPackage scriptPackage = ScriptRuntimeScenario.createPackage(
-                ScriptRuntimeScenario.MAIN_NAME, """
-                                                 const first = require('./lib/first');
-                                                 const again = require('lib/first.js');
-                                                 log.info(first.name, first.shared, again === first, typeof helper, typeof secret);
-                                                 log.info(module.id, require('./shared').count);
-                                                 """,
+        ScriptPackage scriptPackage = MapScriptScenario.createPackage(
+                MapScriptScenario.MAIN_NAME, """
+                                             const first = require('./lib/first');
+                                             const again = require('lib/first.js');
+                                             log.info(first.name, first.shared, again === first, typeof helper, typeof secret);
+                                             log.info(module.id, require('./shared').count);
+                                             """,
                 "lib/first.js", """
                                 const second = require('./second.js');
                                 exports.name = 'first+' + second.name;
@@ -53,18 +53,18 @@ final class ScriptModuleLoaderTest {
         );
 
         Assertions.assertEquals(List.of("INFO shared.js: shared loads", "INFO main.js: first+second lib/second.js 7 true undefined undefined",
-                                        "INFO main.js: main.js 7"), ScriptRuntimeScenario.run(scriptPackage, ScriptRuntimeScenario.SEED, 0));
+                                        "INFO main.js: main.js 7"), MapScriptScenario.run(scriptPackage, MapScriptScenario.SEED, 0));
     }
 
     @Test
     void require_cycles_see_the_partial_exports() throws IOException {
-        ScriptPackage scriptPackage = ScriptRuntimeScenario.createPackage(
-                ScriptRuntimeScenario.MAIN_NAME, """
-                                                 exports.ready = false;
-                                                 const other = require('./other');
-                                                 exports.ready = true;
-                                                 log.info('main sees', other.seen, other.after());
-                                                 """,
+        ScriptPackage scriptPackage = MapScriptScenario.createPackage(
+                MapScriptScenario.MAIN_NAME, """
+                                             exports.ready = false;
+                                             const other = require('./other');
+                                             exports.ready = true;
+                                             log.info('main sees', other.seen, other.after());
+                                             """,
                 "other.js", """
                             const main = require('./main');
                             exports.seen = main.ready;
@@ -72,19 +72,18 @@ final class ScriptModuleLoaderTest {
                             """
         );
 
-        Assertions.assertEquals(List.of("INFO main.js: main sees false true"),
-                                ScriptRuntimeScenario.run(scriptPackage, ScriptRuntimeScenario.SEED, 0));
+        Assertions.assertEquals(List.of("INFO main.js: main sees false true"), MapScriptScenario.run(scriptPackage, MapScriptScenario.SEED, 0));
     }
 
     @Test
     void require_failures_are_script_errors() throws IOException {
-        ScriptPackage scriptPackage = ScriptRuntimeScenario.createPackage(
-                ScriptRuntimeScenario.MAIN_NAME, """
-                                                 for (let id of ['./missing', '../outside', '/absolute', './broken', './broken']) {
-                                                     try { require(id); log.info('loaded', id); } catch (e) { log.info(e.name, e.message); }
-                                                 }
-                                                 log.info(typeof onFrame);
-                                                 """,
+        ScriptPackage scriptPackage = MapScriptScenario.createPackage(
+                MapScriptScenario.MAIN_NAME, """
+                                             for (let id of ['./missing', '../outside', '/absolute', './broken', './broken']) {
+                                                 try { require(id); log.info('loaded', id); } catch (e) { log.info(e.name, e.message); }
+                                             }
+                                             log.info(typeof onFrame);
+                                             """,
                 "broken.js", """
                              log.info('broken runs');
                              function onFrame() { log.info('broken frame'); }
@@ -92,9 +91,9 @@ final class ScriptModuleLoaderTest {
                              """
         );
 
-        try (ScriptRuntimeScenario scenario = new ScriptRuntimeScenario(scriptPackage, ScriptRuntimeScenario.SEED, ScriptRuntime.STEP_LIMIT)) {
-            scenario.getRuntime().start();
-            scenario.getRuntime().runFrame(0);
+        try (MapScriptScenario scenario = new MapScriptScenario(scriptPackage, MapScriptScenario.SEED, MapScript.STEP_LIMIT)) {
+            scenario.getScript().start();
+            scenario.getScript().runFrame(0);
 
             Assertions.assertEquals(List.of("Error The script package has no script missing.js.", "Error The script name ../outside is not valid.",
                                             "Error The script name /absolute is not valid.", "broken runs", "Error broken fails", "broken runs",

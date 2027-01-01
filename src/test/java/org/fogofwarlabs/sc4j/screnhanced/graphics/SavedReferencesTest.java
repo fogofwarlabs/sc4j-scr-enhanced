@@ -7,7 +7,7 @@ import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshot;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
-import org.fogofwarlabs.sc4j.scr.game.terrain.GameMap;
+import org.fogofwarlabs.sc4j.screnhanced.TestGameUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Assertions;
@@ -23,9 +23,6 @@ import java.util.List;
  * without a recipe is refused.
  */
 final class SavedReferencesTest {
-    private static final int MAP_TILE_SIZE = 4;
-    private static final int MAP_TILESET = 0;
-
     private static final byte @NotNull [] BYTES = {1, 2, 3};
 
     /**
@@ -115,14 +112,9 @@ final class SavedReferencesTest {
         }
     }
 
-    private static @NotNull Game createGame() {
-        return Game.create(null, new GameMap(MAP_TILE_SIZE, MAP_TILE_SIZE, MAP_TILESET, new int[MAP_TILE_SIZE * MAP_TILE_SIZE]), 0);
-    }
-
-
     @Test
     void objects_come_back_from_their_recipes_and_a_repeated_object_as_the_same_object() throws IOException {
-        Game game = createGame();
+        Game game = TestGameUtils.createGame();
         Object first = new Object();
         Object second = new Object();
         ListLog savedLog = new ListLog(List.of(first, second));
@@ -145,7 +137,7 @@ final class SavedReferencesTest {
 
     @Test
     void an_object_without_a_recipe_is_refused() {
-        Game game = createGame();
+        Game game = TestGameUtils.createGame();
         List<Object> written = new ArrayList<>(List.of(new Object()));
 
         Assertions.assertThrows(IllegalStateException.class,
@@ -154,7 +146,7 @@ final class SavedReferencesTest {
 
     @Test
     void a_log_index_the_loaded_log_does_not_hold_is_refused() {
-        Game game = createGame();
+        Game game = TestGameUtils.createGame();
         Object logged = new Object();
         List<Object> written = new ArrayList<>(List.of(logged));
         SavedReferences savedReferences = new SavedReferences(game, new ListLog(List.of(logged)));

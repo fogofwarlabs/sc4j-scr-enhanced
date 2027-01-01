@@ -10,7 +10,6 @@ import org.fogofwarlabs.sc4j.screnhanced.script.tool.ScriptRunTool;
 import org.fogofwarlabs.sc4j.screnhanced.script.tool.ScriptTool;
 import org.fogofwarlabs.sc4j.screnhanced.script.tool.TestScriptToolUtils;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -113,8 +112,12 @@ final class ScriptRunnerTest {
         return map;
     }
 
-    private static @Nullable ScriptPackage readPackedPackage(@NotNull Path packedMap) throws IOException {
-        return ScriptStorageUtils.readPackage(Files.readAllBytes(packedMap), packedMap.toString());
+    private static @NotNull ScriptPackage readPackedPackage(@NotNull Path packedMap) throws IOException {
+        ScriptPackage scriptPackage = ScriptStorageUtils.readPackage(Files.readAllBytes(packedMap), packedMap.toString());
+
+        Assertions.assertNotNull(scriptPackage);
+
+        return scriptPackage;
     }
 
 
@@ -127,7 +130,6 @@ final class ScriptRunnerTest {
         ScriptPackage read = readPackedPackage(packedMap);
 
         Assertions.assertEquals(LocalFile.of(packedMap), runner.getPackedMap());
-        Assertions.assertNotNull(read);
         Assertions.assertEquals(packed.getScripts().keySet(), read.getScripts().keySet());
         Assertions.assertArrayEquals(original, Files.readAllBytes(folder.resolve(MAP_NAME)));
     }
@@ -145,11 +147,11 @@ final class ScriptRunnerTest {
 
         createRunner(folder, starter, false, false, 9400).start();
 
-        Assertions.assertEquals(List.of(List.of("--ums", packedMap),
+        Assertions.assertEquals(List.of(List.of("--ums", packedMap, "--skip-briefing"),
                                         List.of("--melee", packedMap, "--computer", "random"),
-                                        List.of("--ums", packedMap, "--lan"),
+                                        List.of("--ums", packedMap, "--skip-briefing", "--lan"),
                                         List.of("--melee", packedMap, "--computer", "random", "--lan"),
-                                        List.of("--ums", packedMap, "--inspect", "9400")), starter.runs);
+                                        List.of("--ums", packedMap, "--skip-briefing", "--inspect", "9400")), starter.runs);
     }
 
     @Test
@@ -165,23 +167,26 @@ final class ScriptRunnerTest {
         Assertions.assertFalse(runner.repackIfChanged());
 
         Files.writeString(scriptFolder.resolve("jsconfig.json"), "{\"changed\": true}");
+
         Assertions.assertFalse(runner.repackIfChanged());
 
         Files.writeString(scriptFolder.resolve("._main.js"), "-");
+
         Assertions.assertFalse(runner.repackIfChanged());
 
         Files.writeString(main, "function onStart() {\n    game.print('second');\n}\n");
         Files.setLastModifiedTime(main, FileTime.fromMillis(MODIFIED_TIME + 1));
+
         Assertions.assertTrue(runner.repackIfChanged());
 
         ScriptPackage read = readPackedPackage(packedMap);
 
-        Assertions.assertNotNull(read);
         Assertions.assertEquals("function onStart() {\n    game.print('second');\n}\n",
                                 new String(read.getScripts().get("main.js"), StandardCharsets.UTF_8));
         Assertions.assertFalse(runner.repackIfChanged());
 
         Files.writeString(scriptFolder.resolve("lib.js"), "exports.size = 1;\n");
+
         Assertions.assertTrue(runner.repackIfChanged());
         Assertions.assertEquals(2, readPackedPackage(packedMap).getScripts().size());
     }
@@ -200,10 +205,9 @@ final class ScriptRunnerTest {
         Assertions.assertTrue(Files.isRegularFile(packedMap));
         Assertions.assertEquals(0, runTool(folder, starter, map.toString(), ScriptTool.SCRIPT_OPTION, scriptFolder.toString(),
                                            ScriptRunTool.MELEE_OPTION));
-        Assertions.assertEquals(List.of(List.of("--ums", packedMap.toAbsolutePath().toString()),
+        Assertions.assertEquals(List.of(List.of("--ums", packedMap.toAbsolutePath().toString(), "--skip-briefing"),
                                         List.of("--melee", packedMap.toAbsolutePath().toString(), "--computer", "random")), starter.runs);
-        Assertions.assertEquals(1, runTool(folder, new RecordingStarter(1), map.toString(), ScriptTool.SCRIPT_OPTION,
-                                           scriptFolder.toString()));
+        Assertions.assertEquals(1, runTool(folder, new RecordingStarter(1), map.toString(), ScriptTool.SCRIPT_OPTION, scriptFolder.toString()));
     }
 
     @Test
@@ -226,12 +230,12 @@ final class ScriptRunnerTest {
                                     option);
         }
 
-        Assertions.assertEquals(List.of(List.of("--ums", packedMap, "--inspect", "9339"),
-                                        List.of("--ums", packedMap, "--inspect", "9400")), starter.runs);
+        Assertions.assertEquals(List.of(List.of("--ums", packedMap, "--skip-briefing", "--inspect", "9339"),
+                                        List.of("--ums", packedMap, "--skip-briefing", "--inspect", "9400")), starter.runs);
     }
 
     @Test
-    void run_command_should_take_an_enhanced_only_map(@TempDir @NotNull Path folder) throws IOException {
+    void run_command_should_accept_an_enhanced_only_map(@TempDir @NotNull Path folder) throws IOException {
         Path map = Files.move(writeMap(folder), folder.resolve("Arena.sce"));
         Path scriptFolder = folder.resolve("script");
         Path packedMap = folder.resolve(PACKED_FOLDER).resolve("Arena.sce");
@@ -239,9 +243,8 @@ final class ScriptRunnerTest {
 
         ScriptMapScenario.writeFolder(scriptFolder, SCRIPT_FOLDER);
 
-        Assertions.assertEquals(0, runTool(folder, starter, map.toString(), ScriptTool.SCRIPT_OPTION,
-                                           scriptFolder.toString()));
+        Assertions.assertEquals(0, runTool(folder, starter, map.toString(), ScriptTool.SCRIPT_OPTION, scriptFolder.toString()));
         Assertions.assertNotNull(readPackedPackage(packedMap));
-        Assertions.assertEquals(List.of(List.of("--ums", packedMap.toAbsolutePath().toString())), starter.runs);
+        Assertions.assertEquals(List.of(List.of("--ums", packedMap.toAbsolutePath().toString(), "--skip-briefing")), starter.runs);
     }
 }

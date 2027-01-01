@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
  * Tests that a {@link ScriptHost} creates machines until it closes and keeps its open machines running after it closes.
  */
 final class ScriptHostTest {
+    private static final @NotNull String MOD_VERSION = "1.0.0";
     private static final @NotNull String SCRIPT_NAME = "main.js";
     private static final @NotNull String RESULT_SCRIPT_NAME = "result.js";
     private static final @NotNull String RESULT_NAME = "result";
@@ -21,9 +22,10 @@ final class ScriptHostTest {
         return new ScriptMachineSettings.Builder(MACHINE_SEED).build();
     }
 
+
     @Test
     void create_machine_should_fail_when_the_host_is_closed() {
-        ScriptHost host = new ScriptHost(TestWorkUtils.getScope());
+        ScriptHost host = new ScriptHost(TestWorkUtils.getScope(), MOD_VERSION);
 
         host.close();
 
@@ -32,7 +34,7 @@ final class ScriptHostTest {
 
     @Test
     void close_should_keep_the_open_machines_running_until_each_closes() throws ScriptException {
-        ScriptHost host = new ScriptHost(TestWorkUtils.getScope());
+        ScriptHost host = new ScriptHost(TestWorkUtils.getScope(), MOD_VERSION);
         ScriptMachine first = host.createMachine(createSettings());
         ScriptMachine second = host.createMachine(createSettings());
 
@@ -44,13 +46,13 @@ final class ScriptHostTest {
 
         Assertions.assertEquals("2", String.valueOf(first.evaluate(RESULT_SCRIPT_NAME, RESULT_NAME)));
 
-        host.closeMachine(first);
+        first.close();
 
         second.run(SCRIPT_NAME, "var result = 'open';");
 
         Assertions.assertEquals("open", String.valueOf(second.evaluate(RESULT_SCRIPT_NAME, RESULT_NAME)));
 
-        host.closeMachine(second);
-        host.closeMachine(second);
+        second.close();
+        second.close();
     }
 }

@@ -1,7 +1,6 @@
 package org.fogofwarlabs.sc4j.screnhanced.lobby;
 
-import org.fogofwarlabs.sc4j.scr.client.extension.ScrClientExtensionUtils;
-import org.fogofwarlabs.sc4j.scr.net.extension.ScrNetworkExtensionUtils;
+import org.fogofwarlabs.sc4j.scr.game.extension.ScrSimulationExtensionUtils;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
@@ -12,7 +11,6 @@ import org.junit.jupiter.api.Test;
 final class HumanSlotComputerExtensionTest {
     @Test
     void the_scr_mod_offers_computers_in_human_slots() {
-        Assertions.assertTrue(ScrClientExtensionUtils.allowsComputersInHumanSlots());
-        Assertions.assertTrue(ScrNetworkExtensionUtils.allowsComputersInHumanSlots());
+        Assertions.assertTrue(ScrSimulationExtensionUtils.allowsComputersInHumanSlots());
     }
 }

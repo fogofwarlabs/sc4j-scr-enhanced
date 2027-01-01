@@ -5,15 +5,13 @@ import org.fogofwarlabs.sc4j.base.work.WorkScope;
 import org.fogofwarlabs.sc4j.engine.mod.ModContext;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrGameExtension;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrGamePlugin;
-import org.fogofwarlabs.sc4j.scr.game.extension.ScrSimulationPlugin;
-import org.fogofwarlabs.sc4j.scr.game.extension.ScrSimulationPlugins;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Gives every game its classic image graphics ({@link ClassicImageGraphics}), which also draw the image graphics a simulation plugin of the game
- * replaces ({@link ImageReplacementSource}) and parse their anims in the work scope of the mod's run.
+ * replaces ({@link ImageReplacementSource}) and parse their anims in a child of the work scope of the mod's run that closes with the game.
  */
 public final class ClassicGraphicsExtension implements ScrGameExtension {
     /**
@@ -23,19 +21,9 @@ public final class ClassicGraphicsExtension implements ScrGameExtension {
      * @return the replaced image graphics, or {@code null} if no simulation plugin of the game replaces any
      */
     private static @Nullable ImageReplacements findImageReplacements(@NotNull Game game) {
-        ScrSimulationPlugins plugins = game.getSimulationPlugins();
+        ImageReplacementSource source = game.findSimulationPlugin(ImageReplacementSource.class);
 
-        if (plugins == null) {
-            return null;
-        }
-
-        for (ScrSimulationPlugin plugin : plugins.getPlugins()) {
-            if (plugin instanceof ImageReplacementSource source) {
-                return source.getImageReplacements();
-            }
-        }
-
-        return null;
+        return source == null ? null : source.getImageReplacements();
     }
 
 
@@ -55,7 +43,7 @@ public final class ClassicGraphicsExtension implements ScrGameExtension {
      * Called once when a run of the mod opens, before the run creates a game. The tasks and threads that the extension and its plugins start
      * for the run belong in the run's work scope, which closes after the run.
      * <p>
-     * The classic image graphics of the run's games parse their anims in the scope.
+     * The classic image graphics of each of the run's games parse their anims in a child of the scope.
      *
      * @param context the run: its work scope, files, permissions and arguments
      */
@@ -74,8 +62,8 @@ public final class ClassicGraphicsExtension implements ScrGameExtension {
 
 
     /**
-     * Creates the extension's plugin of a game, once, when the game's SC:R system attaches; the plugin lives as long as the game, so every new
-     * game, live, replay or loaded saved game, starts with a new plugin.
+     * Creates the extension's plugin of a game, once, when the game is created; the plugin lives as long as the game, so every new game, live,
+     * replay or loaded saved game, starts with a new plugin. The simulation plugins of the game exist ({@link Game#findSimulationPlugin}).
      *
      * @param game the game, attached and not yet initialized
      * @return the created {@link ClassicImageGraphics} instance

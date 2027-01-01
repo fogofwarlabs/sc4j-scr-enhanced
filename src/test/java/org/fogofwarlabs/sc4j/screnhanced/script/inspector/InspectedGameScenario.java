@@ -17,7 +17,7 @@ import org.fogofwarlabs.sc4j.screnhanced.script.ScriptManifest;
 import org.fogofwarlabs.sc4j.screnhanced.script.ScriptPackage;
 import org.fogofwarlabs.sc4j.screnhanced.script.ScriptResources;
 import org.fogofwarlabs.sc4j.screnhanced.script.TestScriptHostUtils;
-import org.fogofwarlabs.sc4j.screnhanced.script.runtime.ScriptRuntime;
+import org.fogofwarlabs.sc4j.screnhanced.script.runtime.MapScript;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Assertions;
@@ -75,7 +75,7 @@ final class InspectedGameScenario implements AutoCloseable {
 
     private final @NotNull ScriptInspector server;
     private final @NotNull ScriptGameInspector inspector;
-    private final @NotNull ScriptRuntime runtime;
+    private final @NotNull MapScript script;
     private final int port;
 
     private InspectedGameScenario(@NotNull ReplayRuntime gameRuntime, @Nullable LiveGame live, @NotNull String mainSource) throws IOException {
@@ -87,9 +87,9 @@ final class InspectedGameScenario implements AutoCloseable {
 
         this.server    = new ScriptInspector(INSPECTOR_NAME, TestWorkUtils.getScope());
         this.inspector = new ScriptGameInspector();
-        this.runtime   = ScriptRuntime.create(TestScriptHostUtils.getHost(),
-                                              scriptPackage, this.getGame(), ScriptResources.EMPTY, SCRIPT_SEED, ScriptRuntime.STEP_LIMIT,
-                                              this.inspector.createLogOutput(this.getGame()), true);
+        this.script    = MapScript.create(TestScriptHostUtils.getHost(),
+                                          scriptPackage, this.getGame(), ScriptResources.EMPTY, SCRIPT_SEED, MapScript.STEP_LIMIT,
+                                          this.inspector.createLogOutput(this.getGame()), true);
         this.port      = this.server.start(0);
 
         this.inspector.setInspector(this.server);
@@ -97,9 +97,10 @@ final class InspectedGameScenario implements AutoCloseable {
         int frame = this.getGame().getCurrentFrame();
 
         RunningGameScenario.runInCommandDispatch(this.gameRuntime, () -> {
-            this.runtime.start();
-            this.runtime.runFrame(frame);
+            this.script.start();
+            this.script.runFrame(frame);
         });
+
         this.pump();
     }
 
@@ -136,7 +137,7 @@ final class InspectedGameScenario implements AutoCloseable {
      * Runs the game thread's part of a frame start inside a command dispatch: attaches the inspector and runs the waiting requests.
      */
     void pump() {
-        RunningGameScenario.runInCommandDispatch(this.gameRuntime, () -> this.inspector.onFrameStarted(this.getGame(), this.runtime));
+        RunningGameScenario.runInCommandDispatch(this.gameRuntime, () -> this.inspector.onFrameStarted(this.getGame(), this.script));
     }
 
     /**
@@ -151,11 +152,11 @@ final class InspectedGameScenario implements AutoCloseable {
     }
 
     /**
-     * Stops the inspector and closes the runtime.
+     * Stops the inspector and closes the map script.
      */
     @Override
     public void close() {
         this.server.stop();
-        this.runtime.close();
+        this.script.close();
     }
 }

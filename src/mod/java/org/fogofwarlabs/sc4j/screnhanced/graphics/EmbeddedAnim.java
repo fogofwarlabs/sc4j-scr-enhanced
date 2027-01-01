@@ -14,8 +14,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.SequencedMap;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CancellationException;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 
 /**
@@ -23,11 +21,8 @@ import java.util.concurrent.Future;
  * {@code diffuse} layer. Its bytes are read through the memory view when its sheet is first asked for and parsed into a sprite sheet by the
  * parser of its cache; a write to the bytes read reads them again on the next use, and the sheet parsed last stays the result until the new one
  * is ready. Bytes that are no such anim give no sheet until they are written again.
- * <p>
- * An anim made by a builder instead ({@link #EmbeddedAnim(Callable, Cache)}) is built by the parser when its sheet is first asked for; the built
- * bytes are kept, and a dropped sheet is parsed from them again.
  */
-final class EmbeddedAnim {
+final class EmbeddedAnim implements PreparedSheet {
     /**
      * The anim header magic {@code ANIM}.
      */
@@ -46,7 +41,7 @@ final class EmbeddedAnim {
     static final int HD2_SCALE = 2;
 
     /**
-     * The largest anim read: the largest map scenario.
+     * The size in bytes of the largest anim that is read.
      */
     private static final int MAXIMUM_SIZE = 0x10000000;
     private static final @NotNull String DIFFUSE_LAYER_NAME = "diffuse";
@@ -74,7 +69,7 @@ final class EmbeddedAnim {
             this.budget = budget;
 
             this.sizes = new LinkedHashMap<>();
-            this.size  = 0;
+            this.size  = 0L;
         }
 
         /**
@@ -97,13 +92,15 @@ final class EmbeddedAnim {
         private void use(@NotNull EmbeddedAnim anim, long bytes) {
             Long previous = this.sizes.remove(anim);
 
-            this.size += bytes - (previous == null ? 0 : previous);
+            this.size += bytes - (previous == null ? 0L : previous);
+
             this.sizes.putLast(anim, bytes);
 
             while (this.size > this.budget && this.sizes.size() > 1) {
                 Map.Entry<EmbeddedAnim, Long> eldest = this.sizes.pollFirstEntry();
 
                 this.size -= eldest.getValue();
+
                 eldest.getKey().drop();
             }
         }
@@ -174,33 +171,8 @@ final class EmbeddedAnim {
     }
 
 
-    /**
-     * Finds the sprite sheet drawn at an asset scale: the anim of that scale, else the anim of the other scale. A sheet that is not parsed yet
-     * starts its parse and is not returned until it is ready; meanwhile the anim of the drawn scale gives the sheet it parsed last, and the
-     * anim of the other scale is asked only when the drawn scale has no anim or its anim parses nothing.
-     *
-     * @param scale   the asset scale drawn: {@value #HD_SCALE} for HD, {@value #HD2_SCALE} for HD2
-     * @param hdAnim  the HD anim, or {@code null} for none
-     * @param hd2Anim the HD2 anim, or {@code null} for none
-     * @return the sprite sheet, or {@code null} if no anim is ready
-     */
-    static @Nullable SpriteSheet findSheet(int scale, @Nullable EmbeddedAnim hdAnim, @Nullable EmbeddedAnim hd2Anim) {
-        EmbeddedAnim first = scale == HD2_SCALE ? hd2Anim : hdAnim;
-        EmbeddedAnim second = scale == HD2_SCALE ? hdAnim : hd2Anim;
-        SpriteSheet sheet = first == null ? null : first.findSheet();
-
-        if (sheet != null || first != null && first.isParsing() || second == null) {
-            return sheet;
-        }
-
-        return second.findSheet();
-    }
-
-
-    private final @Nullable EmbeddedMemory memory;
+    private final @NotNull EmbeddedMemory memory;
     private final int address;
-
-    private final @Nullable Callable<byte @NotNull []> builder;
 
     private final @NotNull Cache cache;
 
@@ -224,11 +196,6 @@ final class EmbeddedAnim {
     private @Nullable SpriteSheet sheet;
 
     /**
-     * The bytes the builder made, {@code null} before; read and written by the parser only.
-     */
-    private byte @Nullable [] built;
-
-    /**
      * Creates an {@link EmbeddedAnim} instance for an address, read on first use.
      *
      * @param memory  the memory the bytes are read and observed through
@@ -236,71 +203,51 @@ final class EmbeddedAnim {
      * @param cache   the parsed sheets of the game
      */
     EmbeddedAnim(@NotNull EmbeddedMemory memory, int address, @NotNull Cache cache) {
-        this(memory, address, null, cache);
-    }
-
-    /**
-     * Creates an {@link EmbeddedAnim} instance whose bytes a builder makes on the parser when its sheet is first asked for.
-     *
-     * @param builder makes the anim bytes; a builder that throws gives no sheet
-     * @param cache   the parsed sheets of the game
-     */
-    EmbeddedAnim(@NotNull Callable<byte @NotNull []> builder, @NotNull Cache cache) {
-        this(null, 0, builder, cache);
-    }
-
-    private EmbeddedAnim(@Nullable EmbeddedMemory memory, int address, @Nullable Callable<byte @NotNull []> builder, @NotNull Cache cache) {
         this.memory  = memory;
         this.address = address;
 
-        this.builder = builder;
-
         this.cache = cache;
 
-        this.observedEnd = 0;
+        this.observedEnd = 0L;
         this.changed     = true;
 
         this.parsing    = null;
         this.parsedSize = 0;
         this.sheet      = null;
-
-        this.built = null;
     }
 
     /**
-     * Finds the anim's sprite sheet: the sheet parsed last, reading and parsing the bytes again first if they were written since.
+     * Finds the sprite sheet prepared last, starting the preparation first if there is none or its source changed.
+     * <p>
+     * The preparation reads and parses the bytes, again after they were written.
      *
      * @return the sprite sheet, or {@code null} until one is ready or when the bytes are no anim
-     * @throws IllegalStateException if the work scope of the cache's parser is closed
+     * @throws IllegalStateException if the preparation starts and its work scope is closed
      */
-    @Nullable SpriteSheet findSheet() {
+    @Override
+    public @Nullable SpriteSheet findSheet() {
         Future<SpriteSheet> current = this.parsing;
 
         if (current != null && current.isDone()) {
             this.parsing = null;
+            this.sheet   = current.state() == Future.State.SUCCESS ? current.resultNow() : null;
 
-            try {
-                this.sheet = current.get();
-                this.cache.use(this, this.parsedSize);
-            } catch (ExecutionException | CancellationException exception) {
-                this.sheet = null;
+            if (this.sheet == null) {
                 this.cache.remove(this);
-            } catch (InterruptedException exception) {
-                Thread.currentThread().interrupt();
             }
-        } else if (this.sheet != null) {
+        }
+
+        if (this.sheet != null) {
             this.cache.use(this, this.parsedSize);
         }
 
-        if (this.changed && this.parsing == null && this.builder != null) {
-            this.parsing = this.cache.submit(this::build);
-            this.changed = false;
-        } else if (this.changed && this.parsing == null) {
+        if (this.changed && this.parsing == null) {
             byte[] data = this.read();
 
             if (data == null) {
                 this.changed = false;
                 this.sheet   = null;
+
                 this.cache.remove(this);
             } else {
                 this.parsing    = this.cache.submit(() -> parse(data));
@@ -320,33 +267,11 @@ final class EmbeddedAnim {
     }
 
     /**
-     * @return {@code true} if a parse of the anim's bytes runs, {@code false} otherwise
+     * @return {@code true} if a preparation of the sheet runs, {@code false} otherwise
      */
-    boolean isParsing() {
+    @Override
+    public boolean isPreparing() {
         return this.parsing != null;
-    }
-
-    /**
-     * Builds the anim bytes once, on the parser, and parses them.
-     *
-     * @return the sprite sheet
-     * @throws Exception if the builder throws or the bytes are no anim
-     */
-    private @NotNull SpriteSheet build() throws Exception {
-        byte[] data = this.built;
-
-        if (data == null && this.builder != null) {
-            data       = this.builder.call();
-            this.built = data;
-        }
-
-        if (data == null) {
-            throw Exceptions.newIllegalStateException("The anim has no builder.");
-        }
-
-        this.parsedSize = data.length;
-
-        return parse(data);
     }
 
     /**
@@ -363,18 +288,12 @@ final class EmbeddedAnim {
      * @return the bytes, or {@code null} if the bytes at the address are no anim or cannot be read
      */
     private byte @Nullable [] read() {
-        EmbeddedMemory view = this.memory;
-
-        if (view == null) {
-            return null;
-        }
-
         byte[] data = new byte[0];
         long size = AnimFile.findContentSize(data, 0);
 
         while (size > data.length && size <= MAXIMUM_SIZE) {
             byte[] grown = new byte[(int) size];
-            int count = view.read(this.address, grown, 0, grown.length);
+            int count = this.memory.read(this.address, grown, 0, grown.length);
 
             this.observe(Math.max(count, Integer.BYTES));
 
@@ -397,7 +316,7 @@ final class EmbeddedAnim {
      * @param end the end of the bytes to observe, as an offset from the address
      */
     private void observe(long end) {
-        if (end > this.observedEnd && this.memory != null) {
+        if (end > this.observedEnd) {
             this.memory.observeWrites(this.address + (int) this.observedEnd, (int) (end - this.observedEnd), this::onWrite);
 
             this.observedEnd = end;
@@ -405,7 +324,7 @@ final class EmbeddedAnim {
     }
 
     /**
-     * Hears a write to the anim's bytes: the next use reads them again.
+     * Called for each write to the anim's bytes: the next use reads them again.
      *
      * @param address the aligned classic address
      * @param value   the written DWORD

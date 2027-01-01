@@ -245,7 +245,7 @@ public final class ScriptCheckUtils {
                 findings.addAll(scriptFindings);
             }
         } finally {
-            host.closeMachine(machine);
+            machine.close();
         }
     }
 
@@ -419,7 +419,8 @@ public final class ScriptCheckUtils {
 
         if (isCoreDat(member.getObject())) {
             if (ScriptDatTables.findTable(name) == null) {
-                findings.add(new ScriptFinding(scriptName, property.getLine(), Severity.ERROR, Exceptions.format("core.dat has no table {0}.", name)));
+                findings.add(new ScriptFinding(scriptName, property.getLine(), Severity.ERROR,
+                                               Exceptions.format("core.dat has no table {0}.", name)));
             }
 
             return;
@@ -486,7 +487,8 @@ public final class ScriptCheckUtils {
         }
 
         findings.add(new ScriptFinding(scriptName, property.getLine(), Severity.ERROR,
-                                       Exceptions.format("local.{0} throws in {1}, which is shared code: read it in a local hook (onLocal*, onRender).",
+                                       Exceptions.format("local.{0} throws in {1}, which is shared code: read it in a local hook " +
+                                                         "(onLocal*, onRender).",
                                                          property.getName(), place)));
     }
 

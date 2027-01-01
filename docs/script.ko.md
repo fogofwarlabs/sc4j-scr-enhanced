@@ -60,7 +60,7 @@ SC4J.bat tool scr-enhanced pack Map.scx --script my-map -o Out.sce
 `check`는 폴더에 문제가 없다고 출력합니다. `pack`은 스크립트 패키지를 넣은 맵을 쓰고, 그 파일과 호환성 표시를 출력합니다.
 
 ```text
-Packed 1 scripts and 0 resources into Out.sce.
+Packed into C:\maps\Out.sce: scripts 1, resources 0.
 The map is enhanced-only: the scripts change the game.
   main.js:5: CorePlayer.addMinerals or Player.addMinerals
 ```
@@ -116,7 +116,7 @@ SC4J.bat tool --allow "read-folder=C:\Program Files (x86)\StarCraft" scr-enhance
 
 `run`의 옵션:
 
-- 옵션이 없으면 `run`은 맵 설정 사용 게임을 시작합니다. `--melee`는 무작위 종족 컴퓨터 하나와 하는 밀리 게임을 시작합니다.
+- 옵션이 없으면 `run`은 맵의 브리핑 없이 유즈맵 세팅 게임을 시작합니다. `--melee`는 무작위 종족 컴퓨터 하나와 하는 밀리 게임을 시작합니다.
 - `--lan`은 게임을 UDP 6118 포트의 LAN 게임으로 열고 로비에서 저절로 시작하므로, 멀티플레이 게임의 규칙으로 진행됩니다(`game.settings.isMultiplayer()`, 일시 정지, 치트, 저장). 네트워크 권한이 필요합니다. 런처에서 항상 허용하거나, 모드 id 앞에 `--allow network`를 적으세요.
 - `--watch`는 폴더가 바뀌면 다시 넣습니다. 바뀐 내용은 맵을 다시 시작하면 불러옵니다.
 - `--inspect`를 주면 DevTools로 스크립트를 디버그할 수 있습니다(3.8절). `run`은 `--inspect`와 `--lan`을 함께 받지 않습니다.
@@ -125,18 +125,18 @@ SC4J.bat tool --allow "read-folder=C:\Program Files (x86)\StarCraft" scr-enhance
 
 ### 3.2 복제한 저장소에서 도구 실행하기
 
-이 저장소를 복제했다면 같은 명령을 Gradle로 실행할 수 있습니다. 경로는 저장소 루트 기준입니다.
+이 저장소를 복제했다면 같은 명령을 Gradle에서 `--tool <명령> -- <인자>`로 실행할 수 있습니다. 경로는 저장소 루트 기준입니다.
 
 ```powershell
-.\gradlew.bat runScriptTool --args="init my-map"
+.\gradlew.bat run --args="--tool init -- my-map"
 ```
 
 ```sh
-./gradlew runScriptTool --args="init my-map"
+./gradlew run --args="--tool init -- my-map"
 ```
 
-- 도구는 `installMod`가 쓰는 설치본의 설정과 파일을 쓰고, 설치본이 없으면 `build/sc4j-run`의 것을 씁니다. 모든 권한을 가집니다.
-- SC4J 엔진 체크아웃으로 빌드하면 스크립트 호스트 네이티브를 이 플랫폼용 wasmtime 50.0.3 C API 릴리즈를 압축 해제한 폴더에서 만듭니다. `-Psc4j.wasmtime.dir=<폴더>`나 환경 변수 `SC4J_WASMTIME_DIR`로 그 폴더를 지정합니다. 네이티브가 없으면 `runScriptTool`이 실패합니다.
+- 도구는 `installMod`가 쓰는 설치본의 설정과 파일을 쓰고, 설치본이 없으면 `build/sc4j-run`의 것을 씁니다. `--tool` 앞에 `--allow <권한>`을 적지 않으면 모든 권한을 가집니다.
+- SC4J 엔진 체크아웃을 쓰면 도구에 [README](../README.ko.md#빌드)에 적힌 wasmtime 릴리즈가 필요합니다.
 
 ### 3.3 스크립트 폴더
 
@@ -151,7 +151,6 @@ SC4J.bat tool --allow "read-folder=C:\Program Files (x86)\StarCraft" scr-enhance
 
 - 맵에는 `manifest.json`, `resources/` 밖의 `.js` 파일, `resources/` 아래 파일만 들어갑니다.
 - 이름이 `.`으로 시작하는 숨김 파일과 폴더(`.DS_Store`, `.git` 등)는 맵에 들어가지 않고, `init`과 `unpack`이 빈 폴더를 요구할 때도 세지 않습니다.
-- tsc가 쓴 것처럼 소스 맵 파일을 가리키는 `.js` 파일은 그 소스 맵을 함께 가져갑니다(3.7절).
 
 ### 3.4 편집기 자동 완성
 
@@ -194,7 +193,7 @@ function onStart() {
 
 ### 3.7 TypeScript
 
-스크립트를 TypeScript로 쓰고 `tsc`로 컴파일할 수 있습니다(TypeScript 5.9로 확인). 맵에는 컴파일한 JavaScript만 들어갑니다.
+스크립트를 TypeScript로 쓰고 `tsc`로 컴파일할 수 있습니다(TypeScript 5.9로 확인).
 
 ```powershell
 SC4J.bat tool scr-enhanced init my-map --ts
@@ -263,38 +262,23 @@ export function give(player: Player, amount: number): void {
 }
 ```
 
-target ES5에서 되는 것(tsc가 각 파일에 도우미 함수를 넣습니다):
-
-- 상속, `super`, getter, static 멤버가 있는 클래스
-- 화살표 함수, 템플릿 문자열, 나머지 매개변수와 기본값 매개변수
-- 반복문 안에서 클로저와 함께 쓰는 것을 포함한 `let`과 `const`
-- 기본값과 나머지 요소가 있는 구조 분해
-- 호출, 배열, 객체의 전개 구문
-- 옵셔널 체이닝 `?.`과 `??`
-- enum, const enum, namespace
-- 제너레이터
-- 런타임 `Promise` 위의 `async`와 `await`. 작업은 8장에서 말한 때에 실행됩니다.
-- 배열에 대한 `for...of`. `Map`, `Set`, 문자열은 `"downlevelIteration": true`일 때
-- 모듈 사이의 import, default import 포함
+새 프로젝트는 target ES5를 쓰고, tsc가 각 파일에 도우미 함수를 넣습니다. 클래스, 구조 분해, 전개 구문, 옵셔널 체이닝, enum, namespace, 제너레이터, `async`/`await`, 모듈 사이의 import(default import 포함)를 쓸 수 있습니다. `Map`, `Set`, 문자열에 대한 `for...of`에는 `"downlevelIteration": true`가 필요합니다. 런타임은 ECMAScript 2023을 실행하므로 ES2023까지의 target도 되고, 그 출력은 ES5 도우미 함수보다 스텝(8장)을 적게 씁니다.
 
 안 되는 것:
 
 - `noEmitHelpers`는 도우미 함수를 빼므로 스크립트가 `ReferenceError`로 실패합니다. `importHelpers`는 도우미 함수를 `tslib` 모듈에서 불러오므로 npm 패키지 `tslib`의 `tslib.js`를 스크립트 폴더에 복사하세요.
 - `commonjs`가 아닌 `module`, `import()`, 브라우저와 Node.js 라이브러리.
+- `mapRoot`. `.js.map` 파일은 그 `.js` 파일 옆에 두세요.
 
-런타임은 ECMAScript 2023을 실행하므로, ES2023까지의 더 높은 target으로 컴파일한 출력도 소스를 더 많이 그대로 두고 실행됩니다. 이런 출력은 tsc가 ES5용으로 쓰는 도우미 함수보다 스텝(8장)도 적게 씁니다. 새 프로젝트는 ES5를 씁니다.
+로그의 오류는 `onFrame failed: Error: x (src/main.ts:12)`처럼 프로젝트 기준의 TypeScript 파일과 줄을 알려 줍니다. `"sourceMap": true`나 `"inlineSourceMap": true`가 필요하고, 소스 맵이 없으면 컴파일한 줄(`main.js:72`)을 알려 줍니다. 도우미 함수처럼 tsc가 스스로 넣은 줄의 오류도 컴파일한 줄을 알려 줍니다. `.js` 파일이 가리키는 소스 맵 파일이 없거나 깨졌으면 `check`가 알려 주고 `pack`은 거부합니다.
 
-로그의 오류는 `onFrame failed: Error: x (src/main.ts:12)`처럼 프로젝트 기준의 TypeScript 파일과 줄을 알려 줍니다. `"sourceMap": true`나 `"inlineSourceMap": true`가 필요하고, 소스 맵이 없으면 컴파일한 줄(`main.js:72`)을 알려 줍니다. 도우미 함수처럼 tsc가 스스로 넣은 줄에는 TypeScript 줄이 없으므로 그 오류도 컴파일한 줄을 알려 줍니다. `.js` 파일이 가리키는 소스 맵 파일이 없거나 깨졌으면 `check`가 알려 주고 `pack`은 거부합니다.
-
-`pack`은 소스 맵마다 줄만 남깁니다. 줄마다 항목 하나만 두고 이름, 열, 소스 내용은 빼므로 맵과 리플레이가 작게 유지됩니다. `run`은 DevTools를 위해 소스 맵 전체를 둡니다. 보호된 맵에는 소스 맵이 없습니다(7장).
-
-`mapRoot`는 지원하지 않습니다. `.js.map` 파일은 그 `.js` 파일 옆에 두세요.
+`pack`은 소스 맵마다 줄만 남기고 이름, 열, 소스 내용은 뺍니다. `run`은 DevTools를 위해 소스 맵 전체를 둡니다.
 
 ### 3.8 DevTools
 
 Chrome이나 Edge의 DevTools로 실행 중인 게임의 스크립트를 디버그할 수 있습니다. 자동 완성, 객체 미리 보기, 스크립트 로그가 있는 콘솔, Sources 패널의 스크립트, 중단점과 단계 실행입니다.
 
-DevTools는 `run`이 게임을 `--inspect`로 시작할 때만 켜집니다. 포트는 9339이고 `--inspect=<port>`로 바꿀 수 있습니다. 이 컴퓨터에서만 접속할 수 있습니다.
+DevTools는 `run`이 게임을 `--inspect`로 시작할 때만 켜집니다. 포트는 9339이고 `--inspect=<port>`로 바꿀 수 있습니다.
 
 ```powershell
 SC4J.bat tool scr-enhanced run Map.scx --script my-map --inspect
@@ -312,7 +296,7 @@ SC4J.bat tool scr-enhanced run Map.scx --script my-map --inspect
 2. Configure에서 `127.0.0.1:9339`를 추가합니다.
 3. 대상 `SC:R Enhanced script` 아래의 inspect를 누릅니다.
 
-로그 `<install>/userdata/logs/scr-enhanced/sc4j.log`에도 DevTools 창 주소(`devtools://devtools/bundled/js_app.html?...`)가 있으니 주소창에 붙여 넣어 바로 열 수도 있습니다.
+로그(3.6절)에도 DevTools 창 주소(`devtools://devtools/bundled/js_app.html?...`)가 있으니 주소창에 붙여 넣어 바로 열 수도 있습니다.
 
 콘솔 코드는 프레임 사이, `onFrame` 다음의 프레임 시작에서 실행됩니다. 컨텍스트가 할 수 있는 일을 정합니다(4.2절). Console 패널 위쪽의 컨텍스트 메뉴에서 고르세요.
 
@@ -320,7 +304,7 @@ SC4J.bat tool scr-enhanced run Map.scx --script my-map --inspect
 |---|---|
 | 싱글 플레이, `--lan` 없는 `run`도 | `Shared code`(기본): 게임과 스크립트 변수를 바꿀 수 있음. `Local code` |
 | 리플레이 | `Local code`만: 공유 코드 전용 함수가 예외를 던짐 |
-| 멀티플레이 | 없음: DevTools가 게임에 붙지 않으므로 디버거가 플레이어들의 게임을 달라지게 할 수 없음 |
+| 멀티플레이 | 없음: DevTools가 게임에 붙지 않음 |
 
 콘솔에 있는 것:
 
@@ -329,7 +313,7 @@ SC4J.bat tool scr-enhanced run Map.scx --script my-map --inspect
 - `modules`: 불러온 모듈마다의 최상위, 파일 이름으로. 예: `modules['bonus.js'].count`.
 - 스크립트의 최상위 이름에 대입하면(`score = 10`) 공유 코드에서는 바뀌고 로컬 코드에서는 `TypeError`를 던집니다.
 - 객체를 펼칠 수 있습니다. 유닛, 플레이어, 타입, 위치는 이름(`Unit 12`, `Player 0`)과 `get`, `is`, `has` 메서드의 값을 보여 줍니다.
-- `log.info`, `log.warn`, `log.error`와 스크립트 오류가 콘솔에 나옵니다. 오류는 파일과 줄과 함께 나옵니다. 오류 문구는 QuickJS의 문구입니다.
+- `log.info`, `log.warn`, `log.error`와 스크립트 오류가 콘솔에 나옵니다. 오류는 파일과 줄과 함께 나옵니다.
 - 한 줄은 호출 하나의 스텝 제한을 씁니다(8장). 제한을 넘은 줄은 오류로 끝나고 스크립트는 계속 실행됩니다.
 
 디버거:
@@ -342,7 +326,7 @@ SC4J.bat tool scr-enhanced run Map.scx --script my-map --inspect
 없는 것:
 
 - 열 단위 중단점, Restart frame, 스크립트 수정, 프로파일러는 없습니다.
-- 게임이 프레임을 실행하지 않는 동안 콘솔 코드는 기다립니다. 게임 메뉴가 게임을 멈춘 동안, 리플레이가 일시 정지된 동안입니다. 5초 뒤 DevTools에 오류가 나옵니다. 디버거가 멈춘 동안에는 콘솔 코드가 바로 실행됩니다.
+- 게임이 프레임을 실행하지 않는 동안 콘솔 코드는 기다립니다. 게임 메뉴가 게임을 멈춘 동안, 리플레이가 일시 정지된 동안입니다. 5초 뒤 DevTools에 오류가 나옵니다.
 - 입력하는 동안 DevTools는 이름과 속성 읽기만 미리 보고 함수는 호출하지 않습니다.
 - 로컬 코드에서 스크립트의 객체를 바꾸거나(`state.score = 1`) 그런 함수를 호출하는 것은 막지 않습니다. 로컬 훅처럼 공유 코드가 읽는 것은 바꾸지 마세요(4.4절).
 - 콘솔이 게임을 바꾼 게임의 리플레이에는 그 변경이 없습니다.
@@ -424,7 +408,7 @@ function onStart() {
 | 할 수 있음 | 게임 변경, 타이머 추가, 채널과 버튼 생성, 난수 뽑기, 모듈 불러오기 | 게임 읽기, `local` 사용, 그리기, 로컬 화면 이동, 로컬 카메라 입력 잠그기, 채널로 보내기 |
 | 할 수 없음 | `local` 사용(`TypeError`) | 게임 변경, 타이머 추가와 취소, 채널 생성, 난수 뽑기, 모듈 불러오기(모두 `TypeError`) |
 
-선언에 `Shared code only.` 또는 `Local code only.`가 붙은 멤버는 반대쪽에서 `TypeError`를 던지고, `Only in onRender.`는 `onRender` 밖에서 던집니다. 게임을 바꾸는 멤버는 게임이 읽기 전용인 결정 훅 안에서도 `TypeError`를 던집니다. [Enhanced Script API](script-api.ko.md)에 인터페이스마다 이 표시가 있습니다.
+선언은 멤버가 동작하는 곳을 표시합니다. 표시의 뜻과 인터페이스마다의 표시는 [Enhanced Script API](script-api.ko.md#12-표시)에 있습니다. 결정 훅은 게임이 읽기 전용인 공유 코드라서, 게임을 바꾸는 멤버는 그 안에서 `TypeError`를 던집니다.
 
 ### 4.3 로컬 입력을 공유 코드로
 
@@ -463,6 +447,7 @@ defineHooks({
 - `Date`와 시계는 없습니다. 프레임으로 셉니다: `game.getFrame()`, `game.getElapsedTime()`, 타이머.
 - 로컬 코드는 공유 코드가 읽는 변수를 바꾸면 안 됩니다. 로컬 입력은 채널로 공유 코드에 넘깁니다.
 - 게임이 앞선 프레임으로 되돌아가면 그 뒤의 로컬 훅이 같은 순서로 다시 실행되어 로컬 변수가 되돌아옵니다. 로그, 채널 전송, 화면 이동, 일시 정지 요청은 반복되지 않습니다. `onRender`는 화면에 보인 프레임에서만 실행됩니다.
+- `onRender`에 상태를 두지 마세요. 게임이 되돌아가면 `onRender`가 쓴 값은 사라집니다.
 - 스프라이트와 이미지 슬롯은 플레이어마다 다를 수 있습니다. 각 플레이어가 전장의 안개 속에 기억하는 건물도 그 풀에 있기 때문입니다. 공유 코드는 스프라이트와 이미지를 보여 줄 수는 있지만 그 id로 게임을 결정하면 안 됩니다.
 - `local.*`과 로컬 선택은 플레이어마다 다르므로 로컬 코드 전용입니다.
 - `Math`는 모든 기기에서 같은 결과를 내고, 스텝 제한(8장)은 모든 기기에서 같은 스텝을 셉니다. 공유 호출은 모든 게임에서 같은 지점에서 제한에 닿습니다.
@@ -473,7 +458,6 @@ defineHooks({
 - 훅, 타이머, 핸들러가 잡지 않은 오류는 그 호출만 끝내고 `onFrame failed: TypeError: cannot read property 'x' of null (main.js:12)`처럼 호출, 오류, 줄과 함께 로그에 남습니다. 오류 문구는 QuickJS의 문구입니다.
 - 공유 호출이 스텝 제한이나 연료 제한에 닿거나 메모리가 모자라면(8장) 그 게임이 끝날 때까지 스크립트가 멈춥니다: `onFrame reached the step limit; the script stopped.`
 - 로컬 호출이 그중 하나에 닿으면 그 호출만 끝납니다. `onRender` 호출이 닿으면 아무것도 그리지 않습니다.
-- 스택이 허용하는 것보다 깊은 재귀는 `RangeError`(`Maximum call stack size exceeded`)를 던지며, 스크립트가 잡을 수 있습니다.
 
 ## 5. 따라 하기
 
@@ -754,7 +738,7 @@ game.every(Time.fromSeconds(5), () => {
 
 결과: 5초마다 고스트마다 마법 애니메이션을 재생합니다.
 
-- `unit.playAnimation(Animation.CastSpell)`은 명령처럼 iscript 애니메이션을 그 안의 opcode와 함께 실행합니다. 공격 애니메이션은 유닛의 대상을 공격합니다. 끊으면 안 되는 구간을 실행 중인 스프라이트는 애니메이션을 유지하고, 유닛의 명령은 상태가 바뀌면 자기 애니메이션을 다시 실행합니다. `Init`과 `Death`는 거부됩니다. 공유 코드 전용입니다.
+- `unit.playAnimation(Animation.CastSpell)`은 명령처럼 iscript 애니메이션을 그 안의 opcode와 함께 실행합니다. 공격 애니메이션은 유닛의 대상을 공격합니다. 끊으면 안 되는 구간을 실행 중인 스프라이트는 애니메이션을 유지하고, 유닛의 명령은 상태가 바뀌면 자기 애니메이션을 다시 실행합니다. `Init`과 `Death`는 `RangeError`를 던집니다. 공유 코드 전용입니다.
 - `game.createEffect(spriteType, position)`은 이미지 스크립트가 도는 동안 사는 스프라이트를 만듭니다. 반복하는 효과는 스스로 끝나지 않습니다. `sprite.remove()`는 효과의 스프라이트를 이미지부터 지우고, 유닛이나 총알의 스프라이트에는 `false`를 돌려줍니다. 공유 코드 전용입니다.
 - `image.setFrame(frame)`은 이미지 자신의 프레임이 바뀔 때까지 그 프레임을 그리고, `image.holdFrame(frame)`은 iscript가 계속 돌아도 `holdFrame(null)`까지 그 프레임을 유지합니다. 둘 다 그리는 것만 바꿉니다. 프레임에는 방향(`image.getDirection()`)이 포함되고, 이미지 그래픽에 그 프레임이 있어야 합니다.
 - 스프라이트 타입의 선택 원, 그 세로 오프셋, 체력 바 너비를 바꿀 수 있습니다: `spriteType.setSelectionCircle(size)`(0~9), `setSelectionCircleOffset(pixels)`, `setHealthBarWidth(pixels)`. 원은 보일 때, 바는 그릴 때 이 값을 씁니다. 공유 코드 전용입니다.
@@ -790,13 +774,15 @@ defineHooks({
 - `teamColor`: 같은 크기의 그림. 알파가 픽셀이 소유자 색을 받는 세기입니다. `shadow`: 같은 크기의 그림. 알파가 그림자입니다.
 - `sd`: 같은 프레임의 GRP. SD에서 타일셋 팔레트로 바꾼 그림 대신 그립니다.
 
-시트는 GRP와 anim이 쓰이는 곳에 쓸 수 있습니다: `display.images.replace(type, {sheet})`, `replaceUnit`, `image.replaceGraphics`. SD는 맵 타일셋 팔레트로 프레임을 그리고, HD와 HD2는 시트를 처음 그릴 때 만든 anim을 그립니다.
+시트는 GRP와 anim이 쓰이는 곳에 쓸 수 있습니다: `display.images.replace(type, {sheet})`, `replaceUnit`, `image.replaceGraphics`. SD는 맵 타일셋 팔레트로 프레임을 그리고, HD와 HD2는 시트를 처음 그릴 때 압축한 그림의 프레임을 그립니다.
 
 `frameSets`를 쓰면 시트가 자신보다 프레임 세트가 많은 스크립트를 따를 수 있습니다. 이미지의 iscript가 재생하는 프레임 세트마다 그것을 그릴 시트의 프레임 세트를 줍니다. 예제에서는 프레임 세트가 넷인 걷는 유닛 시트가 iscript가 열세 개를 재생하는 마린을 바꿉니다.
 
 `replace`와 `replaceUnit`은 그림자와 잔해의 옵션을 받습니다. `null`이면 아무것도 그리지 않습니다.
 
 ```js
+const soldier = game.map.resources.getSheet('units/soldier.png', {frameWidth: 64, frameHeight: 64, directions: 17});
+
 display.images.replace(UnitType.TerranMarine.getFlingyType().getSprite().getImage(), null, {remains: null});
 
 defineHooks({
@@ -804,7 +790,7 @@ defineHooks({
         const unit = event.getUnit();
 
         if (unit.exists() && unit.getType() === UnitType.TerranMarine) {
-            display.images.replaceUnit(unit, {sheet: soldier}, {shadow: null, remains: null});
+            display.images.replaceUnit(unit, {sheet: soldier, frameSets: [0, 0, 1, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3]}, {shadow: null, remains: null});
         }
     }
 });
@@ -950,7 +936,7 @@ function onStart() {
 결과: 다음 트리거 단계에 왼쪽 위 96x96 타일이 그룹 12, 인덱스 0의 타일이 되고, 처음부터 그 타일이 있던 맵처럼 됩니다.
 
 - `game.map.terrain`은 공유 코드에서 맵의 타일을 바꿉니다. 바뀐 타일은 다음 트리거 단계에 함께 적용됩니다.
-- `setTile(tileX, tileY, tile)`은 타일 하나를 바꿉니다. `setTiles(left, top, width, height, tiles)`는 Tile이나 타일 id를 위 행부터 차례로 받아 사각형을 한 번의 호출로 바꿉니다. 96x96 사각형도 호출 한 번입니다.
+- `setTile(tileX, tileY, tile)`은 타일 하나를 바꿉니다. `setTiles(left, top, width, height, tiles)`는 Tile이나 타일 id를 위 행부터 차례로 받아 사각형을 한 번의 호출로 바꿉니다.
 - `fillTiles`와 `copyTiles`는 로케이션이나 타일 사각형(`left, top, width, height`)을 받습니다. 맵을 벗어나는 사각형은 `RangeError`를 던지고 아무것도 바꾸지 않습니다.
 - 걸을 수 없게 된 타일 위의 지상 유닛은 가장 가까운 빈 걸을 수 있는 땅으로 옮겨지고 현재 명령을 다시 시작합니다. 이동하던 유닛은 목표로 계속 이동합니다. 건물은 그대로 있습니다.
 - `terrain.creep.fillTiles(left, top, width, height)`나 `fillTiles(location)`은 영역 안에서 크립을 받을 수 있는 모든 타일에, 완성된 건물이 자기 자리에 하듯 크립을 깔고 크립이 깔린 타일 수를 돌려줍니다.
@@ -964,7 +950,7 @@ game.map.terrain.replaceTileImage(game.map.tileset.getTile(12, 0), game.map.reso
 결과: 그 타일의 메가타일을 보이는 모든 타일이 `resources/tiles/wall.png`를 그립니다.
 
 - 같은 메가타일을 보이는 모든 타일이 그 그림을 보입니다. 맵의 다른 곳에서 쓰지 않는 타일을 골라 `setTile`로 놓으세요.
-- 그림은 32, 64, 128픽셀 정사각형(32의 배수)입니다. HD와 HD2는 원래 타일 위에 그림을 알파와 함께 타일 크기로 늘려 그리고, SD는 불투명한 픽셀을 타일셋 팔레트로 그립니다.
+- 그림은 SD, HD2, HD 해상도에 맞춰 32, 64, 128픽셀 정사각형으로 만듭니다. 한 변이 32의 배수가 아니면 `RangeError`를 던집니다. HD와 HD2는 원래 타일 위에 그림을 알파와 함께 타일 크기로 늘려 그리고, SD는 불투명한 픽셀을 타일셋 팔레트로 그립니다.
 - 그림은 보이는 것만 바꿉니다. 걸을 수 있는지, 지을 수 있는지, 시야는 타일의 것 그대로입니다.
 
 ### 5.16 맵을 어둡게 하기
@@ -1007,7 +993,7 @@ function onLocalFrame() {
 }
 ```
 
-결과: 플레이어는 카메라를 움직일 수 없고, 화면은 1024, 768에 머뭅니다.
+결과: 플레이어는 카메라를 움직일 수 없고, 화면의 왼쪽 위가 1024, 768에 머뭅니다.
 
 - `local.setCameraInputEnabled(input, enabled)`는 카메라 입력의 종류가 카메라를 움직이게 하거나 잠급니다. `CameraInput.EdgeScroll`(`/pan`의 드래그 이동 포함), `KeyScroll`, `Minimap`, `Hotkeys`(저장한 화면 위치, 마지막 알림, 활성 유닛, 부대, 초상화), `Zoom`이 있습니다. `local.isCameraInputEnabled(input)`은 어느 쪽인지 알려 줍니다.
 - 로컬 코드 전용이며 이 컴퓨터의 카메라만 잠급니다. 모든 플레이어의 로컬 코드에서 부르면 모든 플레이어가 잠깁니다.
@@ -1074,9 +1060,7 @@ function onLocalKeyDown(event) {
 
 ## 6. API 레퍼런스
 
-상위 API는 유닛, 플레이어, 타입 같은 객체를 다루는 전역들입니다. 하위 API `core`는 id와 원시 값을 다룹니다. 상위 API는 하위 API 위에 만들어졌고, 스크립트는 둘 다 쓸 수 있습니다.
-
-[Enhanced Script API](script-api.ko.md)에 모든 전역과 인터페이스가 한 줄 설명, 표시와 함께 있습니다. 멤버, 매개변수, 오류는 [`scr-enhanced.d.ts`](../src/mod/resources/org/fogofwarlabs/sc4j/screnhanced/script/scr-enhanced.d.ts)와 [`core.d.ts`](../src/mod/resources/org/fogofwarlabs/sc4j/screnhanced/script/core.d.ts)에 선언되어 있습니다. `init`이 새 스크립트 폴더마다 두 파일을 복사합니다.
+[Enhanced Script API](script-api.ko.md)에 상위 API와 하위 API `core`의 전역과 인터페이스가 있습니다. 멤버, 매개변수, 오류는 `init`이 새 스크립트 폴더마다 복사하는 `scr-enhanced.d.ts`와 `core.d.ts`에 있습니다.
 
 ## 7. 맵 보호
 
@@ -1104,7 +1088,7 @@ SC4J.bat tool scr-enhanced trace Protected.json --at main.js:3
 SC4J.bat tool scr-enhanced trace Protected.json --log sc4j.log
 ```
 
-`trace`는 SC4J 폴더 안에 있는 SC:R Enhanced 로그를 읽을 수 없습니다. `<install>/userdata/logs/scr-enhanced/sc4j.log`를 먼저 다른 폴더로 복사하고 그 복사본을 적으세요.
+`trace`는 SC4J 폴더 안의 로그(3.6절)를 읽을 수 없습니다. 먼저 다른 폴더로 복사하고 그 복사본을 적으세요.
 
 `trace`는 `main.js:5`처럼 원래 위치를 출력합니다. TypeScript는 `src/main.ts:12`처럼 TypeScript 파일과 줄을, tsc가 스스로 넣은 줄은 컴파일한 줄을 출력합니다.
 
@@ -1114,17 +1098,17 @@ SC4J.bat tool scr-enhanced trace Protected.json --log sc4j.log
 - 선언하지 않은 이름: 모듈도 전역도 선언하지 않은 이름에 대입하면(`let`, `const`, `var` 없는 `count = 0`) 모듈 최상위의 `this`에 정한 속성처럼 그 모듈의 최상위 변수가 됩니다. 다른 모듈은 그 이름을 보지 못합니다. strict 코드에서는 대신 `ReferenceError`를 던집니다.
 - 예약된 이름: `__sc4j`로 시작하는 이름은 런타임의 것입니다. 최상위에서 그런 이름을 선언하거나 선언 없이 대입하는 모듈은 불러오지 못하고, `check`가 알려 줍니다.
 - Promise: `Promise`를 쓸 수 있습니다. 작업(`then`, `catch`, `finally`)은 그것을 대기열에 넣은 스크립트 호출(불러오기, 훅, 타이머, 채널 핸들러)이 끝날 때 같은 스텝 제한 안에서 실행됩니다. Promise는 시간을 기다리지 않으니 `game.after`를 쓰세요.
-- 전역: `eval`, 문자열로 만드는 `Function`, `Date`, `WeakRef`와 `FinalizationRegistry`, `setTimeout` 같은 타이머가 없습니다.
-- 스텝 제한: 스크립트 호출 하나(불러오기, 프레임, 결정, 로컬 입력, 로컬 프레임, 그리기)는 500,000스텝까지 쓸 수 있습니다. 스텝은 함수 호출 하나나 코드의 점프 하나(반복 조건 검사, 반복 본문의 끝, 분기), 또는 일부 내장 함수가 도는 원소 하나입니다. 짧은 반복은 한 번에 두 스텝을 씁니다. 이는 짧은 반복문 약 250,000회, 또는 작은 함수를 호출하는 반복문 약 160,000회입니다. 큰 맵의 모든 타일을 타일마다 함수를 호출하며 도는 작업은 한 프레임을 다 쓸 수 있습니다. 그런 작업에는 호출 대신 표를 쓰고, 긴 작업은 타이머로 여러 프레임에 나누세요. 아주 큰 배열의 정렬처럼 아주 오래 도는 내장 함수 호출 하나는 연료 제한에 닿아 같은 방식으로 끝납니다. 연료 제한은 그 경계 근처에서 기기마다 다를 수 있습니다.
-- 무거운 호출: 스텝 제한이나 연료 제한의 절반 넘게 쓴 훅, 타이머, 핸들러, 불러오기는 모듈의 호출과 제한마다 240프레임(가장 빠름에서 10초)에 한 번까지 로그와 DevTools 콘솔에 경고를 남깁니다: `main.js: onFrame used 62% of the step limit.` 타이머와 채널 핸들러는 `timer spawnWave`처럼 함수 이름으로, 익명 함수는 `Timer (main.js:6)`처럼 줄로 나옵니다. 경고는 기록만 하니, 제한에 닿기 전에 그런 작업을 여러 프레임에 나누세요.
-- 재귀: 일반 호출이든 `map`이나 `Reflect.apply` 같은 내장 함수를 거치는 호출이든 보통 함수는 적어도 10,000단계까지 중첩됩니다. 더 깊은 재귀는 `RangeError`를 던집니다.
-- 메모리: 게임의 스크립트는 함께 64 MiB를 씁니다. 제한 근처에서는 쓰는 메모리가 기기마다 다를 수 있습니다. 이를 넘게 할당하는 공유 호출은 스크립트를 멈춥니다: `onFrame ran out of memory; the script stopped.` 이를 넘게 할당하는 로컬 호출은 `InternalError: out of memory`로 끝나고, 스크립트는 계속 실행됩니다. 스크립트는 이 오류를 잡을 수 없습니다.
-- 지형: 건물 아래 타일이 바뀌어도 건물은 그대로입니다. 건설할 수 없게 된 타일 위의 건물을 옮기거나 없애는 규칙은 없습니다. 컴퓨터 플레이어는 저장된 게임을 불러온 뒤에도 게임이 시작될 때의 지형 구역으로 계획을 세웁니다.
+- 전역: `eval`, 문자열로 만드는 `Function`, `Date`, `WeakRef`와 `FinalizationRegistry`, `setTimeout` 같은 타이머, Java 접근이 없습니다.
+- 스텝 제한: 스크립트 호출 하나(불러오기, 프레임, 결정, 로컬 입력, 로컬 프레임, 그리기)는 500,000스텝까지 쓸 수 있습니다. 스텝은 함수 호출 하나나 코드의 점프 하나(반복 조건 검사, 반복 본문의 끝, 분기), 또는 일부 내장 함수가 도는 원소 하나입니다. 짧은 반복은 한 번에 두 스텝을 씁니다. 이는 짧은 반복문 약 250,000회, 또는 작은 함수를 호출하는 반복문 약 160,000회입니다. 큰 맵의 모든 타일을 타일마다 함수를 호출하며 도는 작업은 한 프레임을 다 쓸 수 있습니다. 그런 작업에는 호출 대신 표를 쓰고, 긴 작업은 타이머로 여러 프레임에 나누세요. 아주 큰 배열의 정렬처럼 아주 오래 도는 내장 함수 호출 하나는 연료 제한에 닿아 같은 방식으로 끝납니다(4.5절).
+- 무거운 호출: 스텝 제한이나 연료 제한의 절반 넘게 쓴 훅, 타이머, 핸들러, 불러오기는 모듈의 호출과 제한마다 240프레임(가장 빠름에서 10초)에 한 번까지 로그와 DevTools 콘솔에 경고를 남깁니다: `main.js: onFrame used 62% of the step limit.` 타이머와 채널 핸들러는 `timer spawnWave`처럼 함수 이름으로, 익명 함수는 `Timer (main.js:6)`처럼 줄로 나옵니다.
+- 재귀: 일반 호출이든 `map`이나 `Reflect.apply` 같은 내장 함수를 거치는 호출이든 보통 함수는 적어도 10,000단계까지 중첩됩니다. 더 깊은 재귀는 `RangeError`(`Maximum call stack size exceeded`)를 던지며, 스크립트가 잡을 수 있습니다.
+- 메모리: 게임의 스크립트는 함께 64 MiB를 씁니다. 이를 넘게 할당하는 호출은 4.5절처럼 끝납니다. 공유 호출은 `onFrame ran out of memory; the script stopped.`, 로컬 호출은 `InternalError: out of memory`입니다. 스크립트는 이 오류를 잡을 수 없습니다.
+- 지형: 건물 아래 타일이 건설할 수 없는 타일이 되어도 건물은 그대로입니다. 컴퓨터 플레이어는 저장된 게임을 불러온 뒤에도 게임이 시작될 때의 지형 구역으로 계획을 세웁니다.
 - 스크립트 버튼: 게임마다 최대 256개.
 - 직접 만드는 타입: 게임마다 이미지 타입 256개, 스프라이트 타입 256개, 플링기 타입 128개. 시트의 캔버스는 가로세로 최대 255 맵 픽셀, 그림은 가로세로 최대 4096 픽셀, 맵의 시트로 만든 그래픽은 합쳐서 최대 256 MiB입니다. 그래픽이 보여 주는 서로 다른 프레임마다 텍셀 하나, 레이어 하나당 1바이트로 세고, 어떤 그래픽도 보여 주지 않는 프레임은 세지 않습니다.
 - 효과는 마법과 먼지도 쓰는 스프라이트, 이미지, 효과 슬롯을 차지합니다. 가득 차면 `createEffect`는 `null`을 돌려줍니다.
 - 저장된 게임: 스크립트가 시작된 뒤에는 게임을 저장할 수 있습니다. 저장 파일은 스크립트와 그 상태를 담고 리소스는 담지 않습니다. 불러올 때는 게임을 했던 맵 파일(모드가 읽을 수 있을 때)이나 `<install>/userdata/mods/scr-enhanced/maps/`의 맵에서 리소스를 읽습니다. 저장 파일은 같은 버전의 SC:R Enhanced와 SC4J에서만 불러오며, 스타크래프트: 리마스터와 SC:R 모드는 불러오지 않습니다. 불러온 게임의 리플레이는 시작한 저장 파일을 담으므로, 그 저장 파일을 불러올 수 있는 곳에서만 재생됩니다.
-- 시작 유닛: 스타크래프트: 리마스터와 같이, 맵 설정 사용(Use Map Settings) 게임은 트리거가 있든 없든 맵에서 종족이 User Selectable인 플레이어에게 본진 건물과 일꾼 넷을 주고, 그 플레이어의 미리 놓인 유닛은 중립 유닛만 남깁니다. 맵에서 종족을 정해 두거나 `onStart`에서 유닛을 지우세요.
+- 시작 유닛: 스타크래프트: 리마스터와 같이, 유즈맵 세팅(Use Map Settings) 게임은 트리거가 있든 없든 맵에서 종족이 User Selectable인 플레이어에게 본진 건물과 일꾼 넷을 주고, 그 플레이어의 미리 놓인 유닛은 중립 유닛만 남깁니다. 맵에서 종족을 정해 두거나 `onStart`에서 유닛을 지우세요.
 
 ## 9. 맵 호환성
 
@@ -1133,13 +1117,7 @@ SC4J.bat tool scr-enhanced trace Protected.json --log sc4j.log
 - `enhanced-only`: 스크립트가 게임을 바꾸므로 SC:R Enhanced에서만 맵이 제대로 플레이됩니다. `pack`은 이 맵을 확장자 `.sce`로 씁니다. `.scm`, `.scx`와 같은 MPQ 형식이고, 시나리오는 오리지널 또는 확장팩 버전을 그대로 유지합니다. 스타크래프트: 리마스터와 SC:R 모드는 `.sce` 파일을 목록에 보여 주지 않습니다.
 - `compatible`: 스크립트가 스타크래프트: 리마스터와 SC:R 모드가 실행하지 않는 그래픽과 편의 기능만 더하므로 맵이 그곳에서도 똑같이 플레이됩니다. `.scm` 또는 `.scx`를 유지합니다.
 
-표시는 `--compatibility`, 없으면 `manifest.json`의 `"compatibility"`에서 오고, 둘 다 없으면 `auto`입니다. `auto`이면 `pack`이 스크립트를 검사해 하나를 고릅니다. `pack`은 쓴 파일, 표시와 그 이유를 출력합니다.
-
-```text
-Packed 1 scripts and 0 resources into Out.sce.
-The map is enhanced-only: the scripts change the game.
-  main.js:12: Player.setMinerals
-```
+표시는 `--compatibility`, 없으면 `manifest.json`의 `"compatibility"`에서 오고, 둘 다 없으면 `auto`입니다. `auto`이면 `pack`이 스크립트를 검사해 하나를 고릅니다. `pack`은 표시를 출력하고, `auto`이면 그 이유도 출력합니다. 사용과 경고를 각각 다섯 개까지 보여 주고 나머지는 개수만 알려 줍니다(2.3절).
 
 검사 규칙:
 

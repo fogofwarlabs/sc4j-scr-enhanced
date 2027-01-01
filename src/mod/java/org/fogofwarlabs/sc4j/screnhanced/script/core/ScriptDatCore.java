@@ -1,6 +1,8 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
+import org.fogofwarlabs.sc4j.engine.script.ScriptNamespace;
+import org.fogofwarlabs.sc4j.engine.script.ScriptRefusalException;
 import org.fogofwarlabs.sc4j.scr.content.table.ScrDatKind;
 import org.fogofwarlabs.sc4j.scr.data.format.dat.*;
 import org.jetbrains.annotations.NotNull;
@@ -21,6 +23,20 @@ import org.jetbrains.annotations.NotNull;
  * The prelude makes the methods of the type objects from {@link ScriptDatTables#createPreludeTables}.
  */
 final class ScriptDatCore {
+    /**
+     * @return the DAT kind of a table that holds registered types
+     * @throws IllegalStateException if the table holds none
+     */
+    private static @NotNull ScrDatKind requireKind(ScriptDatTables.@NotNull Table table) {
+        return switch (table.getType()) {
+            case FLINGY_TYPE -> ScrDatKind.FLINGY;
+            case SPRITE_TYPE -> ScrDatKind.SPRITES;
+            case IMAGE_TYPE -> ScrDatKind.IMAGES;
+            default -> throw Exceptions.newIllegalStateException("The table {0} holds no registered types.", table.getName());
+        };
+    }
+
+
     private final @NotNull ScriptGame scriptGame;
 
     /**
@@ -37,19 +53,19 @@ final class ScriptDatCore {
      *
      * @param namespace the {@code core.dat} namespace
      */
-    void define(@NotNull ScriptCoreNamespace namespace) {
+    void define(@NotNull ScriptNamespace namespace) {
         for (ScriptDatTables.Table table : ScriptDatTables.getTables()) {
-            ScriptCoreNamespace tableNamespace = namespace.createNamespace(table.getName());
+            ScriptNamespace tableNamespace = namespace.createNamespace(table.getName());
 
             for (ScriptDatTables.Column column : table.getColumns()) {
-                tableNamespace.define("get" + column.getName(), 1, call -> {
+                tableNamespace.defineFunction("get" + column.getName(), 1, call -> {
                     int id = ScriptCoreUtils.requireId(table.getKind(), call.getInt(0), this.getCount(table));
 
                     return (double) this.read(table, column, id);
                 });
 
                 if (column.isWritable()) {
-                    tableNamespace.define("set" + column.getName(), 2, call -> {
+                    tableNamespace.defineFunction("set" + column.getName(), 2, call -> {
                         this.scriptGame.checkWritable();
 
                         int id = ScriptCoreUtils.requireId(table.getKind(), call.getInt(0), this.getCount(table));
@@ -68,11 +84,11 @@ final class ScriptDatCore {
      * Reads a column of an entry: the element of the column, or outside the entries it holds the value the game reads there.
      *
      * @return the raw value, unsigned for an unsigned column
-     * @throws ScriptCoreException if the game reads no table for the entry
+     * @throws ScriptRefusalException if the game reads no table for the entry
      */
     private long read(ScriptDatTables.@NotNull Table table, ScriptDatTables.@NotNull Column column, int id) {
         if (id >= table.getCount()) {
-            int registered = this.scriptGame.getContentCore().readValue(requireKind(table), column.getFieldName(), id);
+            int registered = this.scriptGame.requireContentCore().readValue(requireKind(table), column.getFieldName(), id);
 
             return column.getType() == DatType.U32 ? Integer.toUnsignedLong(registered) : registered;
         }
@@ -87,7 +103,7 @@ final class ScriptDatCore {
             try {
                 value = values.readNativeElement(column.getFieldName(), element);
             } catch (UnsupportedOperationException | ArrayIndexOutOfBoundsException exception) {
-                throw ScriptCoreException.newRangeError("The {0} {1} has no {2} value.", table.getKind(), id, column.getName());
+                throw ScriptRefusalException.newRangeError("The {0} {1} has no {2} value.", table.getKind(), id, column.getName());
             }
         }
 
@@ -97,30 +113,30 @@ final class ScriptDatCore {
     /**
      * Writes a column of an entry the column holds.
      *
-     * @throws ScriptCoreException if the column does not hold the entry, or the value is outside the column's type or not below its limit
+     * @throws ScriptRefusalException if the column does not hold the entry, or the value is outside the column's type or not below its limit
      */
     private void write(ScriptDatTables.@NotNull Table table, ScriptDatTables.@NotNull Column column, int id, long value) {
         int element = id - column.getFirstId();
         boolean registered = id >= table.getCount();
 
         if (!registered && (element < 0 || element >= column.getCount())) {
-            throw ScriptCoreException.newRangeError("{0} holds the {1}s {2} to {3}, not {4}.", column.getName(), table.getKind(),
-                                                    column.getFirstId(), column.getFirstId() + column.getCount() - 1, id);
+            throw ScriptRefusalException.newRangeError("{0} holds the {1}s {2} to {3}, not {4}.", column.getName(), table.getKind(),
+                                                       column.getFirstId(), column.getFirstId() + column.getCount() - 1, id);
         }
 
         if (value < column.getMinimumValue() || value > column.getMaximumValue()) {
-            throw ScriptCoreException.newRangeError("The {0} value {1} is not from {2} to {3}.", column.getName(), value,
-                                                    column.getMinimumValue(), column.getMaximumValue());
+            throw ScriptRefusalException.newRangeError("The {0} value {1} is not from {2} to {3}.", column.getName(), value,
+                                                       column.getMinimumValue(), column.getMaximumValue());
         }
 
         int limit = this.getLimit(column);
 
         if (limit != ScriptDatTables.NO_LIMIT && value >= limit) {
-            throw ScriptCoreException.newRangeError("The {0} value {1} is not below {2}.", column.getName(), value, limit);
+            throw ScriptRefusalException.newRangeError("The {0} value {1} is not below {2}.", column.getName(), value, limit);
         }
 
         if (registered) {
-            this.scriptGame.getContentCore().writeValue(requireKind(table), column.getFieldName(), id, (int) value);
+            this.scriptGame.requireContentCore().writeValue(requireKind(table), column.getFieldName(), id, (int) value);
         } else {
             table.getTable(this.scriptGame.getGame().requireGameData()).set(column.getFieldName(), element, (int) value);
         }
@@ -130,7 +146,7 @@ final class ScriptDatCore {
      * @return the number of ids of a table: the native entries and, for the flingy, sprite and image tables, the registered types
      */
     private int getCount(ScriptDatTables.@NotNull Table table) {
-        ScriptContentCore content = this.scriptGame.getContentCore();
+        ScriptContentCore content = this.scriptGame.requireContentCore();
 
         return switch (table.getType()) {
             case FLINGY_TYPE -> content.getFlingyTypeCount();
@@ -149,7 +165,7 @@ final class ScriptDatCore {
      */
     private int getLimit(ScriptDatTables.@NotNull Column column) {
         ScriptDatTables.Reference reference = column.getReference();
-        ScriptContentCore content = this.scriptGame.getContentCore();
+        ScriptContentCore content = this.scriptGame.requireContentCore();
 
         if (reference == ScriptDatTables.Reference.FLINGY_TYPE && column.getLimit() == FlingyDat.FLINGY_COUNT) {
             return content.getFlingyTypeCount();
@@ -164,18 +180,5 @@ final class ScriptDatCore {
         }
 
         return column.getLimit();
-    }
-
-    /**
-     * @return the DAT kind of a table that holds registered types
-     * @throws IllegalStateException if the table holds none
-     */
-    private static @NotNull ScrDatKind requireKind(ScriptDatTables.@NotNull Table table) {
-        return switch (table.getType()) {
-            case FLINGY_TYPE -> ScrDatKind.FLINGY;
-            case SPRITE_TYPE -> ScrDatKind.SPRITES;
-            case IMAGE_TYPE -> ScrDatKind.IMAGES;
-            default -> throw Exceptions.newIllegalStateException("The table {0} holds no registered types.", table.getName());
-        };
     }
 }

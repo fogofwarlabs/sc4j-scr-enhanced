@@ -63,8 +63,8 @@ public abstract class ScriptTool implements ModTool {
      * @param packedMap     the map with the package
      */
     static void printPacked(@NotNull PrintStream output, @NotNull ScriptPackage scriptPackage, @NotNull LocalFile packedMap) {
-        output.println(Exceptions.format("Packed {0} scripts and {1} resources into {2}.", scriptPackage.getScripts().size(),
-                                         scriptPackage.getResources().size(), packedMap));
+        output.println(Exceptions.format("Packed into {0}: scripts {1}, resources {2}.", packedMap, scriptPackage.getScripts().size(),
+                                         scriptPackage.getResources().size()));
     }
 
 

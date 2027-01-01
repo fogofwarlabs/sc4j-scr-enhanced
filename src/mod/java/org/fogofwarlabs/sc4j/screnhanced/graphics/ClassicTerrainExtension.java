@@ -4,8 +4,6 @@ import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.scr.data.format.terrain.TerrainTileset;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrGameExtension;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrGamePlugin;
-import org.fogofwarlabs.sc4j.scr.game.extension.ScrSimulationPlugin;
-import org.fogofwarlabs.sc4j.scr.game.extension.ScrSimulationPlugins;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
 import org.fogofwarlabs.sc4j.scr.game.state.GameData;
 import org.jetbrains.annotations.NotNull;
@@ -28,25 +26,21 @@ public final class ClassicTerrainExtension implements ScrGameExtension {
      * @return the replaced terrain pictures, or {@code null} if no simulation plugin of the game replaces any
      */
     private static @Nullable TerrainReplacements findTerrainReplacements(@NotNull Game game) {
-        ScrSimulationPlugins plugins = game.getSimulationPlugins();
+        TerrainReplacementSource source = game.findSimulationPlugin(TerrainReplacementSource.class);
 
-        if (plugins == null) {
-            return null;
-        }
-
-        for (ScrSimulationPlugin plugin : plugins.getPlugins()) {
-            if (plugin instanceof TerrainReplacementSource source) {
-                return source.getTerrainReplacements();
-            }
-        }
-
-        return null;
+        return source == null ? null : source.getTerrainReplacements();
     }
 
 
     /**
-     * Creates the extension's plugin of a game, once, when the game's SC:R system attaches; the plugin lives as long as the game, so every new
-     * game, live, replay or loaded saved game, starts with a new plugin.
+     * Creates a {@link ClassicTerrainExtension} instance.
+     */
+    public ClassicTerrainExtension() {
+    }
+
+    /**
+     * Creates the extension's plugin of a game, once, when the game is created; the plugin lives as long as the game, so every new game, live,
+     * replay or loaded saved game, starts with a new plugin. The simulation plugins of the game exist ({@link Game#findSimulationPlugin}).
      *
      * @param game the game, attached and not yet initialized
      * @return the created {@link ClassicTerrainGraphics} instance

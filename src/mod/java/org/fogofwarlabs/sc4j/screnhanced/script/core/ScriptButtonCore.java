@@ -3,6 +3,8 @@ package org.fogofwarlabs.sc4j.screnhanced.script.core;
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.engine.script.ScriptCall;
 import org.fogofwarlabs.sc4j.engine.script.ScriptException;
+import org.fogofwarlabs.sc4j.engine.script.ScriptNamespace;
+import org.fogofwarlabs.sc4j.engine.script.ScriptRefusalException;
 import org.fogofwarlabs.sc4j.scr.data.type.button.ButtonAction;
 import org.fogofwarlabs.sc4j.scr.data.type.button.ButtonCondition;
 import org.fogofwarlabs.sc4j.scr.data.type.button.ButtonSetTable;
@@ -47,14 +49,6 @@ import java.util.function.UnaryOperator;
  * and {@code ScriptTarget}, send no command: the press, or the target of a targeting mode, reaches the local input hooks only.
  */
 final class ScriptButtonCore {
-    /**
-     * The largest WORD value.
-     */
-    private static final int WORD_MAXIMUM = 0xFFFF;
-    /**
-     * The largest BYTE value.
-     */
-    private static final int BYTE_MAXIMUM = 0xFF;
     /**
      * The first and last command card positions.
      */
@@ -317,11 +311,11 @@ final class ScriptButtonCore {
     /**
      * Checks that a value lies in a range.
      *
-     * @throws ScriptCoreException if the value is outside the range
+     * @throws ScriptRefusalException if the value is outside the range
      */
     private static int requireRange(@NotNull String kind, int value, int minimum, int maximum) {
         if (value < minimum || value > maximum) {
-            throw ScriptCoreException.newRangeError("The {0} {1} is not from {2} to {3}.", kind, value, minimum, maximum);
+            throw ScriptRefusalException.newRangeError("The {0} {1} is not from {2} to {3}.", kind, value, minimum, maximum);
         }
 
         return value;
@@ -361,18 +355,18 @@ final class ScriptButtonCore {
      *
      * @param namespace the namespace
      */
-    void define(@NotNull ScriptCoreNamespace namespace) {
+    void define(@NotNull ScriptNamespace namespace) {
         this.defineSetFunctions(namespace);
         this.defineButtonFunctions(namespace);
 
-        namespace.define("getConditionCount", 0, call -> (double) CONDITIONS.length);
-        namespace.define("getConditionName", 1, call -> {
+        namespace.defineFunction("getConditionCount", 0, call -> (double) CONDITIONS.length);
+        namespace.defineFunction("getConditionName", 1, call -> {
             int id = ScriptCoreUtils.requireId("condition", call.getInt(0), CONDITIONS.length);
 
             return toPascalCase(CONDITIONS[id].name());
         });
-        namespace.define("getActionCount", 0, call -> (double) ACTIONS.length);
-        namespace.define("getActionName", 1, call -> {
+        namespace.defineFunction("getActionCount", 0, call -> (double) ACTIONS.length);
+        namespace.defineFunction("getActionName", 1, call -> {
             int id = ScriptCoreUtils.requireId("action", call.getInt(0), ACTIONS.length);
 
             return toPascalCase(ACTIONS[id].name());
@@ -382,20 +376,20 @@ final class ScriptButtonCore {
     /**
      * Defines the functions of {@code core.buttons} over whole sets.
      */
-    private void defineSetFunctions(@NotNull ScriptCoreNamespace namespace) {
-        namespace.define("getSetCount", 0, call -> (double) HostButtonSets.SET_COUNT);
-        namespace.define("getButtonCount", 1, call -> (double) this.getArray(readSet(call, 0)).length);
-        namespace.define("getConnectedSet", 1, call -> (double) this.getConnectedSet(readSet(call, 0)));
-        namespace.define("setConnectedSet", 2, call -> {
+    private void defineSetFunctions(@NotNull ScriptNamespace namespace) {
+        namespace.defineFunction("getSetCount", 0, call -> (double) HostButtonSets.SET_COUNT);
+        namespace.defineFunction("getButtonCount", 1, call -> (double) this.getArray(readSet(call, 0)).length);
+        namespace.defineFunction("getConnectedSet", 1, call -> (double) this.getConnectedSet(readSet(call, 0)));
+        namespace.defineFunction("setConnectedSet", 2, call -> {
             int set = readSet(call, 0);
-            int connected = readValue(call, 1, WORD_MAXIMUM);
+            int connected = readValue(call, 1, ScriptCoreUtils.WORD_MAXIMUM);
             HostButtonSets host = this.requireChangedTable();
 
             host.replace(set, host.getCount(set), host.getButtons(set), connected);
 
             return null;
         });
-        namespace.define("getArray", 1, call -> {
+        namespace.defineFunction("getArray", 1, call -> {
             HostButtonSets.Button[] array = this.getArray(readSet(call, 0));
 
             for (int set = 0; set < HostButtonSets.SET_COUNT; set++) {
@@ -406,7 +400,7 @@ final class ScriptButtonCore {
 
             throw Exceptions.newIllegalStateException("No set holds the array of a set.");
         });
-        namespace.define("share", 2, call -> {
+        namespace.defineFunction("share", 2, call -> {
             int set = readSet(call, 0);
             int fromSet = readSet(call, 1);
             HostButtonSets host = this.requireChangedTable();
@@ -416,7 +410,7 @@ final class ScriptButtonCore {
 
             return null;
         });
-        namespace.define("unshare", 1, call -> {
+        namespace.defineFunction("unshare", 1, call -> {
             int set = readSet(call, 0);
             HostButtonSets host = this.requireChangedTable();
             HostButtonSets.Button[] array = this.getArray(set);
@@ -425,7 +419,7 @@ final class ScriptButtonCore {
 
             return null;
         });
-        namespace.define("restore", 1, call -> {
+        namespace.defineFunction("restore", 1, call -> {
             int set = readSet(call, 0);
             HostButtonSets host = this.getHost();
 
@@ -437,7 +431,7 @@ final class ScriptButtonCore {
 
             return null;
         });
-        namespace.define("restoreAll", 0, call -> {
+        namespace.defineFunction("restoreAll", 0, call -> {
             this.getHost().restoreDefaults();
 
             return null;
@@ -447,7 +441,7 @@ final class ScriptButtonCore {
     /**
      * Defines the functions of {@code core.buttons} over single buttons.
      */
-    private void defineButtonFunctions(@NotNull ScriptCoreNamespace namespace) {
+    private void defineButtonFunctions(@NotNull ScriptNamespace namespace) {
         this.defineField(namespace, "Position", HostButtonSets.Button::getPosition, (button, value) -> {
             requireRange("position", value, FIRST_POSITION, LAST_POSITION);
 
@@ -455,7 +449,7 @@ final class ScriptButtonCore {
                         button.getActionValue(), button.getEnabledString(), button.getDisabledString());
         });
         this.defineField(namespace, "Icon", HostButtonSets.Button::getIcon, (button, value) -> {
-            requireRange("icon", value, 0, WORD_MAXIMUM);
+            requireRange("icon", value, 0, ScriptCoreUtils.WORD_MAXIMUM);
 
             return copy(button, button.getPosition(), value, button.getCondition(), button.getConditionValue(), button.getAction(),
                         button.getActionValue(), button.getEnabledString(), button.getDisabledString());
@@ -467,7 +461,7 @@ final class ScriptButtonCore {
                         button.getActionValue(), button.getEnabledString(), button.getDisabledString());
         });
         this.defineField(namespace, "ConditionValue", HostButtonSets.Button::getConditionValue, (button, value) -> {
-            requireRange("condition value", value, 0, BYTE_MAXIMUM);
+            requireRange("condition value", value, 0, ScriptCoreUtils.BYTE_MAXIMUM);
 
             return copy(button, button.getPosition(), button.getIcon(), button.getCondition(), value, button.getAction(),
                         button.getActionValue(), button.getEnabledString(), button.getDisabledString());
@@ -479,27 +473,27 @@ final class ScriptButtonCore {
                         button.getActionValue(), button.getEnabledString(), button.getDisabledString());
         });
         this.defineField(namespace, "ActionValue", HostButtonSets.Button::getActionValue, (button, value) -> {
-            requireRange("action value", value, 0, WORD_MAXIMUM);
+            requireRange("action value", value, 0, ScriptCoreUtils.WORD_MAXIMUM);
 
             return copy(button, button.getPosition(), button.getIcon(), button.getCondition(), button.getConditionValue(), button.getAction(),
                         value, button.getEnabledString(), button.getDisabledString());
         });
         this.defineField(namespace, "EnabledString", HostButtonSets.Button::getEnabledString, (button, value) -> {
-            requireRange("string", value, 0, WORD_MAXIMUM);
+            requireRange("string", value, 0, ScriptCoreUtils.WORD_MAXIMUM);
 
             return copy(button, button.getPosition(), button.getIcon(), button.getCondition(), button.getConditionValue(), button.getAction(),
                         button.getActionValue(), value, button.getDisabledString());
         });
         this.defineField(namespace, "DisabledString", HostButtonSets.Button::getDisabledString, (button, value) -> {
-            requireRange("string", value, 0, WORD_MAXIMUM);
+            requireRange("string", value, 0, ScriptCoreUtils.WORD_MAXIMUM);
 
             return copy(button, button.getPosition(), button.getIcon(), button.getCondition(), button.getConditionValue(), button.getAction(),
                         button.getActionValue(), button.getEnabledString(), value);
         });
 
-        namespace.define("getEnabledText", 2, call -> ScriptCoreUtils.toNullable(this.readButton(call).getEnabledText()));
-        namespace.define("getDisabledText", 2, call -> ScriptCoreUtils.toNullable(this.readButton(call).getDisabledText()));
-        namespace.define("setText", 4, call -> {
+        namespace.defineFunction("getEnabledText", 2, call -> ScriptCoreUtils.toNullable(this.readButton(call).getEnabledText()));
+        namespace.defineFunction("getDisabledText", 2, call -> ScriptCoreUtils.toNullable(this.readButton(call).getDisabledText()));
+        namespace.defineFunction("setText", 4, call -> {
             String enabled = readText(call, 2);
             String disabled = readText(call, 3);
 
@@ -511,28 +505,29 @@ final class ScriptButtonCore {
 
             return null;
         });
-        namespace.define("insert", 10, call -> {
+        namespace.defineFunction("insert", 10, call -> {
             int set = readSet(call, 0);
             HostButtonSets.Button[] array = this.getArray(set);
             int index = ScriptCoreUtils.requireId("button index", call.getInt(1), array.length + 1);
             HostButtonSets.Button button = new HostButtonSets.Button(
-                    readRange(call, 2, "position", FIRST_POSITION, LAST_POSITION), readValue(call, 3, WORD_MAXIMUM),
+                    readRange(call, 2, "position", FIRST_POSITION, LAST_POSITION), readValue(call, 3, ScriptCoreUtils.WORD_MAXIMUM),
                     CONDITIONS[ScriptCoreUtils.requireId("condition", call.getInt(4), CONDITIONS.length)].getFunction().getNativeAddress(),
-                    readValue(call, 5, BYTE_MAXIMUM),
+                    readValue(call, 5, ScriptCoreUtils.BYTE_MAXIMUM),
                     ACTIONS[ScriptCoreUtils.requireId("action", call.getInt(6), ACTIONS.length)].getFunction().getNativeAddress(),
-                    readValue(call, 7, WORD_MAXIMUM),
-                    readValue(call, 8, WORD_MAXIMUM), readValue(call, 9, WORD_MAXIMUM)
+                    readValue(call, 7, ScriptCoreUtils.WORD_MAXIMUM),
+                    readValue(call, 8, ScriptCoreUtils.WORD_MAXIMUM), readValue(call, 9, ScriptCoreUtils.WORD_MAXIMUM)
             );
             HostButtonSets.Button[] changed = new HostButtonSets.Button[array.length + 1];
 
-            System.arraycopy(array, 0, changed, 0, index);
             changed[index] = button;
+
+            System.arraycopy(array, 0, changed, 0, index);
             System.arraycopy(array, index, changed, index + 1, array.length - index);
             this.replaceArray(array, changed);
 
             return null;
         });
-        namespace.define("remove", 2, call -> {
+        namespace.defineFunction("remove", 2, call -> {
             int set = readSet(call, 0);
             HostButtonSets.Button[] array = this.getArray(set);
             int index = ScriptCoreUtils.requireId("button index", call.getInt(1), array.length);
@@ -549,9 +544,9 @@ final class ScriptButtonCore {
     /**
      * Defines the read {@code get<name>(set, index)} and the write {@code set<name>(set, index, value)} of a button field.
      */
-    private void defineField(@NotNull ScriptCoreNamespace namespace, @NotNull String name, @NotNull ButtonRead read, @NotNull ButtonWrite write) {
-        namespace.define("get" + name, 2, call -> (double) read.read(this.readButton(call)));
-        namespace.define("set" + name, 3, call -> {
+    private void defineField(@NotNull ScriptNamespace namespace, @NotNull String name, @NotNull ButtonRead read, @NotNull ButtonWrite write) {
+        namespace.defineFunction("get" + name, 2, call -> (double) read.read(this.readButton(call)));
+        namespace.defineFunction("set" + name, 3, call -> {
             int value = call.getInt(2);
 
             this.changeButton(call, button -> write.write(button, value));
@@ -579,6 +574,7 @@ final class ScriptButtonCore {
         HostButtonSets.Button[] changed = array.clone();
 
         changed[index] = changedButton;
+
         this.replaceArray(array, changed);
     }
 

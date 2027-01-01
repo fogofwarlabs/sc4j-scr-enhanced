@@ -20,9 +20,9 @@ import java.util.Map;
  * Packs a script folder, with whole source maps, into a copy of a map and starts a new run of SC:R Enhanced on it until the game ends
  * ({@link ScriptRunner}). The tool succeeds if the game ended normally.
  * <p>
- * The game is a Use Map Settings game, or a melee game with {@value #MELEE_OPTION}; {@value #LAN_OPTION} hosts it as a LAN game.
- * {@value #WATCH_OPTION} packs again on every change of the folder. {@value #INSPECT_OPTION} switches the DevTools console on, by default at the
- * port {@value ScriptGameInspector#DEFAULT_PORT}; it excludes {@value #LAN_OPTION}.
+ * The game is a Use Map Settings game without the briefing of the map, or a melee game with {@value #MELEE_OPTION}; {@value #LAN_OPTION} hosts it
+ * as a LAN game. {@value #WATCH_OPTION} packs again on every change of the folder. {@value #INSPECT_OPTION} switches the DevTools console on, by
+ * default at the port {@value ScriptGameInspector#DEFAULT_PORT}; it excludes {@value #LAN_OPTION}.
  */
 public final class ScriptRunTool extends ScriptTool {
     /**

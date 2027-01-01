@@ -51,13 +51,14 @@ final class TypeScriptOutputTest {
     }
 
     private static void assertRun(@NotNull ScriptPackage runPackage, @NotNull String throwingLine) {
-        List<String> lines = ScriptRuntimeScenario.run(runPackage, ScriptRuntimeScenario.SEED, FRAMES);
+        List<String> lines = MapScriptScenario.run(runPackage, MapScriptScenario.SEED, FRAMES);
 
         Assertions.assertEquals(EXPECTED_LINES, lines.subList(0, Math.min(EXPECTED_LINES.size(), lines.size())), lines::toString);
         Assertions.assertEquals(EXPECTED_LINES.size() + 1, lines.size(), lines::toString);
         Assertions.assertTrue(lines.getLast().startsWith("ERROR main.js: ") && lines.getLast().contains("stopped at frame 2") &&
                               lines.getLast().contains(throwingLine), lines::toString);
     }
+
 
     @Test
     void check_should_find_nothing_in_the_compiled_output() throws IOException, URISyntaxException {

@@ -2,8 +2,8 @@ package org.fogofwarlabs.sc4j.screnhanced.script;
 
 import org.fogofwarlabs.sc4j.base.file.LocalFile;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
-import org.fogofwarlabs.sc4j.scr.game.terrain.GameMap;
-import org.fogofwarlabs.sc4j.screnhanced.script.runtime.ScriptRuntime;
+import org.fogofwarlabs.sc4j.screnhanced.TestGameUtils;
+import org.fogofwarlabs.sc4j.screnhanced.script.runtime.MapScript;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -27,7 +27,6 @@ final class ScriptSourceMapTest {
     private static final @NotNull String LIBRARY_SCRIPT = "lib/main.js";
     private static final @NotNull String MANIFEST = "{\"name\": \"Test\", \"main\": \"" + MAIN_SCRIPT + "\", \"api\": \"1\"}";
 
-    private static final int MAP_TILE_SIZE = 4;
     private static final long SEED = 1;
 
     /**
@@ -36,18 +35,18 @@ final class ScriptSourceMapTest {
     private static final @NotNull Pattern ERROR_LOCATION = Pattern.compile("\\(" + Pattern.quote(MAIN_SCRIPT) + ":(\\d+)\\)$");
 
     /**
-     * Runs a script as the main script of a script runtime and returns the line of the error that ends its loading.
+     * Runs a script as the main script of a map script and returns the line of the error that ends its loading.
      */
     private static int findErrorLine(@NotNull String source) throws IOException {
         List<String> messages = new ArrayList<>();
         ScriptPackage scriptPackage = ScriptPackage.create(ScriptManifest.parse(MANIFEST.getBytes(StandardCharsets.UTF_8)),
                                                            Map.of(MAIN_SCRIPT, source.getBytes(StandardCharsets.UTF_8)), Map.of());
-        Game game = Game.create(null, new GameMap(MAP_TILE_SIZE, MAP_TILE_SIZE, 0, new int[MAP_TILE_SIZE * MAP_TILE_SIZE]), 0);
+        Game game = TestGameUtils.createGame();
 
-        try (ScriptRuntime runtime = ScriptRuntime.create(TestScriptHostUtils.getHost(),
-                                                          scriptPackage, game, ScriptResources.EMPTY, SEED, ScriptRuntime.STEP_LIMIT,
-                                                          (level, moduleName, message) -> messages.add(message))) {
-            runtime.start();
+        try (MapScript script = MapScript.create(TestScriptHostUtils.getHost(),
+                                                 scriptPackage, game, ScriptResources.EMPTY, SEED, MapScript.STEP_LIMIT,
+                                                 (level, moduleName, message) -> messages.add(message))) {
+            script.start();
         }
 
         Assertions.assertEquals(1, messages.size(), messages::toString);

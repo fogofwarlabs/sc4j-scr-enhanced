@@ -5424,8 +5424,8 @@ interface SheetLayout {
 }
 
 /**
- * A PNG or DDS picture of the resource folder read as frames ({@link Resources.getSheet}). Its frames become a GRP in the tileset palette and an
- * HD or HD2 anim: a scale 4 sheet an HD anim, a scale 2 or 1 sheet an HD2 anim.
+ * A PNG or DDS picture of the resource folder read as frames ({@link Resources.getSheet}). Its frames become a GRP in the tileset palette for
+ * the SD graphics and compressed frames for HD and HD2: HD frames for a scale 4 sheet, HD2 frames for a scale 2 or 1 sheet.
  */
 interface Sheet extends Resource {
     /**
@@ -5525,7 +5525,7 @@ interface Resources {
 /**
  * Replacement graphics: an SD GRP, an HD anim and an HD2 anim, at least one of them, or a sheet alone. The SD graphics draw the GRP, else the
  * installed GRP; HD draws the HD anim, else the HD2 anim; HD2 draws the HD2 anim, else the HD anim at half size; without an anim HD and HD2 draw
- * the GRP. A sheet draws its GRP in the SD graphics and its anim, built when it is first drawn, in HD and HD2.
+ * the GRP. A sheet draws its GRP in the SD graphics and its frames, compressed when it is first drawn, in HD and HD2.
  */
 interface ImageGraphics {
     /**
@@ -6609,7 +6609,7 @@ interface ConsoleImageTable extends ConstantTable<ConsoleImage> {
 declare const ConsoleImage: ConsoleImageTable;
 
 /**
- * The interface edge that the classic 640 by 480 screen of a console dialog's positions stands at ({@link ConsoleControlHandle.setAnchor}).
+ * The interface edge that the classic 640 by 480 screen of a console dialog's positions is aligned to ({@link ConsoleControlHandle.setAnchor}).
  */
 interface ConsoleAnchor extends GameType {
 }
@@ -6618,11 +6618,11 @@ interface ConsoleAnchor extends GameType {
  * The interface edges of the console dialogs.
  */
 interface ConsoleAnchorTable extends ConstantTable<ConsoleAnchor> {
-    /** The classic screen stands at the interface's left edge. */
+    /** The classic screen is aligned to the interface's left edge. */
     readonly Left: ConsoleAnchor;
     /** The classic screen stands centered in the interface, the installed place. */
     readonly Center: ConsoleAnchor;
-    /** The classic screen stands at the interface's right edge. */
+    /** The classic screen is aligned to the interface's right edge. */
     readonly Right: ConsoleAnchor;
 }
 
@@ -6778,14 +6778,14 @@ interface ConsoleControlHandle {
     setChildPosition(id: number, x: number, y: number): void;
 
     /**
-     * Forgets the visibility and the position set on a control of the dialog, so that EUD memory drives it again.
+     * Removes the visibility and the position set on a control of the dialog, so that EUD memory drives it again.
      *
      * @param id the control's identifier in the dialog's definition, -32768 to 32767 ({@link ConsoleChild} names them)
      */
     restoreChild(id: number): void;
 
     /**
-     * Sets the interface edge that the classic screen of the dialog's positions, and those of its controls, stands at: with Right, a position
+     * Sets the interface edge that the classic screen of the dialog's positions, and those of its controls, is aligned to: with Right, a position
      * set for a 640 wide screen stays at the same distance from the right edge at any interface width. Positions EUD memory gives follow it too;
      * the console art and its transparency stay centered.
      *

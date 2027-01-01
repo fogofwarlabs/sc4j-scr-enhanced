@@ -2,13 +2,13 @@ package org.fogofwarlabs.sc4j.screnhanced.script.inspector;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.base.log.LogLevel;
+import org.fogofwarlabs.sc4j.engine.script.ScriptDebugger;
 import org.fogofwarlabs.sc4j.engine.script.inspector.ScriptInspector;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
 import org.fogofwarlabs.sc4j.scr.game.trigger.ScrTriggerContext;
 import org.fogofwarlabs.sc4j.screnhanced.script.ScriptSimulationExtension;
-import org.fogofwarlabs.sc4j.screnhanced.script.runtime.ScriptConsole;
+import org.fogofwarlabs.sc4j.screnhanced.script.runtime.MapScript;
 import org.fogofwarlabs.sc4j.screnhanced.script.runtime.ScriptLogOutput;
-import org.fogofwarlabs.sc4j.screnhanced.script.runtime.ScriptRuntime;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -19,9 +19,9 @@ import java.nio.charset.StandardCharsets;
  * ({@link ScriptInspector}).
  * <p>
  * Single-player games and replays are inspectable ({@link #isInspectable}); a game whose type is not known yet and a live multiplayer game are
- * not. The script runtime of a game moves to the debug build at its first frame start only while the server runs and the game is inspectable
+ * not. The map script of a game moves to the debug build at its first frame start only while the server runs and the game is inspectable
  * ({@link #isDebuggable}); a live multiplayer game always runs the release build. The inspector attaches to the inspectable game whose
- * debuggable script runtime calls {@link #onFrameStarted} while the server runs, and leaves the previous one. Console code of DevTools runs
+ * debuggable map script calls {@link #onFrameStarted} while the server runs, and leaves the previous one. Console code of DevTools runs
  * when the game thread calls {@link #onFrameStarted}, at the frame start, after the script's frame, or within a pause of the debugger. A
  * single-player game ({@link #isSharedGame}) has a context of shared code, the default one, and a context of local code; a replay has only the
  * local context. The log output of a game ({@link #createLogOutput}) sends the script's {@code log} messages and errors of the attached game
@@ -46,7 +46,7 @@ public final class ScriptGameInspector {
     private static final int ANNOUNCE_MILLISECONDS = 20_000;
 
     /**
-     * Tells whether the console of a game runs shared code by default: in a live single-player game. Replays run local code only.
+     * Checks whether the console of a game runs shared code by default: in a live single-player game. Replays run local code only.
      *
      * @param game the game
      * @return {@code true} if the game is a live single-player game, {@code false} otherwise
@@ -58,7 +58,7 @@ public final class ScriptGameInspector {
     }
 
     /**
-     * Tells whether the inspector may attach to a game: a replay or a single-player game. A live game without a trigger context, whose type is
+     * Checks whether the inspector may attach to a game: a replay or a single-player game. A live game without a trigger context, whose type is
      * not known yet, is not inspectable.
      *
      * @param game the game
@@ -93,7 +93,7 @@ public final class ScriptGameInspector {
     }
 
     /**
-     * Tells whether the script runtime of a game runs on the debug build: while the server runs, for an inspectable game
+     * Returns whether the map script of a game runs on the debug build: while the server runs, for an inspectable game
      * ({@link #isInspectable}).
      *
      * @param game the game
@@ -107,25 +107,25 @@ public final class ScriptGameInspector {
 
     /**
      * Called at each frame start of a game with a script, after the script's frame, on the game thread. While the server runs, it attaches the
-     * inspector to the game when it is not attached to it yet, the game is inspectable and the runtime has a console. It then runs the requests
-     * that wait if the inspector is attached to the game.
+     * inspector to the game when it is not attached to it yet, the game is inspectable and the map script runs on the debug build. It then runs the
+     * requests that wait if the inspector is attached to the game.
      *
-     * @param game    the game
-     * @param runtime the script runtime of the game, started
+     * @param game   the game
+     * @param script the map script of the game, started
      */
-    public void onFrameStarted(@NotNull Game game, @NotNull ScriptRuntime runtime) {
+    public void onFrameStarted(@NotNull Game game, @NotNull MapScript script) {
         ScriptInspector opened = this.inspector;
 
         if (opened == null || !opened.isRunning()) {
             return;
         }
 
-        InspectedGame current = this.findInspected(runtime);
+        InspectedGame current = this.findInspected(script);
 
         if (current == null) {
-            ScriptConsole console = runtime.getConsole();
+            ScriptDebugger debugger = script.findDebugger();
 
-            if (console == null || !isInspectable(game) || !opened.attach(new InspectedGame(game, runtime, console, isSharedGame(game)))) {
+            if (debugger == null || !isInspectable(game) || !opened.attach(new InspectedGame(game, script, debugger, isSharedGame(game)))) {
                 return;
             }
         }
@@ -136,11 +136,11 @@ public final class ScriptGameInspector {
     /**
      * Called after each frame the client plays, on the game thread: the message area of the attached game shows the console's address once.
      *
-     * @param runtime the script runtime of the game
+     * @param script the map script of the game
      */
-    public void onFramePlayed(@NotNull ScriptRuntime runtime) {
+    public void onFramePlayed(@NotNull MapScript script) {
         ScriptInspector opened = this.inspector;
-        InspectedGame current = this.findInspected(runtime);
+        InspectedGame current = this.findInspected(script);
 
         if (opened == null || current == null || current.isAnnounced()) {
             return;
@@ -151,11 +151,11 @@ public final class ScriptGameInspector {
                                                 ScriptInspector.HOST, Integer.toString(opened.getPort()), code);
 
         current.setAnnounced();
-        current.getGame().getInterfaceLink().getMessageLines().writeGameMessage(announcement.getBytes(StandardCharsets.UTF_8), ANNOUNCE_MILLISECONDS);
+        current.getGame().getLocalClient().getMessageLines().writeGameMessage(announcement.getBytes(StandardCharsets.UTF_8), ANNOUNCE_MILLISECONDS);
     }
 
     /**
-     * Creates the log output of a game's script runtime: it writes to the SC:R Enhanced log and, while the inspector is attached to the game,
+     * Creates the log output of a game's map script: it writes to the SC:R Enhanced log and, while the inspector is attached to the game,
      * sends each message to the sessions as a console message and each uncaught script error as an exception.
      *
      * @param game the game
@@ -172,7 +172,7 @@ public final class ScriptGameInspector {
              */
             @Override
             public void write(@NotNull LogLevel level, @NotNull String moduleName, @NotNull String message) {
-                ScriptRuntime.LOGGER_OUTPUT.write(level, moduleName, message);
+                MapScript.LOGGER_OUTPUT.write(level, moduleName, message);
 
                 ScriptInspector opened = ScriptGameInspector.this.inspector;
                 InspectedGame current = ScriptGameInspector.this.findInspected(game);
@@ -192,7 +192,7 @@ public final class ScriptGameInspector {
              */
             @Override
             public void writeScriptError(@NotNull String moduleName, @NotNull String message, @NotNull String errorText, @Nullable String stack) {
-                ScriptRuntime.LOGGER_OUTPUT.writeScriptError(moduleName, message);
+                MapScript.LOGGER_OUTPUT.writeScriptError(moduleName, message);
 
                 ScriptInspector opened = ScriptGameInspector.this.inspector;
                 InspectedGame current = ScriptGameInspector.this.findInspected(game);
@@ -205,12 +205,12 @@ public final class ScriptGameInspector {
     }
 
     /**
-     * Finds the attached game whose script runtime is the given one.
+     * Finds the attached game whose map script is the given one.
      */
-    private @Nullable InspectedGame findInspected(@NotNull ScriptRuntime runtime) {
+    private @Nullable InspectedGame findInspected(@NotNull MapScript script) {
         ScriptInspector opened = this.inspector;
 
-        return opened != null && opened.findTarget() instanceof InspectedGame current && current.getRuntime() == runtime ? current : null;
+        return opened != null && opened.findTarget() instanceof InspectedGame current && current.getScript() == script ? current : null;
     }
 
     /**

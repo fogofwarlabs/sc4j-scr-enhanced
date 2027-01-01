@@ -1,5 +1,7 @@
 package org.fogofwarlabs.sc4j.screnhanced.memory;
 
+import org.fogofwarlabs.sc4j.base.binary.LittleEndianUtils;
+import org.fogofwarlabs.sc4j.scr.game.trigger.eud.ClassicMemoryReader;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.ClassicMemorySink;
 import org.fogofwarlabs.sc4j.scr.game.trigger.eud.ClassicMemorySource;
 import org.jetbrains.annotations.NotNull;
@@ -86,6 +88,20 @@ public final class ClassicMemory implements ClassicMemorySource {
                 new ClassicConsoleAreaStructure()
         );
     }
+
+    /**
+     * Reads a pointer of the classic memory.
+     *
+     * @param memory  the memory of the game
+     * @param address the classic address of the pointer
+     * @return the address the pointer holds, or {@code 0} if the pointer cannot be read
+     */
+    public static int readPointer(@NotNull ClassicMemoryReader memory, int address) {
+        byte[] pointer = new byte[Integer.BYTES];
+
+        return memory.read(address, pointer, 0, pointer.length) == pointer.length ? LittleEndianUtils.readInt32(pointer, 0) : 0;
+    }
+
 
     private final @Nullable InstalledFile resourceIcons;
 

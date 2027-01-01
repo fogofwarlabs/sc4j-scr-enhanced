@@ -108,7 +108,7 @@ public final class ScriptResources {
         }
 
         /**
-         * Tells whether another entry names the same original file: the same name, original size and digest.
+         * Checks whether another entry names the same original file: the same name, original size and digest.
          *
          * @param other the other entry
          * @return {@code true} if both name the same original file, {@code false} otherwise

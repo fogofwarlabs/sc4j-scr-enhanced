@@ -4,6 +4,8 @@ import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.engine.content.table.GameContent;
 import org.fogofwarlabs.sc4j.engine.script.ScriptCall;
 import org.fogofwarlabs.sc4j.engine.script.ScriptException;
+import org.fogofwarlabs.sc4j.engine.script.ScriptNamespace;
+import org.fogofwarlabs.sc4j.engine.script.ScriptRefusalException;
 import org.fogofwarlabs.sc4j.engine.state.StateHash;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
@@ -45,9 +47,9 @@ import java.util.function.Function;
  * Clickable, Use Full Iscript, Draw If Cloaked and overlay files it copies.
  * {@code frameSets} ({@code null} for the sheet's own order) names for each frame set the script plays the frame set of the sheet that draws
  * it; the game's frames of the type, which the simulation reads, are the sheet's frames in that order, quantized in shared code from the
- * map's resource bytes and the layout ({@link PictureSheetConverter}). {@code drawFunction} is
- * {@code -1} for that of the script; {@code animationFrameSets} ({@code null} for none) loop for every image of the type, each for
- * {@code animationFrameTime} game frames, as presentation.
+ * map's resource bytes and the layout ({@link PictureSheetConverter}). {@code drawFunction} is {@code -1} for that of the script;
+ * {@code animationFrameSets} ({@code null} for none) loop for every image of the type, each for {@code animationFrameTime} game frames, as
+ * presentation.
  * <p>
  * {@code core.spriteType.create(image, name, selectionCircle, selectionCircleOffset, healthBarWidth, visible)} and
  * {@code core.flingyType.create(sprite, name, base, topSpeed, acceleration, haltDistance, turnRate, movementControl)} write the reserved
@@ -69,9 +71,12 @@ final class ScriptContentCore {
      */
     static final int UNIT_SCRIPT = 2;
 
-    private static final @NotNull String IMAGE_NAME_PREFIX = "Image";
-    private static final @NotNull String SPRITE_NAME_PREFIX = "Sprite";
-    private static final @NotNull String FLINGY_NAME_PREFIX = "Flingy";
+    /**
+     * The start of the name of a type without a name of its own, which its id follows.
+     */
+    static final @NotNull String IMAGE_NAME_PREFIX = "Image";
+    static final @NotNull String SPRITE_NAME_PREFIX = "Sprite";
+    static final @NotNull String FLINGY_NAME_PREFIX = "Flingy";
 
     /**
      * The {@code images.dat} fields an image type copies from the image type whose iscript it takes.
@@ -87,15 +92,14 @@ final class ScriptContentCore {
     private static final @NotNull List<String> MOTION_FIELDS = List.of(FlingyDat.TOP_SPEED, FlingyDat.ACCELERATION, FlingyDat.HALT_DISTANCE,
                                                                        FlingyDat.TURN_RATE, FlingyDat.UNUSED, FlingyDat.MOVEMENT_CONTROL);
 
-    private static final int BYTE_MAXIMUM = 0xFF;
-    private static final int WORD_MAXIMUM = 0xFFFF;
-
     /**
      * The motion fields {@code core.flingyType.create} takes, in argument order, and their largest values.
      */
     private static final @NotNull List<String> GIVEN_MOTION_FIELDS = List.of(FlingyDat.TOP_SPEED, FlingyDat.ACCELERATION, FlingyDat.HALT_DISTANCE,
                                                                              FlingyDat.TURN_RATE, FlingyDat.MOVEMENT_CONTROL);
-    private static final int @NotNull [] GIVEN_MOTION_MAXIMA = {Integer.MAX_VALUE, WORD_MAXIMUM, Integer.MAX_VALUE, BYTE_MAXIMUM, BYTE_MAXIMUM};
+    private static final int @NotNull [] GIVEN_MOTION_MAXIMA = {
+            Integer.MAX_VALUE, ScriptCoreUtils.WORD_MAXIMUM, Integer.MAX_VALUE, ScriptCoreUtils.BYTE_MAXIMUM, ScriptCoreUtils.BYTE_MAXIMUM
+    };
     /**
      * The argument of {@code core.flingyType.create} of the first motion field.
      */
@@ -147,10 +151,6 @@ final class ScriptContentCore {
         }
 
         return readCount;
-    }
-
-    private static @Nullable String readName(@NotNull ScriptCall call, int index) throws ScriptException {
-        return call.isNull(index) ? null : call.getString(index);
     }
 
     private static int @Nullable [] readOptionalIntegers(@NotNull ScriptCall call, int index) throws ScriptException {
@@ -231,13 +231,6 @@ final class ScriptContentCore {
     }
 
     /**
-     * @return the number of image types that may take graphics: the native ones and every reserved one, registered or not
-     */
-    int getReservedImageTypeCount() {
-        return this.entries == null ? this.imageNames.size() : this.entries.getFirstImage() + ScriptContentExtension.IMAGE_COUNT;
-    }
-
-    /**
      * Reads a DAT column of a registered entry.
      *
      * @param kind  the DAT table kind: images, sprites or flingy
@@ -304,16 +297,16 @@ final class ScriptContentCore {
      * @param spriteTypes the {@code core.spriteType} namespace
      * @param flingyTypes the {@code core.flingyType} namespace
      */
-    void define(@NotNull ScriptCoreNamespace imageTypes, @NotNull ScriptCoreNamespace spriteTypes, @NotNull ScriptCoreNamespace flingyTypes) {
-        imageTypes.define("create", 8, call -> (double) this.createImageType(call));
-        spriteTypes.define("create", 6, call -> (double) this.createSpriteType(call));
-        flingyTypes.define("create", 8, call -> (double) this.createFlingyType(call));
+    void define(@NotNull ScriptNamespace imageTypes, @NotNull ScriptNamespace spriteTypes, @NotNull ScriptNamespace flingyTypes) {
+        imageTypes.defineFunction("create", 8, call -> (double) this.createImageType(call));
+        spriteTypes.defineFunction("create", 6, call -> (double) this.createSpriteType(call));
+        flingyTypes.defineFunction("create", 8, call -> (double) this.createFlingyType(call));
     }
 
     private int createImageType(@NotNull ScriptCall call) throws ScriptException {
         ScriptContentExtension.Entries reserved = this.checkRegistration(this.imageCount, ScriptContentExtension.IMAGE_COUNT, "image");
         PictureSheet sheet = this.graphicsCore.readSheet(call, 0);
-        String name = readName(call, 1);
+        String name = ScriptCoreUtils.readOptionalString(call, 1);
         int script = call.getInt(2);
         int scriptImageType = call.getInt(3);
         int[] frameSets = readOptionalIntegers(call, 4);
@@ -324,7 +317,7 @@ final class ScriptContentCore {
         if (scriptImageType == ScriptCoreUtils.NO_ID) {
             ScriptCoreUtils.requireId("generic script", script, UNIT_SCRIPT + 1);
         } else if (script != ScriptCoreUtils.NO_ID) {
-            throw ScriptCoreException.newRangeError("An image type takes a generic script or the script of an image type, not both.");
+            throw ScriptRefusalException.newRangeError("An image type takes a generic script or the script of an image type, not both.");
         } else {
             ScriptCoreUtils.requireId("image type", scriptImageType, this.getImageTypeCount());
         }
@@ -338,15 +331,15 @@ final class ScriptContentCore {
 
         if (script == UNIT_SCRIPT && (layout.getDirections() != SheetLayout.TURNING_DIRECTIONS ||
                                       frames.length < ScriptContentExtension.UNIT_FRAME_SETS * SheetLayout.TURNING_DIRECTIONS)) {
-            throw ScriptCoreException.newRangeError("The Unit script plays {0} frame sets of {1} directions.",
-                                                    ScriptContentExtension.UNIT_FRAME_SETS, SheetLayout.TURNING_DIRECTIONS);
+            throw ScriptRefusalException.newRangeError("The Unit script plays {0} frame sets of {1} directions.",
+                                                       ScriptContentExtension.UNIT_FRAME_SETS, SheetLayout.TURNING_DIRECTIONS);
         }
 
         if (animationFrameSets != null) {
             try {
                 ImageReplacements.checkPlay(animationFrameSets, animationFrameTime);
             } catch (IllegalArgumentException exception) {
-                throw ScriptCoreException.newRangeError(exception.getMessage());
+                throw ScriptRefusalException.newRangeError(exception.getMessage());
             }
         }
 
@@ -395,10 +388,10 @@ final class ScriptContentCore {
     private int createSpriteType(@NotNull ScriptCall call) throws ScriptException {
         ScriptContentExtension.Entries reserved = this.checkRegistration(this.spriteCount, ScriptContentExtension.SPRITE_COUNT, "sprite");
         int image = ScriptCoreUtils.requireId("image type", call.getInt(0), this.getImageTypeCount());
-        String name = readName(call, 1);
+        String name = ScriptCoreUtils.readOptionalString(call, 1);
         int selectionCircle = ScriptCoreUtils.requireId("selection circle", call.getInt(2), MAXIMUM_SELECTION_CIRCLE + 1);
-        int selectionCircleOffset = ScriptCoreUtils.requireId("selection circle offset", call.getInt(3), BYTE_MAXIMUM + 1);
-        int healthBarWidth = ScriptCoreUtils.requireId("health bar width", call.getInt(4), BYTE_MAXIMUM + 1);
+        int selectionCircleOffset = ScriptCoreUtils.requireId("selection circle offset", call.getInt(3), ScriptCoreUtils.BYTE_MAXIMUM + 1);
+        int healthBarWidth = ScriptCoreUtils.requireId("health bar width", call.getInt(4), ScriptCoreUtils.BYTE_MAXIMUM + 1);
         boolean visible = call.getBoolean(5);
         int id = reserved.getFirstSprite() + this.spriteCount;
 
@@ -416,7 +409,7 @@ final class ScriptContentCore {
     private int createFlingyType(@NotNull ScriptCall call) throws ScriptException {
         ScriptContentExtension.Entries reserved = this.checkRegistration(this.flingyCount, ScriptContentExtension.FLINGY_COUNT, "flingy");
         int sprite = ScriptCoreUtils.requireId("sprite type", call.getInt(0), this.getSpriteTypeCount());
-        String name = readName(call, 1);
+        String name = ScriptCoreUtils.readOptionalString(call, 1);
         int baseArgument = call.getInt(2);
         int base = baseArgument == ScriptCoreUtils.NO_ID ? 0 : ScriptCoreUtils.requireId("flingy type", baseArgument, this.getFlingyTypeCount());
         int[] motion = new int[MOTION_FIELDS.size()];
@@ -438,7 +431,7 @@ final class ScriptContentCore {
             }
 
             if (value < 0 || value > maximum) {
-                throw ScriptCoreException.newRangeError("The {0} {1} is not from 0 to {2}.", GIVEN_MOTION_FIELDS.get(index), value, maximum);
+                throw ScriptRefusalException.newRangeError("The {0} {1} is not from 0 to {2}.", GIVEN_MOTION_FIELDS.get(index), value, maximum);
             }
 
             motion[MOTION_FIELDS.indexOf(GIVEN_MOTION_FIELDS.get(index))] = value;
@@ -459,23 +452,23 @@ final class ScriptContentCore {
      * Checks that a type may be registered now and that a reserved entry is free.
      *
      * @return the reserved entries
-     * @throws ScriptCoreException if local code runs, the game is read-only or outside the registration, or every reserved entry of the kind is taken
+     * @throws ScriptRefusalException if local code runs, the game is read-only or outside the registration, or every reserved entry of the kind is taken
      */
     private @NotNull ScriptContentExtension.Entries checkRegistration(int registered, int reservedCount, @NotNull String kind) {
         this.scriptGame.checkWritable();
 
         if (!this.scriptGame.isTypeRegistration()) {
-            throw ScriptCoreException.newTypeError("Types are registered at the module top level or in onStart only.");
+            throw ScriptRefusalException.newTypeError("Types are registered at the module top level or in onStart only.");
         }
 
         ScriptContentExtension.Entries reserved = this.entries;
 
         if (reserved == null) {
-            throw ScriptCoreException.newTypeError("The game has no reserved entries for types.");
+            throw ScriptRefusalException.newTypeError("The game has no reserved entries for types.");
         }
 
         if (registered >= reservedCount) {
-            throw ScriptCoreException.newRangeError("Every reserved {0} type is taken: {1}.", kind, reservedCount);
+            throw ScriptRefusalException.newRangeError("Every reserved {0} type is taken: {1}.", kind, reservedCount);
         }
 
         return reserved;

@@ -78,7 +78,7 @@ final class ClassicMapCheckTest {
 
             ClassicImageGraphics graphics = null;
 
-            for (ScrGamePlugin plugin : runtime.getGame().getPlugins()) {
+            for (ScrGamePlugin plugin : runtime.getGame().getGamePlugins().getPlugins()) {
                 if (plugin instanceof ClassicImageGraphics candidate) {
                     graphics = candidate;
                 }
@@ -95,7 +95,7 @@ final class ClassicMapCheckTest {
 
             Assertions.assertTrue(drawsFromMemory, "no image draws a GRP from game memory");
 
-            for (ScrGamePlugin plugin : runtime.getGame().getPlugins()) {
+            for (ScrGamePlugin plugin : runtime.getGame().getGamePlugins().getPlugins()) {
                 if (plugin instanceof ClassicConsoleGraphics console) {
                     ScrConsolePlacement placement = console.findConsolePlacement();
 

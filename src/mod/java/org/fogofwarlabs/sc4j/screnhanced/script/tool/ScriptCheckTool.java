@@ -52,7 +52,7 @@ public final class ScriptCheckTool extends ScriptTool {
 
         List<ScriptFinding> findings;
 
-        try (ScriptHost host = new ScriptHost(context.getWork())) {
+        try (ScriptHost host = new ScriptHost(context.getWork(), context.getManifest().getVersion().toString())) {
             findings = ScriptCheckUtils.check(host, folder);
         }
 

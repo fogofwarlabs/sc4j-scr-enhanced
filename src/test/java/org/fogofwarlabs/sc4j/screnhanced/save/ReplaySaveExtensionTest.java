@@ -2,9 +2,8 @@ package org.fogofwarlabs.sc4j.screnhanced.save;
 
 import org.fogofwarlabs.sc4j.engine.client.console.ConsoleCommandRegistry;
 import org.fogofwarlabs.sc4j.scr.client.extension.ScrClientExtensionUtils;
-import org.fogofwarlabs.sc4j.scr.client.world.ScrPresentation;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
-import org.fogofwarlabs.sc4j.scr.game.terrain.GameMap;
+import org.fogofwarlabs.sc4j.screnhanced.TestGameUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Assertions;
@@ -19,24 +18,19 @@ import java.util.List;
  */
 final class ReplaySaveExtensionTest {
     private static final int HELP_PAGE_LINES = 10;
-    private static final int MAP_TILE_SIZE = 4;
 
     private static @NotNull String run(@Nullable Game game, @NotNull String line) {
         ConsoleCommandRegistry registry = new ConsoleCommandRegistry(HELP_PAGE_LINES);
 
-        ScrClientExtensionUtils.registerCommands(registry, () -> game == null ? null : new ScrPresentation(game));
+        ScrClientExtensionUtils.registerCommands(registry, () -> game == null ? null : game.getLocalClient());
 
         return registry.run(line);
-    }
-
-    private static @NotNull Game createGame() {
-        return Game.create(null, new GameMap(MAP_TILE_SIZE, MAP_TILE_SIZE, 0, new int[MAP_TILE_SIZE * MAP_TILE_SIZE]), 0);
     }
 
 
     @Test
     void save_should_ask_for_the_player_and_the_name() {
-        Game game = createGame();
+        Game game = TestGameUtils.createGame();
         List<String> requests = new ArrayList<>();
 
         game.getInterfaceLink().setSaveRequester((name, playerSlot) -> requests.add(playerSlot + " " + name));
@@ -47,7 +41,7 @@ final class ReplaySaveExtensionTest {
 
     @Test
     void save_should_refuse_a_game_without_a_replay_and_other_arguments() {
-        Game game = createGame();
+        Game game = TestGameUtils.createGame();
 
         Assertions.assertEquals(ReplaySaveExtension.NO_REPLAY_REPLY, run(null, "/save 1 name"));
         Assertions.assertEquals(ReplaySaveExtension.NO_REPLAY_REPLY, run(game, "/save 1 name"));

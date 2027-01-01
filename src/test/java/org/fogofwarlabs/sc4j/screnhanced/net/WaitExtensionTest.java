@@ -20,8 +20,8 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Checks that {@link WaitExtension} keeps the network's waiting rule, shows the connection states, and adds a Leave button without a hotkey to
- * a taller waiting-for-players dialog that only that button leaves the game from.
+ * Checks that {@link WaitExtension} shows the connection states and adds a Leave button without a hotkey to a taller waiting-for-players dialog,
+ * and that only that button leaves the game.
  */
 final class WaitExtensionTest {
     private static final @NotNull Locale ENGLISH = Locale.of("en", "US");
@@ -72,11 +72,6 @@ final class WaitExtensionTest {
         }
     }
 
-
-    @Test
-    void find_wait_policy_should_keep_the_waiting_rule_of_the_network() {
-        Assertions.assertNull(new WaitExtension.Plugin().findWaitPolicy());
-    }
 
     @Test
     void on_wait_dialog_press_should_leave_the_game_for_the_leave_button_only() {

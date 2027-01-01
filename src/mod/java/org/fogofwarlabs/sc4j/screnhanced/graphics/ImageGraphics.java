@@ -13,8 +13,8 @@ import org.jetbrains.annotations.Nullable;
  * The HD graphics draw the HD anim, else the HD2 anim; the HD2 graphics draw the HD2 anim, else the HD anim at half size. Graphics without an
  * anim draw the GRP in the HD graphics too, and graphics without a GRP keep the installed GRP in the SD graphics.
  * <p>
- * Graphics made from a sheet ({@link PictureSheet}) know the frames of their frame sets and may carry the graphics of the sheet's shadow picture,
- * which a shadow image of the same sprite draws ({@link ImageReplacements#findGraphics}).
+ * Graphics made from a sheet ({@link PictureSheet}) have a known number of frames per frame set and may have the graphics of the sheet's shadow
+ * picture, which a shadow image of the same sprite draws ({@link ImageReplacements#findGraphics}).
  * <p>
  * The graphics {@link #HIDDEN} have no GRP and no anim: an image that draws them draws nothing.
  */
@@ -23,7 +23,6 @@ public final class ImageGraphics implements ScrImageAnimation {
      * The graphics that draw nothing.
      */
     public static final @NotNull ImageGraphics HIDDEN = new ImageGraphics(null, null, null, 0, null);
-
 
     /**
      * Creates an {@link ImageGraphics} instance.
@@ -114,7 +113,7 @@ public final class ImageGraphics implements ScrImageAnimation {
     }
 
     /**
-     * @return the frames of a frame set: {@code 1} or {@value SheetLayout#TURNING_DIRECTIONS} for graphics made from a sheet, {@code 0} for graphics of GRP and anim files, whose frame sets the image's {@code images.dat} Graphic Turns tells
+     * @return the frames of a frame set: {@code 1} or {@value SheetLayout#TURNING_DIRECTIONS} for graphics made from a sheet, {@code 0} for graphics of GRP and anim files, whose frame sets follow the image's {@code images.dat} Graphic Turns
      */
     public int getDirections() {
         return this.directions;
@@ -158,9 +157,9 @@ public final class ImageGraphics implements ScrImageAnimation {
      */
     @Override
     public @Nullable SpriteSheet findSheet(int scale) {
-        EmbeddedAnim hd = this.hdAnim == null ? null : this.hdAnim.getAnim();
-        EmbeddedAnim hd2 = this.hd2Anim == null ? null : this.hd2Anim.getAnim();
+        PreparedSheet hdSource = this.hdAnim == null ? null : this.hdAnim.getSource();
+        PreparedSheet hd2Source = this.hd2Anim == null ? null : this.hd2Anim.getSource();
 
-        return EmbeddedAnim.findSheet(scale, hd, hd2);
+        return PreparedSheet.findSheet(scale, hdSource, hd2Source);
     }
 }

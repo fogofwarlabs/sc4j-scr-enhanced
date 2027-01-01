@@ -119,7 +119,7 @@ public final class ClassicConsoleAreaStructure implements ClassicStructure {
 
 
     /**
-     * Tells whether the structure's regions follow the machine: their bytes, and so the heap addresses of the structure's buffers, depend on
+     * Checks whether the structure's regions follow the machine: their bytes, and so the heap addresses of the structure's buffers, depend on
      * the machine. The classic memory places such structures on the heap after every other structure ({@link ClassicMemory#provideRegions}),
      * so the other structures get the same heap addresses on every machine.
      * <p>

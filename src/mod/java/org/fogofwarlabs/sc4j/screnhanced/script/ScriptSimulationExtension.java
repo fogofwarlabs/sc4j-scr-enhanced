@@ -4,25 +4,38 @@ import org.fogofwarlabs.sc4j.base.exception.Exceptions;
 import org.fogofwarlabs.sc4j.base.file.LocalFile;
 import org.fogofwarlabs.sc4j.base.file.LocalFolder;
 import org.fogofwarlabs.sc4j.base.log.Logger;
+import org.fogofwarlabs.sc4j.engine.column.ColumnReset;
+import org.fogofwarlabs.sc4j.engine.content.registry.ContentRegistry;
+import org.fogofwarlabs.sc4j.engine.content.type.Stat;
+import org.fogofwarlabs.sc4j.engine.game.GameDefinition;
 import org.fogofwarlabs.sc4j.engine.map.storage.MapFolders;
 import org.fogofwarlabs.sc4j.engine.mod.ModContext;
 import org.fogofwarlabs.sc4j.engine.mod.ModFiles;
 import org.fogofwarlabs.sc4j.engine.mod.ModRun;
+import org.fogofwarlabs.sc4j.engine.rules.modifier.StatModifier;
+import org.fogofwarlabs.sc4j.engine.rules.modifier.StatQuery;
 import org.fogofwarlabs.sc4j.engine.script.inspector.ScriptInspector;
+import org.fogofwarlabs.sc4j.manifest.settings.IntegerSetting;
+import org.fogofwarlabs.sc4j.manifest.settings.SettingDefinition;
 import org.fogofwarlabs.sc4j.manifest.settings.value.SettingValues;
+import org.fogofwarlabs.sc4j.manifest.text.LocalizedText;
+import org.fogofwarlabs.sc4j.scr.content.ScrStats;
 import org.fogofwarlabs.sc4j.scr.data.format.mpq.MpqArchive;
 import org.fogofwarlabs.sc4j.scr.data.format.replay.SavedGameStart;
 import org.fogofwarlabs.sc4j.scr.game.extension.ScrSimulationExtension;
 import org.fogofwarlabs.sc4j.scr.game.state.Game;
+import org.fogofwarlabs.sc4j.scr.game.state.GameData;
 import org.fogofwarlabs.sc4j.scr.game.state.GameSetup;
 import org.fogofwarlabs.sc4j.screnhanced.save.ExtendedSaveLayout;
-import org.fogofwarlabs.sc4j.screnhanced.script.inspector.ScriptInspectorExtension;
+import org.fogofwarlabs.sc4j.screnhanced.script.core.ScriptGame;
+import org.fogofwarlabs.sc4j.screnhanced.script.inspector.ScriptGameInspector;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Runs the script package of a map's script trailer ({@link ScriptStorageUtils}) in the games of SC:R Enhanced: a game whose map has a script
@@ -39,9 +52,15 @@ import java.util.List;
  * <p>
  * Each run of the mod has one script host ({@link ScriptHost}), which the extension opens with the run and closes with it: the plugins of
  * the run's games create their script machines with it and share its DevTools console, which opens when the client of the run starts with
- * the launch option {@code --inspect} ({@link ScriptInspectorExtension#INSPECT}).
+ * the launch option {@code --inspect} ({@link #INSPECT}).
  */
 public final class ScriptSimulationExtension implements ScrSimulationExtension {
+    /**
+     * The launch option {@code --inspect <port>}: the port of the DevTools console on this computer.
+     */
+    public static final @NotNull IntegerSetting INSPECT = new IntegerSetting("inspect", LocalizedText.of(Map.of("en", "DevTools console port")),
+                                                                             null, false, null, null, 1, ScriptGameInspector.LARGEST_PORT);
+
     private static final @NotNull Logger LOGGER = Logger.of(ScriptSimulationExtension.class);
     private static final @NotNull String MAP_DESCRIPTION = "the game's map";
 
@@ -90,6 +109,68 @@ public final class ScriptSimulationExtension implements ScrSimulationExtension {
     }
 
     /**
+     * Declares launch options of the mod behind the client's own. The method is called when the mod registers its client and when the client
+     * reads the options, before the run opens as well, and returns the same options each time. The values reach every listener when the client
+     * starts ({@link #onClientStarted}).
+     *
+     * @return {@link #INSPECT}
+     */
+    @Override
+    public @NotNull List<@NotNull SettingDefinition<?>> getLaunchOptions() {
+        return List.of(INSPECT);
+    }
+
+    /**
+     * Extends the engine definition of the games of the mod, after the SC:R simulation and the content of the installed data are registered in it
+     * ({@link Game#register}, {@link GameData#registerContent}). Called once for each definition, when the mod loads, before the run opens
+     * ({@link #onRunOpened}). A test or a tool that opens the installed data without a run creates a definition of its own, and so does a game
+     * without game data, whose definition has no unit, weapon or graphics types.
+     * <p>
+     * An extension keeps a value for each unit in a column of the unit pool ({@link GameDefinition.Builder#addColumn}). The engine writes the
+     * column to the state hash and to the game snapshot. The unit pool resets a column of {@link ColumnReset#ON_ALLOCATE} when it commits the
+     * slot of a new unit, after the unit is initialized. While a unit is initialized its slot is not allocated and the column holds the values of
+     * the previous unit in the slot, so the extension reads the column only of an allocated slot and of a retired one, which is the slot of a dying
+     * unit. A saved game in the native layout does not hold the column; a layout of the extension writes and reads it ({@link #createSaveLayout}).
+     * <p>
+     * The systems, tick phases and pools of the SC:R simulation stay as registered; the extension adds its own. Two games of the same definition
+     * run the same simulation, so what the extension adds is the same in every run of the mod.
+     * <p>
+     * An extension changes a value of the units with a stat modifier ({@link ContentRegistry#addModifier}, {@link StatModifier}), which runs after
+     * the native rules of the value. The SC:R simulation evaluates these stats:
+     * <ul>
+     *     <li>{@link Stat#HIT_POINTS}: the maximum hit points in {@code 1/256} points, wherever the game reads the maximum of a unit.</li>
+     *     <li>{@link Stat#TOP_SPEED}: a speed in {@code 1/256} pixels per frame after the speed upgrades, Stim Packs and Ensnare. It is the
+     *     {@code flingy.dat} top speed when the movement fields of the unit are recalculated, and the speed each iscript {@code move} instruction
+     *     gives a unit that its iscript moves, which also makes the top speed sampled from its Walking animation.</li>
+     *     <li>{@link Stat#ACCELERATION}: the {@code flingy.dat} acceleration after the same effects, a WORD, when the movement fields of the unit are
+     *     recalculated.</li>
+     *     <li>{@link Stat#WEAPON_RANGE}: the maximum range in pixels after the bonuses of the Bunker, the heroes and the range upgrades, compared
+     *     unsigned.</li>
+     *     <li>{@link Stat#ARMOR} and {@link ScrStats#SHIELD_ARMOR} in {@code 1/256} points, {@link Stat#SIGHT_RANGE} and
+     *     {@link Stat#TARGET_ACQUISITION_RANGE} in tiles, {@link ScrStats#MAXIMUM_ENERGY} in {@code 1/256} points except for a hero, and
+     *     {@link ScrStats#HANGAR_CAPACITY} for a type with a hangar.</li>
+     *     <li>{@link ScrStats#SPEED_UPGRADE} and {@link ScrStats#COOLDOWN_UPGRADE}: a result above {@code 0} gives the unit the native speed or
+     *     cooldown upgrade. They are evaluated for the unit types that have a speed upgrade or always move at their upgraded speed.</li>
+     *     <li>{@link Stat#WEAPON_DAMAGE}: the damage of a weapon for its owner, in whole points. The query names no unit and no unit type.</li>
+     * </ul>
+     * A modifier of any other engine stat, such as {@link Stat#WEAPON_COOLDOWN}, has no effect.
+     * <p>
+     * The query names the unit ({@link StatQuery#findUnit()}), except for the weapon damage. For a unit whose type or weapon the engine content does
+     * not have, or whose owner is no player of the game, which EUD triggers can write, the query names no unit type, a unit stat also no subject,
+     * and for such an owner the neutral player. A modifier runs several times a frame, and the interface also reads the maximum hit points for its
+     * display: it changes no state, allocates nothing and asks for no other stat.
+     * <p>
+     * Adds the unit stats, with their stat modifiers, and the generations of the unit slots of the script ({@link ScriptGame#extendDefinition}) to
+     * every game of the mod.
+     *
+     * @param definition the open definition builder
+     */
+    @Override
+    public void extendDefinition(GameDefinition.@NotNull Builder definition) {
+        ScriptGame.extendDefinition(definition);
+    }
+
+    /**
      * Called once when a run of the mod opens, before the run creates a game. The tasks and threads that the extension and its plugins start
      * for the run belong in the run's work scope, which closes after the run.
      * <p>
@@ -99,7 +180,7 @@ public final class ScriptSimulationExtension implements ScrSimulationExtension {
      */
     @Override
     public void onRunOpened(@NotNull ModContext context) {
-        this.host  = new ScriptHost(context.getWork());
+        this.host  = new ScriptHost(context.getWork(), context.getManifest().getVersion().toString());
         this.files = context.getFiles();
     }
 
@@ -110,18 +191,18 @@ public final class ScriptSimulationExtension implements ScrSimulationExtension {
      * and the run has no console.
      *
      * @param run           the run, with its services
-     * @param launchOptions the values of the launch options, those of the client extensions included
+     * @param launchOptions the values of the launch options, those of the listeners included ({@link #getLaunchOptions()})
      */
     @Override
     public void onClientStarted(@NotNull ModRun run, @NotNull SettingValues launchOptions) {
         ScriptHost opened = this.host;
-        Integer port = launchOptions.find(ScriptInspectorExtension.INSPECT.getKey());
+        Integer port = launchOptions.find(INSPECT.getKey());
 
         if (opened == null || port == null) {
             return;
         }
 
-        ScriptInspector inspector = new ScriptInspector(ScriptRunner.MOD_ID, opened.getWork());
+        ScriptInspector inspector = new ScriptInspector(run.getContext().getManifest().getId(), opened.getWork());
 
         try {
             inspector.start(port);
@@ -153,8 +234,8 @@ public final class ScriptSimulationExtension implements ScrSimulationExtension {
 
 
     /**
-     * Creates the extension's simulation plugin of a game, once, when the game's SC:R system attaches; the plugin lives as long as the game, so
-     * every new game, live, replay or loaded save, starts with a new plugin.
+     * Creates the extension's simulation plugin of a game, once, when the game is created; the plugin lives as long as the game, so every new
+     * game, live, replay or loaded save, starts with a new plugin.
      * <p>
      * At this point the game offers its creation inputs ({@link Game#getSetup()}): the game data, the map, the players, the game options and the
      * scenario the map was built from ({@link GameSetup#getScenario()}; for a loaded save, the scenario built from the save; {@code null} for a

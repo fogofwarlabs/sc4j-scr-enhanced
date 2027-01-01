@@ -18,7 +18,7 @@ import java.util.Map;
 /**
  * What a map script sets on the console: the visibility of each console part, the console art, the console dialogs
  * ({@link ScrConsolePlacement.Dialog}) and the console readouts ({@link ScrConsolePlacement.Readout}); the top-left corner of each console dialog
- * and of the controls of a dialog in the classic screen, the interface edge the classic screen of a dialog stands at
+ * and of the controls of a dialog in the classic screen, the interface edge the classic screen of a dialog is aligned to
  * ({@link ScrConsolePlacement.Anchor}), the size of the minimap area, the pictures drawn instead of the console art files ({@link ScrConsoleArt})
  * and the pictures of the resource icons. The console is shown while any part is shown ({@link #isConsoleVisible}). An item the script never set,
  * or restored, is unset: the classic console ({@link ClassicConsoleGraphics}) shows what EUD memory gives for it. An item the script set wins
@@ -257,14 +257,14 @@ public final class ConsoleSettings {
 
     /**
      * @param dialog the dialog
-     * @return the interface edge the classic screen of the dialog's positions stands at, {@link ScrConsolePlacement.Anchor#CENTER} by default
+     * @return the interface edge the classic screen of the dialog's positions is aligned to, {@link ScrConsolePlacement.Anchor#CENTER} by default
      */
     public ScrConsolePlacement.@NotNull Anchor getDialogAnchor(ScrConsolePlacement.@NotNull Dialog dialog) {
         return this.anchors[dialog.ordinal()];
     }
 
     /**
-     * Sets the interface edge the classic screen of a dialog's positions, and those of its controls, stands at.
+     * Sets the interface edge the classic screen of a dialog's positions, and those of its controls, is aligned to.
      *
      * @param dialog the dialog
      * @param anchor the anchor
@@ -437,7 +437,7 @@ public final class ConsoleSettings {
     }
 
     /**
-     * Forgets what the script set on a control of a dialog: EUD memory drives the control again, or it keeps its place in its dialog.
+     * Removes what the script set on a control of a dialog: EUD memory drives the control again, or it keeps its place in its dialog.
      *
      * @param dialog  the dialog
      * @param control the control ID in the dialog's definition
@@ -467,7 +467,7 @@ public final class ConsoleSettings {
     }
 
     /**
-     * Tells whether the script lets a readout show: a shown readout is drawn as the client shows it, by the user's option where one turns it
+     * Checks whether the script lets a readout show: a shown readout is drawn as the client shows it, by the user's option where one turns it
      * on, and a hidden one is not drawn.
      *
      * @param readout the readout

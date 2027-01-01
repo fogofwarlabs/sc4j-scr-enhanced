@@ -1,73 +1,213 @@
 package org.fogofwarlabs.sc4j.screnhanced.script.core;
 
 import org.fogofwarlabs.sc4j.base.exception.Exceptions;
-import org.fogofwarlabs.sc4j.engine.state.StateHash;
+import org.fogofwarlabs.sc4j.engine.column.ColumnKey;
+import org.fogofwarlabs.sc4j.engine.column.ColumnReset;
+import org.fogofwarlabs.sc4j.engine.column.IntColumn;
+import org.fogofwarlabs.sc4j.engine.content.registry.ContentRegistry;
+import org.fogofwarlabs.sc4j.engine.content.type.Stat;
+import org.fogofwarlabs.sc4j.engine.content.type.UnitType;
+import org.fogofwarlabs.sc4j.engine.content.type.WeaponType;
+import org.fogofwarlabs.sc4j.engine.entity.pool.EntityPool;
+import org.fogofwarlabs.sc4j.engine.game.Game;
+import org.fogofwarlabs.sc4j.engine.game.GameDefinition;
+import org.fogofwarlabs.sc4j.engine.game.system.ColumnRegistrar;
+import org.fogofwarlabs.sc4j.engine.game.system.GameSystem;
+import org.fogofwarlabs.sc4j.engine.game.system.SystemKey;
+import org.fogofwarlabs.sc4j.engine.rules.modifier.StatQuery;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotReader;
 import org.fogofwarlabs.sc4j.engine.state.snapshot.StateSnapshotWriter;
 import org.fogofwarlabs.sc4j.scr.game.unit.Unit;
-import org.fogofwarlabs.sc4j.scr.game.unit.UnitPool;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
-import java.util.Arrays;
-import java.util.function.Supplier;
 
 /**
  * The stats a game's script gives single units ({@code core.unit}): a weapon range bonus added to the maximum range of the unit's weapons, a speed
- * percentage of its movement speeds and acceleration, and its maximum hit points. The simulation reads them through the adjustments of the
- * script's simulation plugin; the reads do not allocate.
+ * percentage of its movement speeds and acceleration, and its maximum hit points. The simulation reads them through the stat modifiers that
+ * {@link #extendDefinition} adds for {@link Stat#WEAPON_RANGE}, {@link Stat#TOP_SPEED}, {@link Stat#ACCELERATION} and {@link Stat#HIT_POINTS}; the
+ * reads do not allocate.
  * <p>
- * A unit's stats last while its pool slot holds the same unit (the slot is allocated and keeps its generation); a slot that holds another
- * unit has the native stats. The stats are written in shared code only. They are part of the state snapshot and of a saved game
- * ({@link #writeSnapshot}).
+ * The stats are columns of the unit pool ({@link #declareColumns}): the pool sets them to the native stats when it commits a new unit, and the
+ * engine writes them to the state hash and to the game snapshot. A dying unit, whose slot is retired, keeps its stats. A unit whose slot is neither
+ * allocated nor retired, which includes a unit under initialization, has the native stats. The stats are written in shared code only. A saved game
+ * holds them in the save form of the script ({@link #writeSaveForm}).
  */
-public final class ScriptUnitStats {
+final class ScriptUnitStats implements GameSystem {
+    /**
+     * The key of the system, whose instance holds the stats of its game.
+     */
+    static final @NotNull SystemKey<ScriptUnitStats> KEY = SystemKey.of("scr-enhanced.unit-stats", ScriptUnitStats.class);
+
     /**
      * The speed percentage of a unit without one: the native speeds.
      */
-    public static final int NATIVE_SPEED_PERCENT = 100;
+    static final int NATIVE_SPEED_PERCENT = 100;
 
     /**
      * The maximum hit points of a unit without its own: those of its type.
      */
-    public static final int TYPE_MAXIMUM_HIT_POINTS = 0;
+    static final int TYPE_MAXIMUM_HIT_POINTS = 0;
+
+    private static final @NotNull ColumnKey<IntColumn> WEAPON_RANGE_BONUS = ColumnKey.ofInt("scr-enhanced.weapon-range-bonus", 0,
+                                                                                            ColumnReset.ON_ALLOCATE);
+    private static final @NotNull ColumnKey<IntColumn> SPEED_PERCENT = ColumnKey.ofInt("scr-enhanced.speed-percent", NATIVE_SPEED_PERCENT,
+                                                                                       ColumnReset.ON_ALLOCATE);
+    private static final @NotNull ColumnKey<IntColumn> MAXIMUM_HIT_POINTS = ColumnKey.ofInt("scr-enhanced.maximum-hit-points",
+                                                                                            TYPE_MAXIMUM_HIT_POINTS, ColumnReset.ON_ALLOCATE);
 
     /**
-     * The generation of a slot without stats.
-     */
-    private static final int NO_GENERATION = -1;
-
-    private final @NotNull Supplier<@Nullable UnitPool> pools;
-
-    /* The stats by slot index, empty until a unit gets a stat. */
-    private int @NotNull [] generations;
-    private int @NotNull [] weaponRangeBonuses;
-    private int @NotNull [] speedPercents;
-    private int @NotNull [] maximumHitPoints;
-
-    /**
-     * Creates a {@link ScriptUnitStats} instance in which every unit has the native stats.
+     * Adds the system of the stats to the games of a definition, and the modifiers that apply the stats after the native rules of the values. A
+     * modifier keeps the value of a query without a unit.
      *
-     * @param pools the game's unit pool, {@code null} while the game has none
+     * @param definition the open definition builder
      */
-    public ScriptUnitStats(@NotNull Supplier<@Nullable UnitPool> pools) {
-        this.pools = pools;
+    static void extendDefinition(GameDefinition.@NotNull Builder definition) {
+        ContentRegistry content = definition.getContent();
 
-        this.generations        = new int[0];
-        this.weaponRangeBonuses = new int[0];
-        this.speedPercents      = new int[0];
-        this.maximumHitPoints   = new int[0];
+        definition.useSystem(KEY, context -> new ScriptUnitStats());
+
+        content.addModifier(Stat.WEAPON_RANGE, ScriptUnitStats::modifyWeaponRange);
+        content.addModifier(Stat.TOP_SPEED, ScriptUnitStats::modifySpeed);
+        content.addModifier(Stat.ACCELERATION, ScriptUnitStats::modifySpeed);
+        content.addModifier(Stat.HIT_POINTS, ScriptUnitStats::modifyMaximumHitPoints);
+    }
+
+    /**
+     * Adds the unit's weapon range bonus to the maximum range of one of its weapons.
+     *
+     * @param query the query of the value
+     * @param value the range in pixels
+     * @return the range in pixels
+     */
+    private static int modifyWeaponRange(@NotNull StatQuery<WeaponType> query, int value) {
+        org.fogofwarlabs.sc4j.engine.entity.Unit unit = query.findUnit();
+
+        return unit != null ? value + getStats(query).getWeaponRangeBonus(unit) : value;
+    }
+
+    /**
+     * Applies the unit's speed percentage to a movement speed or the acceleration, rounded toward zero.
+     *
+     * @param query the query of the value
+     * @param value the speed in {@code 1/256} pixels per frame, or the acceleration
+     * @return the speed or the acceleration
+     */
+    private static int modifySpeed(@NotNull StatQuery<UnitType> query, int value) {
+        org.fogofwarlabs.sc4j.engine.entity.Unit unit = query.findUnit();
+
+        if (unit == null) {
+            return value;
+        }
+
+        int percent = getStats(query).getSpeedPercent(unit);
+
+        return percent != NATIVE_SPEED_PERCENT ? (int) ((long) value * percent / NATIVE_SPEED_PERCENT) : value;
+    }
+
+    /**
+     * Replaces the maximum hit points of the unit's type with the unit's own.
+     *
+     * @param query the query of the value
+     * @param value the maximum hit points of the unit's type with eight fractional bits
+     * @return the maximum hit points with eight fractional bits
+     */
+    private static int modifyMaximumHitPoints(@NotNull StatQuery<UnitType> query, int value) {
+        org.fogofwarlabs.sc4j.engine.entity.Unit unit = query.findUnit();
+
+        if (unit == null) {
+            return value;
+        }
+
+        int ownHitPoints = getStats(query).getMaximumHitPoints(unit);
+
+        return ownHitPoints != TYPE_MAXIMUM_HIT_POINTS ? ownHitPoints : value;
+    }
+
+    /**
+     * Returns the stats of the game of a query.
+     *
+     * @param query the query
+     * @return the stats
+     */
+    private static @NotNull ScriptUnitStats getStats(@NotNull StatQuery<?> query) {
+        return query.getGame().getSystem(KEY);
+    }
+
+    private static <T> @NotNull T requireAttached(@Nullable T value) {
+        if (value == null) {
+            throw Exceptions.newIllegalStateException("The unit stats are not attached.");
+        }
+
+        return value;
+    }
+
+
+    private @Nullable EntityPool<?> pool;
+
+    private @Nullable IntColumn weaponRangeBonuses;
+    private @Nullable IntColumn speedPercents;
+    private @Nullable IntColumn maximumHitPoints;
+
+    /**
+     * Creates a {@link ScriptUnitStats} instance that is not attached.
+     */
+    private ScriptUnitStats() {
+        this.pool = null;
+
+        this.weaponRangeBonuses = null;
+        this.speedPercents      = null;
+        this.maximumHitPoints   = null;
+    }
+
+    /**
+     * Declares the columns this system keeps per entity; the game creates them in its pools after the columns of the game definition, in system
+     * registration order. Called once per game, after every system is created and before the pools exist.
+     * <p>
+     * Declares the unit columns of the stats.
+     *
+     * @param registrar receives the columns
+     */
+    @Override
+    public void declareColumns(@NotNull ColumnRegistrar registrar) {
+        registrar.addColumn(Unit.KIND, WEAPON_RANGE_BONUS);
+        registrar.addColumn(Unit.KIND, SPEED_PERCENT);
+        registrar.addColumn(Unit.KIND, MAXIMUM_HIT_POINTS);
+    }
+
+    /**
+     * Resolves what this system uses from the game. Called once, after every system exists.
+     * <p>
+     * Resolves the unit pool and the columns of the stats.
+     *
+     * @param game the game
+     */
+    @Override
+    public void attach(@NotNull Game game) {
+        this.pool = game.getPool(Unit.KIND);
+
+        this.weaponRangeBonuses = this.pool.getColumn(WEAPON_RANGE_BONUS);
+        this.speedPercents      = this.pool.getColumn(SPEED_PERCENT);
+        this.maximumHitPoints   = this.pool.getColumn(MAXIMUM_HIT_POINTS);
+    }
+
+
+    /**
+     * Checks whether the columns hold the stats of a unit: its slot is allocated, or retired while the unit dies.
+     */
+    private boolean hasStats(org.fogofwarlabs.sc4j.engine.entity.@NotNull Unit unit) {
+        EntityPool<?> pool = requireAttached(this.pool);
+
+        return pool.isAllocated(unit.getIndex()) || pool.isRetired(unit.getIndex());
     }
 
     /**
      * @param unit the unit
      * @return the range in pixels added to the maximum range of the unit's weapons, {@code 0} without a bonus
      */
-    public int getWeaponRangeBonus(@NotNull Unit unit) {
-        int index = this.findIndex(unit);
-
-        return index < 0 ? 0 : this.weaponRangeBonuses[index];
+    int getWeaponRangeBonus(org.fogofwarlabs.sc4j.engine.entity.@NotNull Unit unit) {
+        return this.hasStats(unit) ? requireAttached(this.weaponRangeBonuses).get(unit.getIndex()) : 0;
     }
 
     /**
@@ -76,20 +216,16 @@ public final class ScriptUnitStats {
      * @param unit  a live unit
      * @param bonus the bonus in pixels, negative to shorten the range
      */
-    public void setWeaponRangeBonus(@NotNull Unit unit, int bonus) {
-        int index = this.claimIndex(unit);
-
-        this.weaponRangeBonuses[index] = bonus;
+    void setWeaponRangeBonus(@NotNull Unit unit, int bonus) {
+        requireAttached(this.weaponRangeBonuses).set(unit.getIndex(), bonus);
     }
 
     /**
      * @param unit the unit
      * @return the percentage of the unit's movement speeds and acceleration, {@link #NATIVE_SPEED_PERCENT} for the native ones
      */
-    public int getSpeedPercent(@NotNull Unit unit) {
-        int index = this.findIndex(unit);
-
-        return index < 0 ? NATIVE_SPEED_PERCENT : this.speedPercents[index];
+    int getSpeedPercent(org.fogofwarlabs.sc4j.engine.entity.@NotNull Unit unit) {
+        return this.hasStats(unit) ? requireAttached(this.speedPercents).get(unit.getIndex()) : NATIVE_SPEED_PERCENT;
     }
 
     /**
@@ -98,178 +234,49 @@ public final class ScriptUnitStats {
      * @param unit    a live unit
      * @param percent the percentage, at least {@code 0}
      */
-    public void setSpeedPercent(@NotNull Unit unit, int percent) {
-        int index = this.claimIndex(unit);
-
-        this.speedPercents[index] = percent;
+    void setSpeedPercent(@NotNull Unit unit, int percent) {
+        requireAttached(this.speedPercents).set(unit.getIndex(), percent);
     }
 
     /**
      * @param unit the unit
      * @return the unit's own maximum hit points with eight fractional bits, {@link #TYPE_MAXIMUM_HIT_POINTS} for those of its type
      */
-    public int getMaximumHitPoints(@NotNull Unit unit) {
-        int index = this.findIndex(unit);
-
-        return index < 0 ? TYPE_MAXIMUM_HIT_POINTS : this.maximumHitPoints[index];
+    int getMaximumHitPoints(org.fogofwarlabs.sc4j.engine.entity.@NotNull Unit unit) {
+        return this.hasStats(unit) ? requireAttached(this.maximumHitPoints).get(unit.getIndex()) : TYPE_MAXIMUM_HIT_POINTS;
     }
 
     /**
      * Sets the unit's own maximum hit points.
      *
      * @param unit             a live unit
-     * @param maximumHitPoints the maximum hit points with eight fractional bits, at least {@code 1}, or {@link #TYPE_MAXIMUM_HIT_POINTS} for those of its type
+     * @param maximumHitPoints the maximum hit points with eight fractional bits, at least {@code 1}, or {@link #TYPE_MAXIMUM_HIT_POINTS}
      */
-    public void setMaximumHitPoints(@NotNull Unit unit, int maximumHitPoints) {
-        int index = this.claimIndex(unit);
-
-        this.maximumHitPoints[index] = maximumHitPoints;
+    void setMaximumHitPoints(@NotNull Unit unit, int maximumHitPoints) {
+        requireAttached(this.maximumHitPoints).set(unit.getIndex(), maximumHitPoints);
     }
 
 
     /**
-     * Adds the unit's weapon range bonus to the maximum range of one of its weapons.
+     * Writes the stats of every slot for a saved game, whose native layout does not hold the columns.
      *
-     * @param unit  the attacking unit or turret
-     * @param range the range in pixels
-     * @return the range in pixels
+     * @param writer the writer of the state
      */
-    public int adjustWeaponRange(@NotNull Unit unit, int range) {
-        int index = this.findIndex(unit);
-
-        return index < 0 ? range : range + this.weaponRangeBonuses[index];
+    void writeSaveForm(@NotNull StateSnapshotWriter writer) {
+        requireAttached(this.weaponRangeBonuses).writeSnapshot(writer);
+        requireAttached(this.speedPercents).writeSnapshot(writer);
+        requireAttached(this.maximumHitPoints).writeSnapshot(writer);
     }
 
     /**
-     * Applies the unit's speed percentage to a movement speed or acceleration.
+     * Reads the stats of every slot back from a saved game ({@link #writeSaveForm}), after its units were loaded, replacing the current ones.
      *
-     * @param unit  the unit
-     * @param value the speed in {@code 1/256} pixels per frame, or the acceleration
-     * @return the value times the percentage, rounded toward zero
+     * @param reader the reader of the state
+     * @throws IOException if the state ends early or holds another number of slots
      */
-    public int adjustSpeed(@NotNull Unit unit, int value) {
-        int index = this.findIndex(unit);
-
-        if (index < 0 || this.speedPercents[index] == NATIVE_SPEED_PERCENT) {
-            return value;
-        }
-
-        return (int) ((long) value * this.speedPercents[index] / NATIVE_SPEED_PERCENT);
-    }
-
-    /**
-     * Replaces the maximum hit points of the unit's type with the unit's own.
-     *
-     * @param unit             the unit
-     * @param maximumHitPoints the maximum hit points of the unit's type with eight fractional bits
-     * @return the unit's maximum hit points with eight fractional bits
-     */
-    public int adjustMaximumHitPoints(@NotNull Unit unit, int maximumHitPoints) {
-        int index = this.findIndex(unit);
-
-        return index < 0 || this.maximumHitPoints[index] == TYPE_MAXIMUM_HIT_POINTS ? maximumHitPoints : this.maximumHitPoints[index];
-    }
-
-    /**
-     * Writes the stats by slot into a state snapshot: the generation the stats belong to, the weapon range bonus, the speed percentage and the
-     * maximum hit points of every slot.
-     *
-     * @param writer the writer of the snapshot
-     */
-    public void writeSnapshot(@NotNull StateSnapshotWriter writer) {
-        writer.writeInts(this.generations);
-        writer.writeInts(this.weaponRangeBonuses);
-        writer.writeInts(this.speedPercents);
-        writer.writeInts(this.maximumHitPoints);
-    }
-
-    /**
-     * Reads the stats by slot back from a state snapshot, replacing the current ones.
-     *
-     * @param reader the reader of the snapshot
-     * @throws IOException if the snapshot ends early or its arrays differ in length
-     */
-    public void readSnapshot(@NotNull StateSnapshotReader reader) throws IOException {
-        int[] readGenerations = reader.readIntArray();
-        int[] readBonuses = reader.readIntArray();
-        int[] readPercents = reader.readIntArray();
-        int[] readMaximumHitPoints = reader.readIntArray();
-
-        if (readBonuses.length != readGenerations.length || readPercents.length != readGenerations.length ||
-            readMaximumHitPoints.length != readGenerations.length) {
-            throw Exceptions.newIOException("The state snapshot holds unit stats of different lengths.");
-        }
-
-        this.generations        = readGenerations;
-        this.weaponRangeBonuses = readBonuses;
-        this.speedPercents      = readPercents;
-        this.maximumHitPoints   = readMaximumHitPoints;
-    }
-
-    /**
-     * Mixes the stats by slot into a state hash.
-     *
-     * @param hash the hash being computed
-     */
-    public void contributeStateHash(@NotNull StateHash hash) {
-        hash.mixArray(this.generations);
-        hash.mixArray(this.weaponRangeBonuses);
-        hash.mixArray(this.speedPercents);
-        hash.mixArray(this.maximumHitPoints);
-    }
-
-    /**
-     * Finds the slot index of a unit that has stats.
-     *
-     * @return the slot index, or {@code -1} if no stat was set or the slot holds another unit
-     */
-    private int findIndex(@NotNull Unit unit) {
-        int index = unit.getIndex();
-
-        if (index >= this.generations.length || this.generations[index] == NO_GENERATION) {
-            return -1;
-        }
-
-        UnitPool pool = this.pools.get();
-
-        return pool != null && pool.isAllocated(index) && pool.getGeneration(index) == this.generations[index] ? index : -1;
-    }
-
-    /**
-     * Finds the slot index of a live unit for a stat write: a slot that holds another unit than the one its stats were set for starts again from
-     * the native stats.
-     *
-     * @return the slot index
-     */
-    private int claimIndex(@NotNull Unit unit) {
-        UnitPool pool = this.pools.get();
-
-        if (pool == null) {
-            throw Exceptions.newIllegalStateException("The game has no unit pool.");
-        }
-
-        int index = unit.getIndex();
-
-        if (this.generations.length == 0) {
-            int length = pool.getCapacity() + 1;
-
-            this.generations        = new int[length];
-            this.weaponRangeBonuses = new int[length];
-            this.speedPercents      = new int[length];
-            this.maximumHitPoints   = new int[length];
-
-            Arrays.fill(this.generations, NO_GENERATION);
-        }
-
-        int generation = pool.getGeneration(index);
-
-        if (this.generations[index] != generation) {
-            this.generations[index]        = generation;
-            this.weaponRangeBonuses[index] = 0;
-            this.speedPercents[index]      = NATIVE_SPEED_PERCENT;
-            this.maximumHitPoints[index]   = TYPE_MAXIMUM_HIT_POINTS;
-        }
-
-        return index;
+    void readSaveForm(@NotNull StateSnapshotReader reader) throws IOException {
+        requireAttached(this.weaponRangeBonuses).readSnapshot(reader);
+        requireAttached(this.speedPercents).readSnapshot(reader);
+        requireAttached(this.maximumHitPoints).readSnapshot(reader);
     }
 }

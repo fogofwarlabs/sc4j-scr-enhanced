@@ -1,7 +1,5 @@
 package org.fogofwarlabs.sc4j.screnhanced.save;
 
-import org.fogofwarlabs.sc4j.scr.game.extension.ScrSimulationPlugin;
-import org.fogofwarlabs.sc4j.scr.game.extension.ScrSimulationPlugins;
 import org.fogofwarlabs.sc4j.scr.game.save.*;
 import org.fogofwarlabs.sc4j.scr.game.save.section.TrailerSection;
 import org.fogofwarlabs.sc4j.scr.game.save.section.TriggerSection;
@@ -44,19 +42,7 @@ public final class ExtendedSaveLayout implements SaveLayout {
      * @return the plugin, or {@code null} if no plugin of the game saves its state
      */
     static @Nullable ExtendedSaveState findStateOwner(@NotNull Game game) {
-        ScrSimulationPlugins plugins = game.getSimulationPlugins();
-
-        if (plugins == null) {
-            return null;
-        }
-
-        for (ScrSimulationPlugin plugin : plugins.getPlugins()) {
-            if (plugin instanceof ExtendedSaveState owner) {
-                return owner;
-            }
-        }
-
-        return null;
+        return game.findSimulationPlugin(ExtendedSaveState.class);
     }
 
 
